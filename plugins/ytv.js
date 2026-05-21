@@ -36,7 +36,11 @@ export default {
         video: buffer,
         mimetype: "video/mp4",
       });
-      fs.unlinkSync(filepath);
+      try {
+        fs.unlinkSync(filepath);
+      } catch (error) {
+        // console.error('Failed to delete temp video file:', err);
+      }
     } catch (error) {
       console.error("Error downloading YouTube video:", error);
       await sock.sendMessage(remoteJid, {
