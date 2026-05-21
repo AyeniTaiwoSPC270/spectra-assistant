@@ -29,6 +29,12 @@ export default {
         text: "Please provide a valid YouTube video URL.",
       });
     }
+    const COOKIE = process.env.YT_COOKIE;
+    if (!COOKIE) {
+      return sock.sendMessage(remoteJid, {
+        text: "YT_COOKIE environment variable not set",
+      });
+    }
     try {
       const filepath = await ytVideo(url);
       const buffer = fs.readFileSync(filepath);
