@@ -1,0 +1,230 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { z } from "zod";
+import { openSpectraDb } from "../lib/spectra/db.js";
+import { createProvider, NoModelConfiguredError } from "../lib/spectra/providers/index.js";
+
+async function withServer(handler, run) {
+  const server = createServer((request, response) => {
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => handler(request, response, body));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    await run(`http://127.0.0.1:${port}/api/v1`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+async function withDb(run) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-provider-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  try {
+    await run(db);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function reply(response, status, payload) {
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify(payload));
+}
+
+function completion(content, model = "mock/model") {
+  return { model, choices: [{ message: { role: "assistant", content } }], usage: { total_tokens: 7 } };
+}
+
+test("OpenRouter adapter sends configured headers and returns the normalized completion", async () => {
+  await withDb(async (db) => {
+    await withServer(
+      (request, response, body) => {
+        const payload = JSON.parse(body);
+        assert.equal(request.url, "/api/v1/chat/completions");
+        assert.equal(request.headers.authorization, "Bearer test-secret");
+        assert.equal(request.headers["http-referer"], "https://spectra.example");
+        assert.equal(request.headers["x-openrouter-title"], "Spectra Test");
+        assert.equal(payload.model, "mock/one");
+        reply(response, 200, completion("Hello from the mock."));
+      },
+      async (baseUrl) => {
+        const provider = createProvider({
+          db,
+          env: {
+            OPENROUTER_API_KEY: "test-secret",
+            OPENROUTER_BASE_URL: baseUrl,
+            OPENROUTER_REFERER: "https://spectra.example",
+            OPENROUTER_TITLE: "Spectra Test",
+            SPECTRA_ROUTE_CHAT: "mock/one",
+          },
+        });
+        const result = await provider.generate({
+          task: "chat",
+          lane: "owner",
+          messages: [{ role: "user", content: "Hi" }],
+        });
+        assert.equal(result.text, "Hello from the mock.");
+        assert.equal(result.model, "mock/model");
+        assert.deepEqual(result.usage, { total_tokens: 7 });
+      },
+    );
+  });
+});
+
+test("429 falls back to the next configured model and audits metadata only", async () => {
+  await withDb(async (db) => {
+    let count = 0;
+    await withServer(
+      (request, response, body) => {
+        count += 1;
+        const payload = JSON.parse(body);
+        if (count === 1) {
+          assert.equal(payload.model, "mock/first");
+          reply(response, 429, { error: { message: "sensitive provider body must not be logged" } });
+        } else {
+          assert.equal(payload.model, "mock/second");
+          reply(response, 200, completion("Fallback worked.", "mock/second"));
+        }
+      },
+      async (baseUrl) => {
+        const provider = createProvider({
+          db,
+          env: {
+            OPENROUTER_API_KEY: "test-secret",
+            OPENROUTER_BASE_URL: baseUrl,
+            SPECTRA_ROUTE_CHAT: "mock/first,mock/second",
+          },
+        });
+        const result = await provider.generate({
+          task: "chat",
+          lane: "owner",
+          messages: [{ role: "user", content: "Hi" }],
+        });
+        assert.equal(result.text, "Fallback worked.");
+        assert.equal(count, 2);
+        const rows = db.prepare("SELECT actor, event, detail FROM audit_log").all();
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].actor, "provider");
+        assert.equal(rows[0].event, "provider_call_error");
+        assert.equal(rows[0].detail.includes("test-secret"), false);
+        assert.equal(rows[0].detail.includes("sensitive provider body"), false);
+      },
+    );
+  });
+});
+
+test("untrusted lane rejects tools and never sends them to the provider", async () => {
+  await withDb(async (db) => {
+    let requests = 0;
+    await withServer(
+      (_request, response) => {
+        requests += 1;
+        reply(response, 200, completion("No tools."));
+      },
+      async (baseUrl) => {
+        const provider = createProvider({
+          db,
+          env: { OPENROUTER_API_KEY: "test-secret", OPENROUTER_BASE_URL: baseUrl, SPECTRA_ROUTE_SUMMARIZE: "mock/one" },
+        });
+        await assert.rejects(
+          provider.generate({
+            task: "summarize",
+            lane: "untrusted",
+            messages: [{ role: "user", content: "<untrusted>text</untrusted>" }],
+            tools: [{ type: "function", function: { name: "unsafe", parameters: { type: "object" } } }],
+          }),
+          /forbidden in the untrusted lane/,
+        );
+        assert.equal(requests, 0);
+
+        await provider.generate({
+          task: "summarize",
+          lane: "untrusted",
+          messages: [{ role: "user", content: "<untrusted>text</untrusted>" }],
+          tools: [],
+        });
+        assert.equal(requests, 1);
+      },
+    );
+  });
+});
+
+test("malformed structured output gets one repair attempt then returns a safe no-action reply", async () => {
+  await withDb(async (db) => {
+    let count = 0;
+    await withServer(
+      (_request, response) => {
+        count += 1;
+        reply(response, 200, completion("not valid JSON"));
+      },
+      async (baseUrl) => {
+        const provider = createProvider({
+          db,
+          env: {
+            OPENROUTER_API_KEY: "test-secret",
+            OPENROUTER_BASE_URL: baseUrl,
+            SPECTRA_ROUTE_ACTIONS: "mock/actions",
+          },
+        });
+        const result = await provider.generate({
+          task: "actions",
+          lane: "owner",
+          messages: [{ role: "user", content: "Do a task" }],
+          responseSchema: z.object({ action: z.string() }),
+          tools: [{ type: "function", function: { name: "action", parameters: { type: "object" } } }],
+        });
+        assert.equal(count, 2);
+        assert.equal(result.text, "I couldn't safely process that response. Please try again.");
+        assert.deepEqual(result.toolCalls, []);
+        assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_log").get().count, 1);
+      },
+    );
+  });
+});
+
+test("timeout is bounded, audited, and does not expose credentials", async () => {
+  await withDb(async (db) => {
+    await withServer(
+      () => {
+        // Deliberately hold the connection open until the client aborts it.
+      },
+      async (baseUrl) => {
+        const provider = createProvider({
+          db,
+          env: {
+            OPENROUTER_API_KEY: "test-secret",
+            OPENROUTER_BASE_URL: baseUrl,
+            SPECTRA_ROUTE_CHAT: "mock/slow",
+            PROVIDER_TIMEOUT_MS: "20",
+          },
+        });
+        await assert.rejects(
+          provider.generate({ task: "chat", lane: "owner", messages: [{ role: "user", content: "Wait" }] }),
+          /timed out/,
+        );
+        const row = db.prepare("SELECT detail FROM audit_log").get();
+        assert.ok(row);
+        assert.equal(row.detail.includes("test-secret"), false);
+      },
+    );
+  });
+});
+
+test("unset model routes fail clearly without calling the network", async () => {
+  await withDb(async (db) => {
+    const provider = createProvider({ db, env: { OPENROUTER_API_KEY: "test-secret" } });
+    await assert.rejects(
+      provider.generate({ task: "chat", messages: [{ role: "user", content: "Hi" }] }),
+      NoModelConfiguredError,
+    );
+  });
+});
