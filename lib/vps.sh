@@ -11,9 +11,8 @@ sudo apt update
 echo "Installing required packages..."
 sudo apt install -y git ffmpeg build-essential libvips-dev webp curl ca-certificates
 
-echo "Installing Node.js..."
-curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
-sudo apt install -y nodejs
+echo "Checking Node.js..."
+node -e 'if (Number(process.versions.node.split(".")[0]) < 22) process.exit(1)' || { echo "Install Node.js 22 or later from a trusted source, then rerun." >&2; exit 1; }
 
 echo "Installing Yarn and PM2..."
 sudo npm install -g yarn pm2

@@ -12,37 +12,16 @@ configDotenv({
 });
 import pino from "pino";
 import { print } from "./lib/log.js";
-import { initSession, validateCreds } from "./lib/session.js";
 import { handleGroupUpdate, handleMessage } from "./lib/handlers.js";
 import store from "./lib/store.js";
-import { exec } from "child_process";
-import { pullLatestUpdates } from "./lib/update.js";
 import { explicitLog } from "./lib/log.js";
 import messagem from "./lib/message.js";
-if (process.env.AUTO_UPDATE_BOT !== "true") {
-  print("info", "Auto-update is disabled.");
-} else {
-  await pullLatestUpdates().catch(() => print("error", "Error checking for updates"));
-}
-setInterval(
-  async () => {
-    await pullLatestUpdates().catch(() => print("error", "Error checking for updates"));
-  },
-  1000 * 60 * 60 * 24,
-);
+print("info", "Automatic updates are disabled. Update this bot manually from a trusted repository.");
 let hasSent = false;
 let sock;
 let isRestarting = false;
 
 const startBot = async () => {
-  try {
-    await initSession(process.env.SESSION_ID);
-    await validateCreds();
-  } catch (error) {
-    print("error", "Error initializing session: " + error.message);
-    exec("npm stop");
-    process.exit(0);
-  }
   const { state, saveCreds } = await useMultiFileAuthState("session");
   const logger = pino({ level: "fatal" });
   sock = makeWASocket({
@@ -59,7 +38,8 @@ const startBot = async () => {
       return message || "";
     },
     shouldSyncHistoryMessage: () => false,
-    printQRInTerminal: false,
+    // Baileys prints a local QR for first-time pairing; credentials stay on this host.
+    printQRInTerminal: true,
     browser: Browsers.android("Mellow"),
     markOnlineOnConnect: process.env.ALWAYS_ONLINE === "true" || false,
   });

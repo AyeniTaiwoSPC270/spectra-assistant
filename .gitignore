@@ -1,13 +1,18 @@
 config.env
+.env
 *node_modules
 package-lock.json
 *session
+session/
 test/
 database/
 temp/
 tmp/
 plugins/eplugins/*.js
 data/*.json
+data/*.db*
+data/docs/
+data/audio/
 *.mp4
 *pvv.js
 bin/
@@ -18,4 +23,3 @@ store.db-shm
 baileys_store.db
 baileys_store.db-wal
 baileys_store.db-shm
-yarn.lock

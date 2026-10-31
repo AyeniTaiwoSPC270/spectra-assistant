@@ -22,7 +22,8 @@
   "scripts": {
     "start": "pm2 start . --attach --name mellow -- --color",
     "stop": "pm2 stop mellow",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test",
+    "smoke": "node scripts/smoke.js",
     "postinstall": "node setup.js",
     "format": "yarn prettier . --write",
     "restart": "pm2 restart mellow --attach --update-env",
