@@ -36,6 +36,7 @@
     "chalk": "^6.0.0",
     "convert-unicode-fonts": "^1.0.1",
     "dayjs": "^1.11.20",
+    "docx": "^9.15.1",
     "dotenv": "^17.2.3",
     "express": "^5.1.0",
     "file-type": "^22.0.1",

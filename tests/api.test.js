@@ -24,6 +24,7 @@ async function withApi(
     secureCookie: false,
     mellow,
     runtime,
+    docsRoot: path.join(dir, "docs"),
   });
   const server = await api.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -380,6 +381,68 @@ test("web approval sends only an explicitly allowed draft once and audits metada
         auditRows.some((row) => row.detail.includes("I will be late")),
         false,
       );
+    },
+    { runtime },
+  );
+});
+
+test("document create, revision, and version exports work behind owner auth and CSRF", async () => {
+  let documentGeneration = 0;
+  const runtime = {
+    provider: {
+      async generate({ task }) {
+        assert.equal(task, "docs");
+        documentGeneration += 1;
+        return { text: documentGeneration === 1 ? "# Draft\n\nInitial content." : "# Revised\n\nUpdated content." };
+      },
+    },
+  };
+  await withApi(
+    async ({ base }) => {
+      const loggedIn = await login(base);
+      const { csrfToken } = await loggedIn.json();
+      const cookie = loggedIn.headers.get("set-cookie").split(";")[0];
+      const headers = {
+        Origin: ORIGIN,
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        "X-Spectra-CSRF": csrfToken,
+      };
+
+      const created = await fetch(`${base}/api/docs`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ title: "Project brief", brief: "Summarize the project plan." }),
+      });
+      assert.equal(created.status, 201);
+      const { id, version } = await created.json();
+      assert.equal(version, 1);
+
+      const revised = await fetch(`${base}/api/docs/${id}/revise`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ instruction: "Update the document." }),
+      });
+      assert.equal(revised.status, 201);
+      assert.equal((await revised.json()).version, 2);
+
+      const markdown = await fetch(`${base}/api/docs/${id}/download?format=md`, {
+        headers: { Origin: ORIGIN, Cookie: cookie },
+      });
+      assert.equal(markdown.status, 200);
+      assert.match(await markdown.text(), /Updated content/);
+      assert.match(markdown.headers.get("content-disposition"), /Project-brief-v2\.md/);
+
+      const historicalDocx = await fetch(`${base}/api/docs/${id}/versions/1/download?format=docx`, {
+        headers: { Origin: ORIGIN, Cookie: cookie },
+      });
+      assert.equal(historicalDocx.status, 200);
+      assert.match(
+        historicalDocx.headers.get("content-type"),
+        /application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document/,
+      );
+      const bytes = Buffer.from(await historicalDocx.arrayBuffer());
+      assert.equal(bytes.subarray(0, 2).toString(), "PK");
     },
     { runtime },
   );

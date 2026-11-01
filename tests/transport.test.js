@@ -215,3 +215,78 @@ test("Spectra runtime replies to owner self-chat and loop-guards its own reply",
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("documents created by owner chat are attached to the requesting WhatsApp self-chat", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-document-delivery-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const sent = [];
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net", lid: "999@lid" },
+    signalRepository: {
+      lidMapping: {
+        async getPNForLID() {
+          return "2348000000000@s.whatsapp.net";
+        },
+      },
+    },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `doc-out-${sent.length}` } };
+    },
+  };
+  let chatCalls = 0;
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos" },
+    provider: {
+      async generate(request) {
+        if (request.task === "docs") return { text: "# Owner document\n\nPrepared source text.", toolCalls: [] };
+        chatCalls += 1;
+        if (chatCalls === 1)
+          return {
+            text: "",
+            toolCalls: [
+              {
+                id: "write-1",
+                name: "write_document",
+                args: { title: "Owner document", brief: "Prepare a short document." },
+              },
+            ],
+          };
+        return { text: "The document is ready.", toolCalls: [] };
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    await onWhatsAppMessage(sock, {
+      key: { id: "owner-doc-request", fromMe: true, remoteJid: "2348000000000@s.whatsapp.net" },
+      message: { conversation: "Write a short document." },
+    });
+    assert.equal(
+      sent.length,
+      2,
+      JSON.stringify({
+        sent: sent.map(({ content }) => Object.keys(content)),
+        docs: db.prepare("SELECT id FROM documents").all(),
+        audit: db.prepare("SELECT event, detail FROM audit_log").all(),
+      }),
+    );
+    assert.match(sent[0].content.text, /The document is ready/);
+    assert.equal(sent[0].to, "2348000000000@s.whatsapp.net");
+    assert.ok(Buffer.isBuffer(sent[1].content.document));
+    assert.equal(sent[1].content.document.subarray(0, 2).toString(), "PK");
+    assert.match(sent[1].content.fileName, /Owner-document-v1\.docx/);
+    assert.equal(sent[1].to, "2348000000000@s.whatsapp.net");
+    assert.equal(
+      db.prepare("SELECT event FROM audit_log WHERE event = 'document_attachment_sent'").get().event,
+      "document_attachment_sent",
+    );
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -157,6 +157,32 @@
 .inline-create-form button {
   flex: 0 0 auto;
 }
+.docs-create-form input,
+.docs-create-form textarea {
+  flex-basis: 100%;
+}
+.docs-format-field {
+  display: flex;
+  flex: 1 1 170px;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.docs-format-field select {
+  min-width: 0;
+  padding: 9px 10px;
+  color: var(--text);
+  background: rgba(9, 8, 23, 0.58);
+  border: 1px solid var(--border-bright);
+  border-radius: 9px;
+}
+.doc-download-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+}
 .data-list {
   display: flex;
   flex-direction: column;

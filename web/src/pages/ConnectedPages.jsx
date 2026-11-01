@@ -932,28 +932,64 @@ export function ApprovalsPage() {
 export function DocsPage() {
   const demo = useDemo();
   const docs = useApiResource("/api/docs", { events: ["document"] });
+  const createAction = useSaveAction();
+  const reviseAction = useSaveAction();
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
+  const [title, setTitle] = useState("");
+  const [brief, setBrief] = useState("");
+  const [instruction, setInstruction] = useState("");
+  const [format, setFormat] = useState("docx");
   const detail = useApiResource(selectedId ? `/api/docs/${selectedId}` : "/api/docs/0", {
     enabled: Boolean(selectedId),
     events: ["document"],
   });
   const selected = detail.data?.id === selectedId ? detail.data : null;
-  const download = async (id, version) => {
+  const createDocument = async (event) => {
+    event.preventDefault();
+    const result = await createAction.run("/api/docs", {
+      method: "POST",
+      body: JSON.stringify({ title, brief, format }),
+    });
+    if (result?.id) {
+      setTitle("");
+      setBrief("");
+      setSelectedId(result.id);
+      docs.reload();
+    }
+  };
+  const reviseDocument = async (event) => {
+    event.preventDefault();
+    if (!selectedId) return;
+    const result = await reviseAction.run(`/api/docs/${selectedId}/revise`, {
+      method: "POST",
+      body: JSON.stringify({ instruction, format }),
+    });
+    if (result) {
+      setInstruction("");
+      detail.reload();
+      docs.reload();
+    }
+  };
+  const download = async (id, version, selectedFormat) => {
     setError("");
-    const key = `${id}-${version}`;
+    const key = `${id}-${version}-${selectedFormat}`;
     setDownloading(key);
     try {
-      const response = await fetch(`/api/docs/${id}/versions/${version}/download?format=md`, {
-        credentials: "include",
-      });
-      if (!response.ok) throw new Error("This Markdown version could not be downloaded.");
+      const response = await fetch(
+        `/api/docs/${id}/versions/${version}/download?format=${encodeURIComponent(selectedFormat)}`,
+        { credentials: "include" },
+      );
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null);
+        throw new Error(payload?.error?.message || "This document version could not be downloaded.");
+      }
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `document-${id}-v${version}.md`;
+      anchor.download = `document-${id}-v${version}.${selectedFormat}`;
       anchor.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (cause) {
@@ -967,9 +1003,51 @@ export function DocsPage() {
       <Header
         eyebrow="DOCS · VERSIONS"
         title="Documents, with a clear history"
-        description="Markdown-first records, version notes, and downloadable source files."
+        description="Create Markdown-first documents, revise them safely, and export versioned Markdown or DOCX files."
       />
       <DataNotice demo={demo} loading={docs.loading} error={docs.error} onRetry={docs.reload} />
+      <Card className="docs-card">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">NEW DOCUMENT</div>
+            <h3>Start from a brief</h3>
+          </div>
+          <Badge tone="neutral">No unsupported facts</Badge>
+        </div>
+        <form className="inline-create-form docs-create-form" onSubmit={createDocument}>
+          <input
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder="Document title"
+            maxLength={300}
+            required
+            disabled={demo}
+          />
+          <textarea
+            value={brief}
+            onChange={(event) => setBrief(event.target.value)}
+            placeholder="What should the document cover? Include the source details to use."
+            maxLength={4000}
+            rows={3}
+            required
+            disabled={demo}
+          />
+          <label className="docs-format-field">
+            Export format
+            <select value={format} onChange={(event) => setFormat(event.target.value)} disabled={demo}>
+              <option value="docx">DOCX and Markdown</option>
+              <option value="md">Markdown only</option>
+            </select>
+          </label>
+          <Button type="submit" variant="soft" disabled={demo || createAction.busy || !title.trim() || !brief.trim()}>
+            <Icon name="plus" size={15} /> {createAction.busy ? "Drafting…" : "Create document"}
+          </Button>
+        </form>
+        <ErrorText>{createAction.error}</ErrorText>
+        <p className="muted-copy">
+          PDF rendering is not configured. Document generation uses a no-tools, untrusted-input provider lane.
+        </p>
+      </Card>
       <Card className="docs-card">
         <div className="section-heading">
           <div>
@@ -981,7 +1059,7 @@ export function DocsPage() {
         <ErrorText>{error}</ErrorText>
         <ItemList
           items={docs.data?.items || []}
-          empty="No documents have been saved. Draft one through Companion chat."
+          empty="No documents have been saved yet."
           render={(item) => (
             <div className="data-row" key={item.id}>
               <button className="document-title-button" onClick={() => setSelectedId(item.id)} disabled={demo}>
@@ -1009,6 +1087,21 @@ export function DocsPage() {
           <DataNotice demo={demo} loading={detail.loading} error={detail.error} onRetry={detail.reload} />
           {selected && (
             <>
+              <form className="inline-create-form docs-revise-form" onSubmit={reviseDocument}>
+                <textarea
+                  value={instruction}
+                  onChange={(event) => setInstruction(event.target.value)}
+                  placeholder="How should this document change?"
+                  maxLength={2000}
+                  rows={2}
+                  required
+                  disabled={demo}
+                />
+                <Button type="submit" variant="soft" disabled={demo || reviseAction.busy || !instruction.trim()}>
+                  {reviseAction.busy ? "Revising…" : "Create new version"}
+                </Button>
+              </form>
+              <ErrorText>{reviseAction.error}</ErrorText>
               <ItemList
                 items={selected.versions || []}
                 empty="This document has no saved versions."
@@ -1020,13 +1113,24 @@ export function DocsPage() {
                         {version.note || "No revision note"} · {localDate(version.created_at, true)}
                       </small>
                     </div>
-                    <Button
-                      variant="soft"
-                      onClick={() => download(selected.id, version.version)}
-                      disabled={demo || downloading === `${selected.id}-${version.version}`}
-                    >
-                      {downloading === `${selected.id}-${version.version}` ? "Preparing…" : "Download Markdown"}
-                    </Button>
+                    <div className="doc-download-actions">
+                      {[
+                        ["md", "Markdown"],
+                        ["docx", "DOCX"],
+                      ].map(([fileFormat, label]) => {
+                        const key = `${selected.id}-${version.version}-${fileFormat}`;
+                        return (
+                          <Button
+                            key={fileFormat}
+                            variant="soft"
+                            onClick={() => download(selected.id, version.version, fileFormat)}
+                            disabled={demo || downloading === key || (fileFormat === "docx" && !version.has_docx)}
+                          >
+                            {downloading === key ? "Preparing…" : `Download ${label}`}
+                          </Button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               />
@@ -1036,9 +1140,6 @@ export function DocsPage() {
                   <pre>{selected.versions[0].markdown}</pre>
                 </details>
               )}
-              <p className="muted-copy">
-                PDF and DOCX exports are unavailable until their rendering libraries are selected and configured.
-              </p>
             </>
           )}
         </Card>
