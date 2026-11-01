@@ -2,6 +2,8 @@ config.env
 .env
 *node_modules
 package-lock.json
+!/web/package-lock.json
+/web/dist/
 *session
 session/
 test/
