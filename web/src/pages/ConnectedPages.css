@@ -304,6 +304,28 @@
   justify-content: flex-end;
   gap: 8px;
 }
+.approval-edit-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto auto;
+  gap: 8px;
+  width: min(620px, 100%);
+}
+.approval-edit-form textarea {
+  width: 100%;
+  min-height: 70px;
+  padding: 10px;
+  color: var(--text);
+  background: rgba(9, 8, 23, 0.58);
+  border: 1px solid var(--border-bright);
+  border-radius: 9px;
+  resize: vertical;
+}
+@media (max-width: 600px) {
+  .approval-edit-form {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+}
 .button-danger {
   color: #ffb3bc;
   background: rgba(244, 63, 94, 0.1);

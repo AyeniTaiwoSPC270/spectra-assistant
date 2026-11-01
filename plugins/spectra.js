@@ -1,13 +1,5 @@
 import normaliseJidToPN from "../lib/normaliseJidToPN.js";
-import { openSpectraDb } from "../lib/spectra/db.js";
-import { handleDirectCommand } from "../lib/spectra/commands.js";
-import { sendWhatsAppText } from "../lib/spectra/index.js";
-
-let spectraDb;
-function getSpectraDb() {
-  if (!spectraDb) spectraDb = openSpectraDb();
-  return spectraDb;
-}
+import { runSpectraDirectCommand, sendWhatsAppText } from "../lib/spectra/index.js";
 
 function phonePart(jid) {
   return typeof jid === "string" ? jid.split(":")[0].split("@")[0] : null;
@@ -37,12 +29,10 @@ export default {
     if (!(await isOwnerSelfChat(sock, mellow))) return;
 
     const command = args[0] || "help";
-    const result = handleDirectCommand({
+    const result = await runSpectraDirectCommand({
       command,
       args: args.slice(1),
-      db: getSpectraDb(),
-      now: Date.now(),
-      timezone: process.env.TIMEZONE || "Africa/Lagos",
+      transport: "whatsapp",
     });
     await sendWhatsAppText(sock, mellow.chatID, result);
   },

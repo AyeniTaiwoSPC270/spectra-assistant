@@ -1,15 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import { createSpectraApi } from "../lib/spectra/api/server.js";
+import { createMessagingService } from "../lib/spectra/messaging.js";
 import { hashPassphrase, verifyPassphrase } from "../lib/spectra/api/auth.js";
 
 const ORIGIN = "http://localhost:5173";
 
-async function withApi(run, { passphrase = "correct horse battery staple", env = {}, mellow = {} } = {}) {
+async function withApi(
+  run,
+  { passphrase = "correct horse battery staple", env = {}, mellow = {}, runtime = null } = {},
+) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-api-test-"));
   const db = openSpectraDb(path.join(dir, "spectra.db"));
   const passphraseHash = await hashPassphrase(passphrase);
@@ -18,6 +23,7 @@ async function withApi(run, { passphrase = "correct horse battery staple", env =
     env: { SPECTRA_WEB_PASSPHRASE_HASH: passphraseHash, SPECTRA_WEB_ORIGIN: ORIGIN, ...env },
     secureCookie: false,
     mellow,
+    runtime,
   });
   const server = await api.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -162,7 +168,7 @@ test("authenticated SSE receives ready and mutation events", async () => {
   });
 });
 
-test("provider routes are editable without revealing keys and approvals remain inert", async () => {
+test("provider routes are editable without revealing keys and approvals fail closed without a runtime", async () => {
   await withApi(
     async ({ base, db }) => {
       const loginResponse = await login(base);
@@ -201,7 +207,7 @@ test("provider routes are editable without revealing keys and approvals remain i
         headers,
         body: JSON.stringify({}),
       });
-      assert.equal(approval.status, 409);
+      assert.equal(approval.status, 503);
       assert.equal(db.prepare("SELECT status FROM pending_actions WHERE id = ?").get(pendingId).status, "pending");
     },
     { env: { OPENROUTER_API_KEY: "must-not-be-returned" } },
@@ -304,5 +310,77 @@ test("Mellow settings validate and persist feature, sudo, and group command chan
       assert.deepEqual(body.settings.features, { reactions: false, alwaysOnline: true, autoStatus: true });
     },
     { env: {}, mellow },
+  );
+});
+
+test("web approval sends only an explicitly allowed draft once and audits metadata", async () => {
+  const runtime = { events: new EventEmitter(), approvals: null };
+  const sent = [];
+  await withApi(
+    async ({ base, db }) => {
+      const jid = "12345678901@s.whatsapp.net";
+      db.prepare(
+        "INSERT INTO chat_access(jid, label, can_read, can_send, retention_days, updated_at) VALUES (?, ?, 0, 1, 14, ?)",
+      ).run(jid, "Allowed recipient", Date.now());
+      const actionId = Number(
+        db
+          .prepare(
+            "INSERT INTO pending_actions(kind, payload, created_at, expires_at) VALUES ('send_message', ?, ?, ?)",
+          )
+          .run(
+            JSON.stringify({ recipientJid: jid, recipient: "Allowed recipient", text: "I will be late." }),
+            Date.now(),
+            Date.now() + 60_000,
+          ).lastInsertRowid,
+      );
+      runtime.approvals = createMessagingService({
+        db,
+        events: runtime.events,
+        env: {},
+        whatsapp: {
+          isConnected: () => true,
+          async sendText(to, text) {
+            sent.push({ to, text });
+            return { key: { id: "mock-message-id" } };
+          },
+        },
+      });
+      const loginResponse = await login(base);
+      const cookie = loginResponse.headers.get("set-cookie").split(";")[0];
+      const { csrfToken } = await loginResponse.json();
+      const headers = {
+        Origin: ORIGIN,
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        "X-Spectra-CSRF": csrfToken,
+      };
+      const response = await fetch(`${base}/api/pending-actions/${actionId}/approve`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({}),
+      });
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).status, "sent");
+      assert.deepEqual(sent, [{ to: jid, text: "I will be late." }]);
+      const repeated = await fetch(`${base}/api/pending-actions/${actionId}/approve`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({}),
+      });
+      assert.equal(repeated.status, 409);
+      assert.equal((await repeated.json()).error.code, "ALREADY_DECIDED");
+      assert.equal(sent.length, 1);
+      assert.equal(db.prepare("SELECT status FROM pending_actions WHERE id = ?").get(actionId).status, "sent");
+      const auditRows = db.prepare("SELECT event, detail FROM audit_log ORDER BY id").all();
+      assert.deepEqual(
+        auditRows.map((row) => row.event),
+        ["login_success", "action_approved", "action_sent"],
+      );
+      assert.equal(
+        auditRows.some((row) => row.detail.includes("I will be late")),
+        false,
+      );
+    },
+    { runtime },
   );
 });

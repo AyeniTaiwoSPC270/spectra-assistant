@@ -46,7 +46,7 @@ async function startBot() {
     browser: Browsers.android("Mellow"),
     markOnlineOnConnect: process.env.ALWAYS_ONLINE === "true" || false,
   });
-  const spectraRuntime = await initSpectra({ sock });
+  const spectraRuntime = await initSpectra({ sock, contactStore: store });
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", async ({ connection, lastDisconnect }) => {
     if (connection === "open") {

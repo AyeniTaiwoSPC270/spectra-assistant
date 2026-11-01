@@ -19,7 +19,7 @@ async function withDb(run) {
 }
 
 test("direct commands list records and update goals/memories without a provider", async () => {
-  await withDb((db) => {
+  await withDb(async (db) => {
     const goalId = Number(
       db.prepare("INSERT INTO goals(title, created_at) VALUES (?, ?)").run("Finish report", 100).lastInsertRowid,
     );
@@ -33,31 +33,34 @@ test("direct commands list records and update goals/memories without a provider"
         .lastInsertRowid,
     );
 
-    assert.match(handleDirectCommand({ command: "goals", db, now: 500 }), new RegExp(`#${goalId} Finish report`));
+    assert.match(await handleDirectCommand({ command: "goals", db, now: 500 }), new RegExp(`#${goalId} Finish report`));
     assert.match(
-      handleDirectCommand({ command: "memories", db, now: 500 }),
+      await handleDirectCommand({ command: "memories", db, now: 500 }),
       new RegExp(`#${memoryId} Prefers concise summaries`),
     );
     assert.match(
-      handleDirectCommand({ command: "reminders", db, now: 500 }),
+      await handleDirectCommand({ command: "reminders", db, now: 500 }),
       new RegExp(`#${reminderId} .*Call clinic`),
     );
-    assert.match(handleDirectCommand({ command: "done", args: [String(goalId)], db, now: 500 }), /Marked goal/);
-    assert.match(handleDirectCommand({ command: "forget", args: [String(memoryId)], db, now: 500 }), /Forgot memory/);
+    assert.match(await handleDirectCommand({ command: "done", args: [String(goalId)], db, now: 500 }), /Marked goal/);
+    assert.match(
+      await handleDirectCommand({ command: "forget", args: [String(memoryId)], db, now: 500 }),
+      /Forgot memory/,
+    );
     assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(goalId).status, "done");
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM memories").get().count, 0);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_log").get().count, 2);
   });
 });
 
-test("pending-message approval remains disabled and cannot change status or send", async () => {
-  await withDb((db) => {
+test("direct approval fails closed when no approval service is active", async () => {
+  await withDb(async (db) => {
     const id = Number(
       db
         .prepare("INSERT INTO pending_actions(kind, payload, created_at, expires_at) VALUES ('send_message', ?, ?, ?)")
         .run(JSON.stringify({ recipient: "Example", text: "Exact draft" }), 1, 1000).lastInsertRowid,
     );
-    const answer = handleDirectCommand({ command: "approve", args: [String(id)], db, now: 10 });
+    const answer = await handleDirectCommand({ command: "approve", args: [String(id)], db, now: 10 });
     assert.match(answer, /Nothing was sent/);
     assert.equal(db.prepare("SELECT status FROM pending_actions WHERE id = ?").get(id).status, "pending");
   });

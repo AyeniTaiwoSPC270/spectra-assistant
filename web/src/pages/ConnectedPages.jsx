@@ -797,17 +797,37 @@ export function ApprovalsPage() {
     ],
   });
   const save = useSaveAction();
+  const [editingId, setEditingId] = useState(null);
+  const [editedText, setEditedText] = useState("");
   const items = actions.data?.items || [];
-  const decide = async (item) => {
-    if (await save.run(`/api/pending-actions/${item.id}/reject`, { method: "POST", body: JSON.stringify({}) }))
+  const decide = async (item, decision) => {
+    if (await save.run(`/api/pending-actions/${item.id}/${decision}`, { method: "POST", body: JSON.stringify({}) })) {
       actions.reload();
+      audit.reload();
+    }
+  };
+  const approve = (item) => decide(item, "approve");
+  const reject = (item) => decide(item, "reject");
+  const edit = async (event, item) => {
+    event.preventDefault();
+    if (
+      await save.run(`/api/pending-actions/${item.id}/edit`, {
+        method: "POST",
+        body: JSON.stringify({ text: editedText }),
+      })
+    ) {
+      setEditingId(null);
+      setEditedText("");
+      actions.reload();
+      audit.reload();
+    }
   };
   return (
     <div className="page-content">
       <Header
         eyebrow="APPROVALS · OUTBOUND SAFETY"
         title="Nothing leaves without your say"
-        description="Review pending drafts and decision history. Approval sending is intentionally not active until Phase 3."
+        description="Review, edit, approve, or reject drafts. Approval requires an explicitly allowed recipient and a connected WhatsApp transport."
       />
       <DataNotice demo={demo} loading={actions.loading} error={actions.error} onRetry={actions.reload} />
       <Card className="approval-card">
@@ -838,12 +858,43 @@ export function ApprovalsPage() {
               </div>
               {item.status === "pending" && (
                 <div className="approval-actions">
-                  <Button variant="ghost" disabled title="Sending approvals are enabled in Phase 3">
-                    Approve (Phase 3)
-                  </Button>
-                  <Button variant="danger" onClick={() => decide(item)} disabled={demo || save.busy}>
-                    Reject
-                  </Button>
+                  {editingId === item.id ? (
+                    <form className="approval-edit-form" onSubmit={(event) => edit(event, item)}>
+                      <textarea
+                        value={editedText}
+                        onChange={(event) => setEditedText(event.target.value)}
+                        maxLength={4000}
+                        rows={3}
+                        required
+                        disabled={demo || save.busy}
+                      />
+                      <Button type="submit" variant="soft" disabled={demo || save.busy}>
+                        Save as new draft
+                      </Button>
+                      <Button type="button" variant="ghost" onClick={() => setEditingId(null)} disabled={save.busy}>
+                        Cancel
+                      </Button>
+                    </form>
+                  ) : (
+                    <>
+                      <Button onClick={() => approve(item)} disabled={demo || save.busy}>
+                        Approve &amp; send
+                      </Button>
+                      <Button
+                        variant="soft"
+                        onClick={() => {
+                          setEditingId(item.id);
+                          setEditedText(item.payload?.text || "");
+                        }}
+                        disabled={demo || save.busy}
+                      >
+                        Edit
+                      </Button>
+                      <Button variant="danger" onClick={() => reject(item)} disabled={demo || save.busy}>
+                        Reject
+                      </Button>
+                    </>
+                  )}
                 </div>
               )}
             </div>
