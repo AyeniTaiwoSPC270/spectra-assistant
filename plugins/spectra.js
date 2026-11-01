@@ -22,9 +22,19 @@ export default {
   name: "spectra",
   description: "Spectra direct commands (no AI call)",
   category: "Spectra",
-  usage: "spectra <goals|wins|reminders|events|memories|forget|done|pending|approve|reject|status|chats|docs>",
+  usage:
+    "spectra <goals|wins|reminders|events|memories|forget|done|pending|approve|reject|status|chats|summarize|docs>",
   ownerOnly: true,
   execute: async (sock, msg, args, mellow = {}) => {
+    // Quoted/forwarded command text is untrusted and cannot approve or mutate state.
+    const context = mellow.ctxInfo || {};
+    if (
+      mellow.quotedMessage ||
+      mellow.quotedMessageText?.trim() ||
+      context.isForwarded ||
+      Number(context.forwardingScore) > 0
+    )
+      return;
     // Mellow sudo is not Spectra's owner lane. Never answer this command in groups/other chats.
     if (!(await isOwnerSelfChat(sock, mellow))) return;
 

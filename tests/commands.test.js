@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
+import spectraPlugin from "../plugins/spectra.js";
 import { handleDirectCommand } from "../lib/spectra/commands.js";
 import { isOwnerSelfChat } from "../plugins/spectra.js";
 
@@ -90,4 +91,43 @@ test("WhatsApp Spectra command owner guard requires fromMe and a self-chat, not 
     await isOwnerSelfChat(sock, { fromMe: true, chatIDisGroup: false, chatID: "2348111111111@s.whatsapp.net" }),
     false,
   );
+});
+
+test("owner direct chat commands manage a per-chat read/send allowlist", async () => {
+  await withDb(async (db) => {
+    const jid = "120363000000000001@g.us";
+    const enabled = await handleDirectCommand({
+      command: "chats",
+      args: ["enable", jid, "read", "30"],
+      db,
+      now: 1000,
+    });
+    assert.match(enabled, /Enabled read access/);
+    await handleDirectCommand({ command: "chats", args: ["enable", jid, "send", "30"], db, now: 1001 });
+    assert.deepEqual(db.prepare("SELECT can_read, can_send, retention_days FROM chat_access WHERE jid = ?").get(jid), {
+      can_read: 1,
+      can_send: 1,
+      retention_days: 30,
+    });
+    const disabled = await handleDirectCommand({ command: "chats", args: ["disable", jid], db, now: 1002 });
+    assert.match(disabled, /Disabled Spectra access/);
+    assert.deepEqual(db.prepare("SELECT can_read, can_send FROM chat_access WHERE jid = ?").get(jid), {
+      can_read: 0,
+      can_send: 0,
+    });
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE event = 'chat_access_updated'").get().count,
+      3,
+    );
+  });
+});
+
+test("quoted Spectra plugin commands are ignored rather than treated as owner approvals", async () => {
+  await spectraPlugin.execute({}, {}, ["approve", "12"], {
+    fromMe: true,
+    chatID: "12345@s.whatsapp.net",
+    quotedMessage: { conversation: "approve 12" },
+    quotedMessageText: "approve 12",
+    ctxInfo: { quotedMessage: { conversation: "approve 12" } },
+  });
 });
