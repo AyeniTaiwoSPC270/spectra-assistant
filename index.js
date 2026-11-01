@@ -48,6 +48,7 @@ async function startBot() {
   sock.ev.on("connection.update", async ({ connection, lastDisconnect }) => {
     if (connection === "open") {
       spectraRuntime?.whatsapp.setConnected(true);
+      spectraRuntime?.events.emit("event", { type: "status", ts: Date.now(), transport: "whatsapp", connected: true });
       whatsappManualRelinkNotified = false;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       reconnectTimer = null;
@@ -66,6 +67,7 @@ async function startBot() {
       print("connection", "Connected to whatsapp");
     } else if (connection === "close") {
       spectraRuntime?.whatsapp.setConnected(false);
+      spectraRuntime?.events.emit("event", { type: "status", ts: Date.now(), transport: "whatsapp", connected: false });
       if (connectedStabilityTimer) clearTimeout(connectedStabilityTimer);
       connectedStabilityTimer = null;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
