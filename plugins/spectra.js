@@ -1,6 +1,7 @@
 import normaliseJidToPN from "../lib/normaliseJidToPN.js";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import { handleDirectCommand } from "../lib/spectra/commands.js";
+import { sendWhatsAppText } from "../lib/spectra/index.js";
 
 let spectraDb;
 function getSpectraDb() {
@@ -43,6 +44,6 @@ export default {
       now: Date.now(),
       timezone: process.env.TIMEZONE || "Africa/Lagos",
     });
-    await sock.sendMessage(mellow.chatID, { text: result });
+    await sendWhatsAppText(sock, mellow.chatID, result);
   },
 };

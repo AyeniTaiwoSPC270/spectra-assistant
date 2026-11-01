@@ -7,7 +7,7 @@ import { createLoopGuard } from "../lib/spectra/loopGuard.js";
 import { createSendQueue } from "../lib/spectra/sendQueue.js";
 import { createWhatsAppTransport, isOwnerSelfChat } from "../lib/spectra/transports/whatsapp.js";
 import { openSpectraDb } from "../lib/spectra/db.js";
-import { initSpectra, onWhatsAppMessage, shouldIgnoreLoopMessage } from "../lib/spectra/index.js";
+import { initSpectra, onWhatsAppMessage, sendWhatsAppText, shouldIgnoreLoopMessage } from "../lib/spectra/index.js";
 
 test("loop guard consumes Spectra message IDs once and expires them", () => {
   let clock = 10;
@@ -47,6 +47,33 @@ test("send queue serializes sends and records each returned message ID", async (
   assert.equal(loopGuard.consume("out-1"), true);
   assert.equal(loopGuard.consume("out-2"), true);
   assert.equal(queue.pending, 0);
+});
+
+test("send queue retries transient WhatsApp send errors with bounded exponential backoff", async () => {
+  let attempts = 0;
+  const waits = [];
+  const guard = createLoopGuard();
+  const queue = createSendQueue({
+    sendMessage: async () => {
+      attempts += 1;
+      if (attempts < 3) throw new Error("temporary failure");
+      return { key: { id: "eventually-sent" } };
+    },
+    loopGuard: guard,
+    globalIntervalMs: 0,
+    perChatIntervalMs: 0,
+    minRandomDelayMs: 0,
+    maxRandomDelayMs: 0,
+    maxRetries: 2,
+    retryBaseMs: 25,
+    now: () => 10,
+    wait: async (ms) => waits.push(ms),
+  });
+  const result = await queue.sendText("self", "hello");
+  assert.equal(attempts, 3);
+  assert.deepEqual(waits, [25, 50]);
+  assert.equal(result.key.id, "eventually-sent");
+  assert.equal(guard.consume("eventually-sent"), true);
 });
 
 test("WhatsApp transport handles only owner self-chat free text and requires a connected socket to send", async () => {
@@ -148,7 +175,7 @@ test("Spectra runtime replies to owner self-chat and loop-guards its own reply",
       return { key: { id: `out-${sent.length}` } };
     },
   };
-  const runtime = initSpectra({
+  const runtime = await initSpectra({
     sock,
     db,
     env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos" },
@@ -179,8 +206,11 @@ test("Spectra runtime replies to owner self-chat and loop-guards its own reply",
       false,
     );
     assert.equal(sent.length, 1);
+    await sendWhatsAppText(sock, "2348000000000@s.whatsapp.net", "Queued command reply");
+    assert.equal(sent.length, 2);
+    assert.equal(shouldIgnoreLoopMessage(sock, "out-2"), true);
   } finally {
-    runtime.stop();
+    await runtime.stop();
     db.close();
     rmSync(dir, { recursive: true, force: true });
   }

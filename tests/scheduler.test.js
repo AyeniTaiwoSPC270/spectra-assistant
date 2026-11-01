@@ -124,6 +124,7 @@ test("morning check-in uses owner context and fires once per local day", async (
       provider: silentProvider("Good morning!", (request) => {
         observedContext = JSON.parse(request.messages[1].content);
       }),
+      env: { SPECTRA_ROUTE_CHECKIN: "mock/checkin" },
       timezone: ZONE,
       morning: "07:30",
       evening: "21:00",
@@ -142,6 +143,33 @@ test("morning check-in uses owner context and fires once per local day", async (
     assert.equal(observedContext.reminders[0].text, "Submit form");
     assert.equal(observedContext.events[0].title, "Class");
     assert.ok(db.prepare("SELECT value FROM state WHERE key = 'checkin:morning:2027-06-01'").get());
+  });
+});
+
+test("check-ins are held safely until a model route is configured", async () => {
+  await withDb(async (db) => {
+    const clock = ms("2027-06-01 07:31");
+    let providerCalls = 0;
+    const scheduler = createScheduler({
+      db,
+      sendText: async () => {},
+      provider: {
+        async generate() {
+          providerCalls += 1;
+          throw new Error("Provider must not be called without a configured route");
+        },
+      },
+      env: {},
+      timezone: ZONE,
+      morning: "07:30",
+      evening: "21:00",
+      now: () => clock,
+    });
+    const result = await scheduler.tick();
+    assert.equal(providerCalls, 0);
+    assert.deepEqual(result.failedCheckins, []);
+    assert.deepEqual(result.sentCheckins, []);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM state WHERE key LIKE 'checkin:%'").get().count, 0);
   });
 });
 

@@ -1,10 +1,4 @@
-import {
-  useMultiFileAuthState,
-  DisconnectReason,
-  makeCacheableSignalKeyStore,
-  makeWASocket,
-  Browsers,
-} from "@whiskeysockets/baileys";
+import { useMultiFileAuthState, makeCacheableSignalKeyStore, makeWASocket, Browsers } from "@whiskeysockets/baileys";
 import { configDotenv } from "dotenv";
 configDotenv({
   quiet: true,
@@ -17,12 +11,17 @@ import store from "./lib/store.js";
 import { explicitLog } from "./lib/log.js";
 import messagem from "./lib/message.js";
 import { initSpectra } from "./lib/spectra/index.js";
+import { createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spectra/reconnect.js";
 print("info", "Automatic updates are disabled. Update this bot manually from a trusted repository.");
 let hasSent = false;
 let sock;
 let isRestarting = false;
+const reconnectBackoff = createReconnectBackoff();
+let reconnectTimer = null;
+let connectedStabilityTimer = null;
+let whatsappManualRelinkNotified = false;
 
-const startBot = async () => {
+async function startBot() {
   const { state, saveCreds } = await useMultiFileAuthState("session");
   const logger = pino({ level: "fatal" });
   sock = makeWASocket({
@@ -44,11 +43,20 @@ const startBot = async () => {
     browser: Browsers.android("Mellow"),
     markOnlineOnConnect: process.env.ALWAYS_ONLINE === "true" || false,
   });
-  const spectraRuntime = initSpectra({ sock });
+  const spectraRuntime = await initSpectra({ sock });
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", async ({ connection, lastDisconnect }) => {
     if (connection === "open") {
       spectraRuntime?.whatsapp.setConnected(true);
+      whatsappManualRelinkNotified = false;
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+      if (connectedStabilityTimer) clearTimeout(connectedStabilityTimer);
+      connectedStabilityTimer = setTimeout(() => {
+        reconnectBackoff.reset();
+        connectedStabilityTimer = null;
+      }, 60_000);
+      isRestarting = false;
       const user = sock.user.id.split(":")[0] + "@s.whatsapp.net";
       if (!hasSent) {
         const text = await messagem();
@@ -58,15 +66,29 @@ const startBot = async () => {
       print("connection", "Connected to whatsapp");
     } else if (connection === "close") {
       spectraRuntime?.whatsapp.setConnected(false);
-      const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
-      if (shouldReconnect && !isRestarting) {
-        isRestarting = true;
-        print("connection", "Reconnecting...");
-        setTimeout(() => {
-          isRestarting = false;
-          startBot();
-        }, 5000);
+      if (connectedStabilityTimer) clearTimeout(connectedStabilityTimer);
+      connectedStabilityTimer = null;
+      const statusCode = lastDisconnect?.error?.output?.statusCode;
+      const needsManualRelink = requiresManualWhatsAppRelink(statusCode);
+      if (needsManualRelink) {
+        if (reconnectTimer) clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+        isRestarting = false;
+        print("connection", "WhatsApp session needs manual re-link; automatic reconnect stopped.");
+        if (!whatsappManualRelinkNotified) {
+          whatsappManualRelinkNotified = true;
+          void spectraRuntime
+            ?.sendProactive(
+              "WhatsApp disconnected or requires manual re-link. Check the linked account, then reconnect it manually.",
+              {
+                kind: "connection",
+              },
+            )
+            .catch(() => {});
+        }
+        return;
       }
+      if (!isRestarting) scheduleReconnect();
     }
   });
 
@@ -125,6 +147,26 @@ const startBot = async () => {
   });
 
   return sock;
-};
+}
 
-startBot();
+function scheduleReconnect() {
+  if (isRestarting) return;
+  isRestarting = true;
+  const delay = reconnectBackoff.nextDelay();
+  print("connection", `WhatsApp reconnect scheduled in ${delay} ms.`);
+  reconnectTimer = setTimeout(async () => {
+    isRestarting = false;
+    reconnectTimer = null;
+    try {
+      await startBot();
+    } catch {
+      print("error", "WhatsApp reconnect attempt failed; another bounded retry will be scheduled.");
+      scheduleReconnect();
+    }
+  }, delay);
+}
+
+startBot().catch(() => {
+  print("error", "WhatsApp startup failed; a bounded reconnect will be scheduled.");
+  scheduleReconnect();
+});

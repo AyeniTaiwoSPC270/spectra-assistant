@@ -1,0 +1,230 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { openSpectraDb } from "../lib/spectra/db.js";
+import { createTelegramTransport } from "../lib/spectra/transports/telegram.js";
+import { initSpectra } from "../lib/spectra/index.js";
+import { createScheduler } from "../lib/spectra/scheduler.js";
+
+async function withApi(handler, run) {
+  const server = createServer((request, response) => {
+    let body = "";
+    request.setEncoding("utf8");
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", async () => {
+      try {
+        const result = await handler(request, body);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({ ok: true, result }));
+      } catch (error) {
+        response.writeHead(500, { "content-type": "application/json" });
+        response.end(JSON.stringify({ ok: false, description: error.message }));
+      }
+    });
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    await run(base);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+async function withDb(run) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-telegram-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  try {
+    await run(db);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("Telegram long polling handles only the configured owner and advances offset", async () => {
+  await withDb(async (db) => {
+    const seen = [];
+    const requests = [];
+    await withApi(
+      async (request, body) => {
+        requests.push({ path: request.url, payload: JSON.parse(body) });
+        if (request.url.endsWith("/getUpdates")) {
+          return [
+            { update_id: 10, message: { from: { id: 100 }, chat: { id: 100, type: "private" }, text: "/goals" } },
+            { update_id: 11, message: { from: { id: 200 }, chat: { id: 200, type: "private" }, text: "not owner" } },
+            { update_id: 12, message: { from: { id: 100 }, chat: { id: -100, type: "supergroup" }, text: "group" } },
+          ];
+        }
+        return true;
+      },
+      async (apiBase) => {
+        const transport = createTelegramTransport({
+          token: "test-token",
+          ownerId: "100",
+          db,
+          apiBase,
+        });
+        transport.onOwnerMessage(async (message, text) => seen.push({ chatId: message.chat.id, text }));
+        assert.equal(await transport.pollOnce(), 3);
+        assert.equal(transport.isConnected(), true);
+        assert.deepEqual(seen, [{ chatId: 100, text: "/goals" }]);
+        assert.equal(requests[0].path, "/bottest-token/getUpdates");
+        assert.deepEqual(requests[0].payload.allowed_updates, ["message"]);
+        assert.equal(requests[0].payload.timeout, 25);
+        assert.equal(db.prepare("SELECT value FROM state WHERE key = 'telegram:update_offset'").get().value, "13");
+      },
+    );
+  });
+});
+
+test("when owner ID is unset Telegram reveals the sender's ID once and processes no messages", async () => {
+  await withDb(async (db) => {
+    const sent = [];
+    let poll = 0;
+    await withApi(
+      async (request, body) => {
+        if (request.url.endsWith("/getUpdates")) {
+          poll += 1;
+          return poll === 1
+            ? [{ update_id: 1, message: { from: { id: 321 }, chat: { id: 321, type: "private" }, text: "hello" } }]
+            : [{ update_id: 2, message: { from: { id: 654 }, chat: { id: 654, type: "private" }, text: "hello" } }];
+        }
+        if (request.url.endsWith("/sendMessage")) {
+          sent.push(JSON.parse(body));
+          return { message_id: sent.length };
+        }
+        return true;
+      },
+      async (apiBase) => {
+        const transport = createTelegramTransport({ token: "test-token", ownerId: "", db, apiBase });
+        const handled = [];
+        transport.onOwnerMessage(async (_message, text) => handled.push(text));
+        await transport.pollOnce();
+        await transport.pollOnce();
+        assert.equal(sent.length, 1);
+        assert.match(sent[0].text, /321/);
+        assert.deepEqual(handled, []);
+        assert.equal(
+          db.prepare("SELECT value FROM state WHERE key = 'telegram:owner_id_revealed'").get().value,
+          "true",
+        );
+      },
+    );
+  });
+});
+
+test("Telegram replies split at API length limit and typing stops promptly", async () => {
+  const sent = [];
+  const actions = [];
+  await withApi(
+    async (request, body) => {
+      if (request.url.endsWith("/sendMessage")) {
+        sent.push(JSON.parse(body));
+        return { message_id: sent.length };
+      }
+      if (request.url.endsWith("/sendChatAction")) {
+        actions.push(JSON.parse(body));
+        return true;
+      }
+      return true;
+    },
+    async (apiBase) => {
+      const transport = createTelegramTransport({ token: "test-token", ownerId: "100", apiBase });
+      await transport.sendText(100, "x".repeat(5000));
+      const result = await transport.withTyping(100, async () => "finished");
+      assert.equal(result, "finished");
+      assert.equal(sent.length, 2);
+      assert.ok(sent.every((part) => part.text.length <= 4096));
+      assert.equal(actions.length, 1);
+    },
+  );
+});
+
+test("proactive message falls back to connected Telegram and writes an audit event", async () => {
+  await withDb(async (db) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-failover-test-"));
+    try {
+      const sock = {
+        user: { id: "2348000000000:1@s.whatsapp.net", lid: "999@lid" },
+        async sendMessage() {
+          throw new Error("WhatsApp is disconnected");
+        },
+      };
+      const telegramSent = [];
+      let ownerHandler;
+      let providerCalls = 0;
+      const telegram = {
+        name: "telegram",
+        start() {},
+        async stop() {},
+        isConnected: () => true,
+        onOwnerMessage(handler) {
+          ownerHandler = handler;
+        },
+        async withTyping(_to, operation) {
+          return operation();
+        },
+        async sendText(to, text) {
+          telegramSent.push({ to, text });
+          return { ok: true };
+        },
+      };
+      const runtime = await initSpectra({
+        sock,
+        db,
+        telegramTransport: telegram,
+        env: { SPECTRA_ENABLED: "true", SPECTRA_PRIMARY: "whatsapp", TELEGRAM_OWNER_ID: "100" },
+        provider: {
+          async generate() {
+            providerCalls += 1;
+            return { text: "", toolCalls: [] };
+          },
+        },
+      });
+      try {
+        const result = await runtime.sendProactive("A scheduled check-in", { kind: "checkin" });
+        assert.deepEqual(result, { ok: true });
+        assert.deepEqual(telegramSent, [{ to: "100", text: "A scheduled check-in" }]);
+        await ownerHandler({ chat: { id: 100 } }, "/status");
+        assert.equal(telegramSent.length, 2);
+        assert.match(telegramSent[1].text, /Spectra database: ready/);
+        assert.equal(providerCalls, 0);
+        const scheduler = createScheduler({
+          db,
+          sendText: (text, metadata) => runtime.sendProactive(text, metadata),
+          provider: {
+            async generate() {
+              providerCalls += 1;
+              return { text: "Good morning, owner." };
+            },
+          },
+          env: { SPECTRA_ROUTE_CHECKIN: "mock/checkin" },
+          timezone: "Africa/Lagos",
+          morning: "07:30",
+          evening: "21:00",
+          now: () => Date.UTC(2027, 5, 1, 6, 31),
+        });
+        const checkin = await scheduler.tick();
+        assert.deepEqual(checkin.sentCheckins, ["morning"]);
+        assert.equal(providerCalls, 1);
+        assert.equal(telegramSent[2].text, "Good morning, owner.");
+        const audit = db.prepare("SELECT event, detail FROM audit_log WHERE event = 'transport_failover'").all();
+        assert.equal(audit.length, 2);
+        assert.ok(audit.every((entry) => entry.detail.includes('"to":"telegram"')));
+        assert.ok(audit.every((entry) => !entry.detail.includes("A scheduled check-in")));
+        assert.equal(
+          db.prepare("SELECT event FROM audit_log WHERE event = 'checkin_sent'").get().event,
+          "checkin_sent",
+        );
+      } finally {
+        await runtime.stop();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
