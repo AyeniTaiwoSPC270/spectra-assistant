@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { openSpectraDb } from "../lib/spectra/db.js";
+import { handleDirectCommand } from "../lib/spectra/commands.js";
+import { isOwnerSelfChat } from "../plugins/spectra.js";
+
+async function withDb(run) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-commands-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  try {
+    await run(db);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("direct commands list records and update goals/memories without a provider", async () => {
+  await withDb((db) => {
+    const goalId = Number(
+      db.prepare("INSERT INTO goals(title, created_at) VALUES (?, ?)").run("Finish report", 100).lastInsertRowid,
+    );
+    const memoryId = Number(
+      db
+        .prepare("INSERT INTO memories(content, created_at, updated_at) VALUES (?, ?, ?)")
+        .run("Prefers concise summaries", 100, 100).lastInsertRowid,
+    );
+    const reminderId = Number(
+      db.prepare("INSERT INTO reminders(text, due_at, created_at) VALUES (?, ?, ?)").run("Call clinic", 2000, 100)
+        .lastInsertRowid,
+    );
+
+    assert.match(handleDirectCommand({ command: "goals", db, now: 500 }), new RegExp(`#${goalId} Finish report`));
+    assert.match(
+      handleDirectCommand({ command: "memories", db, now: 500 }),
+      new RegExp(`#${memoryId} Prefers concise summaries`),
+    );
+    assert.match(
+      handleDirectCommand({ command: "reminders", db, now: 500 }),
+      new RegExp(`#${reminderId} .*Call clinic`),
+    );
+    assert.match(handleDirectCommand({ command: "done", args: [String(goalId)], db, now: 500 }), /Marked goal/);
+    assert.match(handleDirectCommand({ command: "forget", args: [String(memoryId)], db, now: 500 }), /Forgot memory/);
+    assert.equal(db.prepare("SELECT status FROM goals WHERE id = ?").get(goalId).status, "done");
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM memories").get().count, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_log").get().count, 2);
+  });
+});
+
+test("pending-message approval remains disabled and cannot change status or send", async () => {
+  await withDb((db) => {
+    const id = Number(
+      db
+        .prepare("INSERT INTO pending_actions(kind, payload, created_at, expires_at) VALUES ('send_message', ?, ?, ?)")
+        .run(JSON.stringify({ recipient: "Example", text: "Exact draft" }), 1, 1000).lastInsertRowid,
+    );
+    const answer = handleDirectCommand({ command: "approve", args: [String(id)], db, now: 10 });
+    assert.match(answer, /Nothing was sent/);
+    assert.equal(db.prepare("SELECT status FROM pending_actions WHERE id = ?").get(id).status, "pending");
+  });
+});
+
+test("WhatsApp Spectra command owner guard requires fromMe and a self-chat, not a group or sudo sender", async () => {
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net" },
+    signalRepository: {
+      lidMapping: {
+        async getPNForLID() {
+          return "2348000000000@s.whatsapp.net";
+        },
+      },
+    },
+  };
+  assert.equal(
+    await isOwnerSelfChat(sock, { fromMe: true, chatIDisGroup: false, chatID: "2348000000000@s.whatsapp.net" }),
+    true,
+  );
+  assert.equal(await isOwnerSelfChat(sock, { fromMe: true, chatIDisGroup: true, chatID: "123@g.us" }), false);
+  assert.equal(
+    await isOwnerSelfChat(sock, { fromMe: false, chatIDisGroup: false, chatID: "2348000000000@s.whatsapp.net" }),
+    false,
+  );
+  assert.equal(
+    await isOwnerSelfChat(sock, { fromMe: true, chatIDisGroup: false, chatID: "2348111111111@s.whatsapp.net" }),
+    false,
+  );
+});
