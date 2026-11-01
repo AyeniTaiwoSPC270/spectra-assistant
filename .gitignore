@@ -15,6 +15,7 @@ data/*.json
 data/*.db*
 data/docs/
 data/audio/
+data/backups/
 *.mp4
 *pvv.js
 bin/

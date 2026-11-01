@@ -6,7 +6,9 @@ On a Linux host managed by PM2, use `yarn restart` (or `pm2 restart mellow --upd
 
 ## Protect and back up local data
 
-Keep `config.env`, `session/`, and `data/` out of Git. They may contain API credentials, WhatsApp credentials, messages, contacts, or bot settings. Encrypt backups before copying them off the machine, and store the backup passphrase separately. When backing up a live SQLite database, use SQLite's `.backup` command or the SQLite backup API; do not copy a live WAL database file by itself. The automated encrypted/off-server backup and restore scripts are a later deployment task and are not yet implemented.
+Keep `config.env`, `session/`, and `data/` out of Git. They may contain API credentials, WhatsApp credentials, messages, contacts, or bot settings. Set `SPECTRA_BACKUP_PASSPHRASE` to a separate, strong passphrase of at least 12 characters and store it away from the backup disk. Run `node scripts/backup.js` from the repository root to create an AES-GCM encrypted `.spb` archive in `data/backups/`. The script snapshots SQLite through its backup API, then includes the WhatsApp `session/`, `data/docs/`, and Mellow permission files. It does not copy backups off-server; choose and configure a remote destination before relying on this as disaster recovery. Run the script daily using Windows Task Scheduler or Linux cron, and retain multiple dated archives.
+
+To restore, stop the bot first and make a copy of the current data. Set the same `SPECTRA_BACKUP_PASSPHRASE`, then run `node scripts/restore.js <full-path-to-backup.spb> --yes` from the repository root. Restore replaces the database, session, documents, and Mellow permission files; the explicit `--yes` flag is required. Restart the bot and verify the restored state before resuming normal operation.
 
 ## Rotate credentials
 
@@ -22,7 +24,7 @@ The web API does not start until `SPECTRA_WEB_PASSPHRASE_HASH` is set. Generate 
 
 ## Web workspace data
 
-After authentication is configured, the web app reads and writes the local Spectra database. The Docs view previews and downloads Markdown versions with `GET /api/docs/:id/versions/:v/download?format=md`; DOCX/PDF downloads are available only when a stored export exists. No PDF renderer has been selected. The Bot settings page writes only the allowlisted Mellow settings, sudo IDs, per-group command permissions, and feature values; it never displays provider secrets.
+After authentication is configured, the web app reads and writes the local Spectra database. The Docs view previews and downloads versioned Markdown, DOCX, and PDF exports. Audio files are served only through authenticated `/api/audio/:filename` routes. The Bot settings page writes only the allowlisted Mellow settings, sudo IDs, per-group command permissions, and feature values; it never displays provider secrets.
 
 ## Mellow automatic-feature safeguards
 
@@ -37,3 +39,9 @@ Create a bot with Telegram's BotFather, then place its token in the ignored `con
 ## Initial WhatsApp login
 
 Use only the spare test number and follow `docs/WHATSAPP_NOTES.md`. Do not connect the real account until Phase 1 is accepted.
+
+## Voice and 3D companion
+
+To enable the ElevenLabs adapter, set `TTS_PROVIDER=elevenlabs`, `ELEVENLABS_API_KEY`, and `ELEVENLABS_VOICE_ID` in the ignored server `config.env`. Optionally set `ELEVENLABS_MODEL_ID`; the adapter leaves it unset when blank so the provider's account default applies. `ELEVENLABS_OUTPUT_FORMAT` must be an MP3 format, and `SPECTRA_TTS_TIMEOUT_MS` bounds generation (default 8 seconds). Audio is written with owner-only file permissions under ignored `data/audio/` and served to authenticated web sessions only. TTS failures are metadata-audited; text replies continue without audio.
+
+The Companion screen defaults to a text-only avatar placeholder. After placing an owner-supplied `.vrm` file where the web server can serve it, set `VITE_SPECTRA_VRM_URL` to its same-origin path and rebuild the frontend. The VRM is not included in this repository. Emotion labels are fixed in `lib/spectra/emotion.js`; the approved labels are neutral, happy, sad, angry, surprised, and thinking.
