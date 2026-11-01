@@ -12,6 +12,8 @@ import { explicitLog } from "./lib/log.js";
 import messagem from "./lib/message.js";
 import { initSpectra } from "./lib/spectra/index.js";
 import { createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spectra/reconnect.js";
+import { openSpectraDb } from "./lib/spectra/db.js";
+import { loadMellowFeatureOverrides } from "./lib/spectra/mellow-settings.js";
 print("info", "Automatic updates are disabled. Update this bot manually from a trusted repository.");
 let hasSent = false;
 let sock;
@@ -22,6 +24,7 @@ let connectedStabilityTimer = null;
 let whatsappManualRelinkNotified = false;
 
 async function startBot() {
+  if (process.env.SPECTRA_WEB_PASSPHRASE_HASH) loadMellowFeatureOverrides(openSpectraDb());
   const { state, saveCreds } = await useMultiFileAuthState("session");
   const logger = pino({ level: "fatal" });
   sock = makeWASocket({

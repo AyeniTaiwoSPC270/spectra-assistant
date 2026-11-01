@@ -1,0 +1,1271 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { apiRequest } from "../lib/api.js";
+import { useApiResource } from "../lib/useApiResource.js";
+import { useAuthStore } from "../store/useAppStore.js";
+import { Badge, Button, Card, EmptyState } from "../components/ui/Primitives.jsx";
+import { Icon } from "../components/Icons.jsx";
+import "./ConnectedPages.css";
+
+const TASKS = [
+  ["chat", "Companion chat"],
+  ["checkin", "Check-ins"],
+  ["summarize", "Summaries"],
+  ["docs", "Documents"],
+  ["actions", "Actions"],
+];
+
+function Header({ eyebrow, title, description, action }) {
+  return (
+    <div className="page-header">
+      <div>
+        <div className="eyebrow">{eyebrow}</div>
+        <h1>{title}</h1>
+        {description && <p>{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function DataNotice({ loading, error, demo, onRetry }) {
+  if (demo)
+    return (
+      <div className="live-notice">
+        Preview mode is read-only. Connect the authenticated API to load or change private data.
+      </div>
+    );
+  if (loading) return <div className="live-notice">Loading private workspace data…</div>;
+  if (error)
+    return (
+      <div className="live-notice live-notice-error" role="alert">
+        {error} {onRetry && <button onClick={onRetry}>Try again</button>}
+      </div>
+    );
+  return null;
+}
+
+function useDemo() {
+  return useAuthStore((state) => state.demo);
+}
+
+function localDate(value, withTime = false) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("en", {
+    timeZone: "Africa/Lagos",
+    dateStyle: "medium",
+    ...(withTime ? { timeStyle: "short" } : {}),
+  }).format(new Date(Number(value)));
+}
+
+function ErrorText({ children }) {
+  return children ? (
+    <div className="form-error" role="alert">
+      {children}
+    </div>
+  ) : null;
+}
+
+function SubmitForm({ label, children, onSubmit, busy = false }) {
+  return (
+    <form className="inline-create-form" onSubmit={onSubmit}>
+      {children}
+      <Button type="submit" variant="soft" disabled={busy}>
+        <Icon name="plus" size={15} /> {busy ? "Saving…" : label}
+      </Button>
+    </form>
+  );
+}
+
+function useSaveAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const run = useCallback(async (path, options) => {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await apiRequest(path, options);
+      return result === null ? { saved: true } : result;
+    } catch (cause) {
+      setError(cause.message || "Could not save this change.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  return { busy, error, run, setError };
+}
+
+export function CompanionPage() {
+  const demo = useDemo();
+  const status = useApiResource("/api/status");
+  const conversations = useApiResource("/api/conversations?limit=30", { events: ["conversation", "message"] });
+  const goals = useApiResource("/api/goals", { events: ["goal"] });
+  const reminders = useApiResource("/api/reminders", { events: ["reminder"] });
+  const [text, setText] = useState("");
+  const [reply, setReply] = useState("");
+  const chatAction = useSaveAction();
+  const items = conversations.data?.items || [];
+  const send = async (event) => {
+    event.preventDefault();
+    if (!text.trim()) return;
+    const sent = text.trim();
+    setText("");
+    setReply("");
+    const result = await chatAction.run("/api/chat", { method: "POST", body: JSON.stringify({ text: sent }) });
+    if (result?.text) setReply(result.text);
+    if (result) conversations.reload();
+  };
+  return (
+    <div className="page-content">
+      <Header
+        eyebrow="COMPANION · OVERVIEW"
+        title="Your workspace, at a glance"
+        description="A private place for conversations, reminders, and the things you want to keep moving."
+      />
+      <DataNotice demo={demo} loading={status.loading} error={status.error} onRetry={status.reload} />
+      <div className="metrics-grid">
+        <Card className="metric-card">
+          <div className="metric-value">
+            {goals.data?.items?.filter((item) => item.status === "open").length ?? "—"}
+          </div>
+          <div className="metric-label">Open goals</div>
+        </Card>
+        <Card className="metric-card">
+          <div className="metric-value">{reminders.data?.items?.filter((item) => !item.sent_at).length ?? "—"}</div>
+          <div className="metric-label">Upcoming reminders</div>
+        </Card>
+        <Card className="metric-card">
+          <div className="metric-value">{status.data?.transports?.whatsapp ? "Online" : "—"}</div>
+          <div className="metric-label">WhatsApp</div>
+        </Card>
+        <Card className="metric-card">
+          <div className="metric-value">{status.data?.transports?.telegram ? "Online" : "—"}</div>
+          <div className="metric-label">Telegram</div>
+        </Card>
+      </div>
+      <div className="connected-grid">
+        <Card className="connected-panel companion-chat-panel">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">COMPANION CHAT</div>
+              <h3>Talk in your private lane</h3>
+            </div>
+            <Badge tone="green">Owner-only</Badge>
+          </div>
+          <DataNotice
+            demo={demo}
+            loading={conversations.loading}
+            error={conversations.error}
+            onRetry={conversations.reload}
+          />
+          <div className="conversation-list" aria-live="polite">
+            {items.length ? (
+              items.map((item) => (
+                <div
+                  className={`conversation-bubble ${item.role === "assistant" ? "assistant-bubble" : "owner-bubble"}`}
+                  key={item.id}
+                >
+                  <small>
+                    {item.role === "assistant" ? "Spectra" : "You"} · {localDate(item.ts, true)}
+                  </small>
+                  <p>{item.text}</p>
+                </div>
+              ))
+            ) : (
+              <EmptyState
+                icon={<Icon name="companion" size={20} />}
+                title="No conversation yet"
+                description="Your private conversation history will appear here."
+              />
+            )}
+          </div>
+          {reply && (
+            <div className="chat-reply">
+              <strong>Reply</strong>
+              <p>{reply}</p>
+            </div>
+          )}
+          <ErrorText>{chatAction.error}</ErrorText>
+          <form className="chat-compose" onSubmit={send}>
+            <textarea
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="Write a message…"
+              maxLength={8000}
+              rows={2}
+              disabled={demo}
+            />
+            <Button type="submit" disabled={demo || chatAction.busy || !text.trim()}>
+              {chatAction.busy ? "Sending…" : "Send"}
+              <Icon name="arrow" size={15} />
+            </Button>
+          </form>
+        </Card>
+        <Card className="connected-panel">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">CONNECTIONS</div>
+              <h3>Transport status</h3>
+            </div>
+            <Badge tone="neutral">Local session</Badge>
+          </div>
+          <div className="connection-item">
+            <span className="transport-brand whatsapp-brand">W</span>
+            <div>
+              <strong>WhatsApp</strong>
+              <small>Owner self-chat transport</small>
+            </div>
+            <Badge tone={status.data?.transports?.whatsapp ? "green" : "neutral"}>
+              {status.data ? (status.data.transports.whatsapp ? "Connected" : "Disconnected") : "—"}
+            </Badge>
+          </div>
+          <div className="connection-item">
+            <span className="transport-brand telegram-brand">T</span>
+            <div>
+              <strong>Telegram</strong>
+              <small>Optional owner-only fallback</small>
+            </div>
+            <Badge tone={status.data?.transports?.telegram ? "green" : "neutral"}>
+              {status.data ? (status.data.transports.telegram ? "Connected" : "Disconnected") : "—"}
+            </Badge>
+          </div>
+          <p className="muted-copy">No messages are sent to other people from this screen.</p>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export function LifePage() {
+  const demo = useDemo();
+  const goals = useApiResource("/api/goals", { events: ["goal"] });
+  const wins = useApiResource("/api/wins", { events: ["win"] });
+  const reminders = useApiResource("/api/reminders", { events: ["reminder"] });
+  const events = useApiResource("/api/events-schedule", { events: ["schedule"] });
+  const goalSave = useSaveAction();
+  const winSave = useSaveAction();
+  const reminderSave = useSaveAction();
+  const eventSave = useSaveAction();
+  const [goalTitle, setGoalTitle] = useState("");
+  const [winText, setWinText] = useState("");
+  const [reminderText, setReminderText] = useState("");
+  const [reminderTime, setReminderTime] = useState("");
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventTime, setEventTime] = useState("");
+  const create = async (event, action, path, body, clear) => {
+    event.preventDefault();
+    const result = await action.run(path, { method: "POST", body: JSON.stringify(body) });
+    if (result) {
+      clear();
+    }
+  };
+  const updateGoal = async (item, statusValue) => {
+    if (await goalSave.run(`/api/goals/${item.id}`, { method: "PATCH", body: JSON.stringify({ status: statusValue }) }))
+      goals.reload();
+  };
+  const removeReminder = async (item) => {
+    if (await reminderSave.run(`/api/reminders/${item.id}`, { method: "DELETE" })) reminders.reload();
+  };
+  const removeEvent = async (item) => {
+    if (await eventSave.run(`/api/events-schedule/${item.id}`, { method: "DELETE" })) events.reload();
+  };
+  return (
+    <div className="page-content">
+      <Header
+        eyebrow="LIFE · PLANNING"
+        title="Make room for what matters"
+        description="Goals, small wins, reminders, and the schedule ahead."
+      />
+      <div className="life-grid connected-life-grid">
+        <Card className="life-panel">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">FOCUS</div>
+              <h3>Goals</h3>
+            </div>
+            <span className="count-pill">
+              {goals.data?.items?.filter((item) => item.status === "open").length ?? "—"}
+            </span>
+          </div>
+          <DataNotice demo={demo} loading={goals.loading} error={goals.error} onRetry={goals.reload} />
+          <SubmitForm
+            label="Add goal"
+            busy={goalSave.busy}
+            onSubmit={(event) => create(event, goalSave, "/api/goals", { title: goalTitle }, () => setGoalTitle(""))}
+          >
+            <input
+              value={goalTitle}
+              onChange={(event) => setGoalTitle(event.target.value)}
+              maxLength={300}
+              placeholder="A goal to move forward"
+              required
+              disabled={demo}
+            />
+          </SubmitForm>
+          <ErrorText>{goalSave.error}</ErrorText>
+          <ItemList
+            items={goals.data?.items?.filter((item) => item.status !== "dropped") || []}
+            empty="No goals yet."
+            render={(item) => (
+              <div className="data-row" key={item.id}>
+                <div>
+                  <strong>{item.title}</strong>
+                  <small>{item.status === "done" ? "Completed" : "Open"}</small>
+                </div>
+                {item.status === "open" && (
+                  <Button variant="ghost" onClick={() => updateGoal(item, "done")} disabled={demo || goalSave.busy}>
+                    Mark done
+                  </Button>
+                )}
+              </div>
+            )}
+          />
+        </Card>
+        <Card className="life-panel">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">UP NEXT</div>
+              <h3>Reminders</h3>
+            </div>
+            <span className="count-pill">{reminders.data?.items?.filter((item) => !item.sent_at).length ?? "—"}</span>
+          </div>
+          <DataNotice demo={demo} loading={reminders.loading} error={reminders.error} onRetry={reminders.reload} />
+          <SubmitForm
+            label="Add reminder"
+            busy={reminderSave.busy}
+            onSubmit={(event) =>
+              create(
+                event,
+                reminderSave,
+                "/api/reminders",
+                { text: reminderText, dueAt: new Date(reminderTime).getTime() },
+                () => {
+                  setReminderText("");
+                  setReminderTime("");
+                },
+              )
+            }
+          >
+            <input
+              value={reminderText}
+              onChange={(event) => setReminderText(event.target.value)}
+              placeholder="Reminder"
+              maxLength={1000}
+              required
+              disabled={demo}
+            />
+            <input
+              type="datetime-local"
+              value={reminderTime}
+              onChange={(event) => setReminderTime(event.target.value)}
+              required
+              disabled={demo}
+              aria-label="Reminder date and time"
+            />
+          </SubmitForm>
+          <ErrorText>{reminderSave.error}</ErrorText>
+          <ItemList
+            items={reminders.data?.items || []}
+            empty="No reminders yet."
+            render={(item) => (
+              <div className="data-row" key={item.id}>
+                <div>
+                  <strong>{item.text}</strong>
+                  <small>
+                    {localDate(item.due_at, true)}
+                    {item.sent_at ? " · Sent" : ""}
+                  </small>
+                </div>
+                {!item.sent_at && (
+                  <Button variant="ghost" onClick={() => removeReminder(item)} disabled={demo || reminderSave.busy}>
+                    Remove
+                  </Button>
+                )}
+              </div>
+            )}
+          />
+        </Card>
+        <Card className="life-panel">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">ON THE CALENDAR</div>
+              <h3>Schedule</h3>
+            </div>
+            <span className="count-pill">{events.data?.items?.length ?? "—"}</span>
+          </div>
+          <DataNotice demo={demo} loading={events.loading} error={events.error} onRetry={events.reload} />
+          <SubmitForm
+            label="Add event"
+            busy={eventSave.busy}
+            onSubmit={(event) =>
+              create(
+                event,
+                eventSave,
+                "/api/events-schedule",
+                { title: eventTitle, startsAt: new Date(eventTime).getTime() },
+                () => {
+                  setEventTitle("");
+                  setEventTime("");
+                },
+              )
+            }
+          >
+            <input
+              value={eventTitle}
+              onChange={(event) => setEventTitle(event.target.value)}
+              maxLength={300}
+              placeholder="Event title"
+              required
+              disabled={demo}
+            />
+            <input
+              type="datetime-local"
+              value={eventTime}
+              onChange={(event) => setEventTime(event.target.value)}
+              required
+              disabled={demo}
+              aria-label="Event start time"
+            />
+          </SubmitForm>
+          <ErrorText>{eventSave.error}</ErrorText>
+          <ItemList
+            items={events.data?.items || []}
+            empty="No events scheduled."
+            render={(item) => (
+              <div className="data-row" key={item.id}>
+                <div>
+                  <strong>{item.title}</strong>
+                  <small>{localDate(item.starts_at, true)}</small>
+                </div>
+                <Button variant="ghost" onClick={() => removeEvent(item)} disabled={demo || eventSave.busy}>
+                  Remove
+                </Button>
+              </div>
+            )}
+          />
+        </Card>
+        <Card className="life-panel">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">MOMENTUM</div>
+              <h3>Recent wins</h3>
+            </div>
+            <span className="count-pill">{wins.data?.items?.length ?? "—"}</span>
+          </div>
+          <DataNotice demo={demo} loading={wins.loading} error={wins.error} onRetry={wins.reload} />
+          <SubmitForm
+            label="Save win"
+            busy={winSave.busy}
+            onSubmit={(event) => create(event, winSave, "/api/wins", { text: winText }, () => setWinText(""))}
+          >
+            <input
+              value={winText}
+              onChange={(event) => setWinText(event.target.value)}
+              placeholder="Something that went well"
+              maxLength={1000}
+              required
+              disabled={demo}
+            />
+          </SubmitForm>
+          <ErrorText>{winSave.error}</ErrorText>
+          <ItemList
+            items={wins.data?.items || []}
+            empty="Small progress belongs here too."
+            render={(item) => (
+              <div className="data-row" key={item.id}>
+                <div>
+                  <strong>{item.text}</strong>
+                  <small>{localDate(item.created_at)}</small>
+                </div>
+              </div>
+            )}
+          />
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function ItemList({ items, empty, render }) {
+  return items.length ? (
+    <div className="data-list">{items.map(render)}</div>
+  ) : (
+    <div className="list-empty">{empty}</div>
+  );
+}
+
+export function BrainPage() {
+  const demo = useDemo();
+  const memories = useApiResource("/api/memories", { events: ["memory"] });
+  const providerStatus = useApiResource("/api/provider-status", { events: ["provider_routes"] });
+  const routes = useApiResource("/api/provider-routes", { events: ["provider_routes"] });
+  const access = useApiResource("/api/chat-access", { events: ["chat_access"] });
+  const save = useSaveAction();
+  const routeSave = useSaveAction();
+  const accessSave = useSaveAction();
+  const [content, setContent] = useState("");
+  const [routeInputs, setRouteInputs] = useState({});
+  const [newChatJid, setNewChatJid] = useState("");
+  const [newChatLabel, setNewChatLabel] = useState("");
+  useEffect(() => {
+    if (routes.data?.routes)
+      setRouteInputs(
+        Object.fromEntries(TASKS.map(([key]) => [key, (routes.data.routes[key]?.models || []).join(", ")])),
+      );
+  }, [routes.data]);
+  const createMemory = async (event) => {
+    event.preventDefault();
+    if (await save.run("/api/memories", { method: "POST", body: JSON.stringify({ content }) })) {
+      setContent("");
+      memories.reload();
+    }
+  };
+  const deleteMemory = async (id) => {
+    if (await save.run(`/api/memories/${id}`, { method: "DELETE" })) memories.reload();
+  };
+  const saveRoutes = async (event) => {
+    event.preventDefault();
+    const body = Object.fromEntries(
+      TASKS.map(([key]) => [
+        key,
+        (routeInputs[key] || "")
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean),
+      ]),
+    );
+    if (await routeSave.run("/api/provider-routes", { method: "PUT", body: JSON.stringify(body) })) routes.reload();
+  };
+  const updateAccess = async (item, patch) => {
+    const result = await accessSave.run("/api/chat-access", {
+      method: "PUT",
+      body: JSON.stringify({
+        jid: item.jid,
+        label: item.label,
+        canRead: Boolean(item.can_read),
+        canSend: Boolean(item.can_send),
+        retentionDays: item.retention_days,
+        ...patch,
+      }),
+    });
+    if (result) access.reload();
+  };
+  const addChatAccess = async (event) => {
+    event.preventDefault();
+    const result = await accessSave.run("/api/chat-access", {
+      method: "PUT",
+      body: JSON.stringify({
+        jid: newChatJid.trim(),
+        label: newChatLabel.trim() || null,
+        canRead: false,
+        canSend: false,
+        retentionDays: 14,
+      }),
+    });
+    if (result) {
+      setNewChatJid("");
+      setNewChatLabel("");
+      access.reload();
+    }
+  };
+  const purgeChat = async (jid) => {
+    if (!window.confirm(`Permanently delete stored messages for ${jid}?`)) return;
+    const result = await accessSave.run(`/api/chat-access/${encodeURIComponent(jid)}/purge`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    if (result) access.reload();
+  };
+  return (
+    <div className="page-content">
+      <Header
+        eyebrow="BRAIN · PRIVATE CONTEXT"
+        title="A memory you can manage"
+        description="Review saved context and model routing. Credential values stay on the server."
+      />
+      <div className="brain-grid connected-brain-grid">
+        <Card className="brain-main">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">MEMORY</div>
+              <h3>Saved memories</h3>
+            </div>
+            <Badge tone="neutral">Owner controlled</Badge>
+          </div>
+          <DataNotice demo={demo} loading={memories.loading} error={memories.error} onRetry={memories.reload} />
+          <form className="inline-create-form" onSubmit={createMemory}>
+            <textarea
+              value={content}
+              onChange={(event) => setContent(event.target.value)}
+              placeholder="Add a memory you want to keep"
+              maxLength={4000}
+              rows={2}
+              required
+              disabled={demo}
+            />
+            <Button type="submit" variant="soft" disabled={demo || save.busy}>
+              <Icon name="plus" size={15} /> Add memory
+            </Button>
+          </form>
+          <ErrorText>{save.error}</ErrorText>
+          <ItemList
+            items={memories.data?.items || []}
+            empty="No saved memories."
+            render={(item) => (
+              <div className="data-row memory-row" key={item.id}>
+                <div>
+                  <strong>{item.content}</strong>
+                  <small>
+                    {item.tags || "No tags"} · Updated {localDate(item.updated_at)}
+                  </small>
+                </div>
+                <Button variant="ghost" onClick={() => deleteMemory(item.id)} disabled={demo || save.busy}>
+                  Delete
+                </Button>
+              </div>
+            )}
+          />
+        </Card>
+        <Card className="route-card">
+          <div className="eyebrow">MODEL ROUTING</div>
+          <h3>Provider routes</h3>
+          <p className="muted-copy">
+            Enter model IDs separated by commas. API keys are never displayed or edited here.
+          </p>
+          <div className="setting-line">
+            <span>Provider key</span>
+            <Badge tone={providerStatus.data?.openrouterKeySet ? "green" : "neutral"}>
+              {providerStatus.data ? (providerStatus.data.openrouterKeySet ? "Configured" : "Not configured") : "—"}
+            </Badge>
+          </div>
+          <form onSubmit={saveRoutes} className="provider-route-form">
+            {TASKS.map(([key, label]) => (
+              <label className="route-input-row" key={key}>
+                <span>{label}</span>
+                <input
+                  value={routeInputs[key] || ""}
+                  onChange={(event) => setRouteInputs((current) => ({ ...current, [key]: event.target.value }))}
+                  placeholder="No model route"
+                  maxLength={800}
+                  disabled={demo}
+                />
+              </label>
+            ))}
+            <ErrorText>{routeSave.error}</ErrorText>
+            <Button type="submit" variant="soft" disabled={demo || routeSave.busy}>
+              {routeSave.busy ? "Saving…" : "Save routes"}
+            </Button>
+          </form>
+        </Card>
+        <Card className="privacy-card">
+          <div className="eyebrow">CHAT ACCESS</div>
+          <h3>Access starts closed</h3>
+          <p className="muted-copy">
+            Other people’s messages are stored locally only when read access is enabled. Sending stays off unless you
+            explicitly allow it.
+          </p>
+          <DataNotice demo={demo} loading={access.loading} error={access.error} onRetry={access.reload} />
+          <form className="inline-create-form" onSubmit={addChatAccess}>
+            <input
+              value={newChatJid}
+              onChange={(event) => setNewChatJid(event.target.value)}
+              placeholder="Group or contact JID"
+              maxLength={256}
+              required
+              disabled={demo}
+            />
+            <input
+              value={newChatLabel}
+              onChange={(event) => setNewChatLabel(event.target.value)}
+              placeholder="Label (optional)"
+              maxLength={200}
+              disabled={demo}
+            />
+            <Button type="submit" variant="soft" disabled={demo || accessSave.busy}>
+              Add closed
+            </Button>
+          </form>
+          <ErrorText>{accessSave.error}</ErrorText>
+          <ItemList
+            items={access.data?.items || []}
+            empty="No external chats are allowed."
+            render={(item) => (
+              <div className="access-row" key={item.jid}>
+                <div className="access-row-head">
+                  <div>
+                    <strong>{item.label || item.jid}</strong>
+                    <small>
+                      {item.jid} · keep {item.retention_days} days
+                    </small>
+                  </div>
+                  <Button variant="danger" onClick={() => purgeChat(item.jid)} disabled={demo || accessSave.busy}>
+                    Purge stored messages
+                  </Button>
+                </div>
+                <div className="access-toggles">
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(item.can_read)}
+                      onChange={(event) => updateAccess(item, { canRead: event.target.checked })}
+                      disabled={demo || accessSave.busy}
+                    />{" "}
+                    Allow reading and local storage
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(item.can_send)}
+                      onChange={(event) => updateAccess(item, { canSend: event.target.checked })}
+                      disabled={demo || accessSave.busy}
+                    />{" "}
+                    Allow outbound messages
+                  </label>
+                </div>
+              </div>
+            )}
+          />
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export function MoodPage() {
+  const demo = useDemo();
+  const mood = useApiResource("/api/mood", { events: ["mood"] });
+  const entries = mood.data?.items || [];
+  return (
+    <div className="page-content">
+      <Header
+        eyebrow="MOOD · REFLECTION"
+        title="Notice the patterns"
+        description="A gentle view of emotion check-ins over time. Only recorded entries are shown."
+      />
+      <Card className="mood-card">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">RECENT HISTORY</div>
+            <h3>Emotion log</h3>
+          </div>
+          <Badge tone="neutral">{entries.length} entries</Badge>
+        </div>
+        <DataNotice demo={demo} loading={mood.loading} error={mood.error} onRetry={mood.reload} />
+        {entries.length ? (
+          <div className="data-list mood-list">
+            {entries.map((item) => (
+              <div className="data-row" key={item.id}>
+                <div>
+                  <strong>{item.label}</strong>
+                  <small>
+                    {localDate(item.ts, true)} · {item.source === "reply" ? "Conversation" : "Owner check-in"}
+                  </small>
+                </div>
+                <div className="intensity-meter" aria-label={`Intensity ${Math.round(item.intensity * 100)} percent`}>
+                  <i style={{ width: `${Math.round(item.intensity * 100)}%` }} />
+                </div>
+                <span>{Math.round(item.intensity * 100)}%</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon={<Icon name="mood" size={22} />}
+            title="No entries yet"
+            description="Recorded mood check-ins will appear here."
+          />
+        )}
+      </Card>
+    </div>
+  );
+}
+
+export function ApprovalsPage() {
+  const demo = useDemo();
+  const actions = useApiResource("/api/pending-actions", { events: ["pending_action"] });
+  const audit = useApiResource("/api/audit-log?limit=100", {
+    events: [
+      "pending_action",
+      "memory",
+      "goal",
+      "win",
+      "reminder",
+      "schedule",
+      "provider_routes",
+      "chat_access",
+      "mellow_settings",
+    ],
+  });
+  const save = useSaveAction();
+  const items = actions.data?.items || [];
+  const decide = async (item) => {
+    if (await save.run(`/api/pending-actions/${item.id}/reject`, { method: "POST", body: JSON.stringify({}) }))
+      actions.reload();
+  };
+  return (
+    <div className="page-content">
+      <Header
+        eyebrow="APPROVALS · OUTBOUND SAFETY"
+        title="Nothing leaves without your say"
+        description="Review pending drafts and decision history. Approval sending is intentionally not active until Phase 3."
+      />
+      <DataNotice demo={demo} loading={actions.loading} error={actions.error} onRetry={actions.reload} />
+      <Card className="approval-card">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">PENDING ACTIONS</div>
+            <h3>Review queue</h3>
+          </div>
+          <Badge tone="violet">{items.filter((item) => item.status === "pending").length} pending</Badge>
+        </div>
+        <ErrorText>{save.error}</ErrorText>
+        <ItemList
+          items={items}
+          empty="No approval items."
+          render={(item) => (
+            <div className="approval-row" key={item.id}>
+              <div className="approval-copy">
+                <div className="approval-title">
+                  <strong>{item.kind.replaceAll("_", " ")}</strong>
+                  <Badge tone={item.status === "pending" ? "violet" : item.status === "approved" ? "green" : "neutral"}>
+                    {item.status}
+                  </Badge>
+                </div>
+                <p>{item.payload?.text || item.payload?.summary || "Draft details are not available."}</p>
+                <small>
+                  Created {localDate(item.created_at, true)} · Expires {localDate(item.expires_at, true)}
+                </small>
+              </div>
+              {item.status === "pending" && (
+                <div className="approval-actions">
+                  <Button variant="ghost" disabled title="Sending approvals are enabled in Phase 3">
+                    Approve (Phase 3)
+                  </Button>
+                  <Button variant="danger" onClick={() => decide(item)} disabled={demo || save.busy}>
+                    Reject
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        />
+      </Card>
+      <Card className="approval-history-card">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">AUDIT TRAIL</div>
+            <h3>Recent decisions and changes</h3>
+          </div>
+          <Badge tone="neutral">Metadata only</Badge>
+        </div>
+        <DataNotice demo={demo} loading={audit.loading} error={audit.error} onRetry={audit.reload} />
+        <ItemList
+          items={audit.data?.items || []}
+          empty="No audit entries yet."
+          render={(entry) => (
+            <div className="data-row" key={entry.id}>
+              <div>
+                <strong>{entry.event.replaceAll("_", " ")}</strong>
+                <small>
+                  {entry.actor} · {localDate(entry.ts, true)}
+                </small>
+              </div>
+            </div>
+          )}
+        />
+      </Card>
+    </div>
+  );
+}
+
+export function DocsPage() {
+  const demo = useDemo();
+  const docs = useApiResource("/api/docs", { events: ["document"] });
+  const [error, setError] = useState("");
+  const [downloading, setDownloading] = useState(null);
+  const [selectedId, setSelectedId] = useState(null);
+  const detail = useApiResource(selectedId ? `/api/docs/${selectedId}` : "/api/docs/0", {
+    enabled: Boolean(selectedId),
+    events: ["document"],
+  });
+  const selected = detail.data?.id === selectedId ? detail.data : null;
+  const download = async (id, version) => {
+    setError("");
+    const key = `${id}-${version}`;
+    setDownloading(key);
+    try {
+      const response = await fetch(`/api/docs/${id}/versions/${version}/download?format=md`, {
+        credentials: "include",
+      });
+      if (!response.ok) throw new Error("This Markdown version could not be downloaded.");
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `document-${id}-v${version}.md`;
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setDownloading(null);
+    }
+  };
+  return (
+    <div className="page-content">
+      <Header
+        eyebrow="DOCS · VERSIONS"
+        title="Documents, with a clear history"
+        description="Markdown-first records, version notes, and downloadable source files."
+      />
+      <DataNotice demo={demo} loading={docs.loading} error={docs.error} onRetry={docs.reload} />
+      <Card className="docs-card">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">LIBRARY</div>
+            <h3>Saved documents</h3>
+          </div>
+          <Badge tone="neutral">{docs.data?.items?.length ?? "—"}</Badge>
+        </div>
+        <ErrorText>{error}</ErrorText>
+        <ItemList
+          items={docs.data?.items || []}
+          empty="No documents have been saved. Draft one through Companion chat."
+          render={(item) => (
+            <div className="data-row" key={item.id}>
+              <button className="document-title-button" onClick={() => setSelectedId(item.id)} disabled={demo}>
+                <strong>{item.title}</strong>
+                <small>Updated {localDate(item.updated_at)} · View versions</small>
+              </button>
+              <Button variant="soft" onClick={() => setSelectedId(item.id)} disabled={demo}>
+                Details
+              </Button>
+            </div>
+          )}
+        />
+      </Card>
+      {selectedId && (
+        <Card className="doc-detail-card">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">VERSION HISTORY</div>
+              <h3>{selected?.title || "Loading document…"}</h3>
+            </div>
+            <Button variant="ghost" onClick={() => setSelectedId(null)}>
+              Close
+            </Button>
+          </div>
+          <DataNotice demo={demo} loading={detail.loading} error={detail.error} onRetry={detail.reload} />
+          {selected && (
+            <>
+              <ItemList
+                items={selected.versions || []}
+                empty="This document has no saved versions."
+                render={(version) => (
+                  <div className="data-row" key={version.version}>
+                    <div>
+                      <strong>Version {version.version}</strong>
+                      <small>
+                        {version.note || "No revision note"} · {localDate(version.created_at, true)}
+                      </small>
+                    </div>
+                    <Button
+                      variant="soft"
+                      onClick={() => download(selected.id, version.version)}
+                      disabled={demo || downloading === `${selected.id}-${version.version}`}
+                    >
+                      {downloading === `${selected.id}-${version.version}` ? "Preparing…" : "Download Markdown"}
+                    </Button>
+                  </div>
+                )}
+              />
+              {selected.versions?.[0]?.markdown && (
+                <details className="markdown-preview">
+                  <summary>Preview latest Markdown</summary>
+                  <pre>{selected.versions[0].markdown}</pre>
+                </details>
+              )}
+              <p className="muted-copy">
+                PDF and DOCX exports are unavailable until their rendering libraries are selected and configured.
+              </p>
+            </>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+export function BotPage() {
+  const demo = useDemo();
+  const settings = useApiResource("/api/mellow/settings", { events: ["mellow_settings"] });
+  const status = useApiResource("/api/status", { events: ["status"] });
+  const save = useSaveAction();
+  const [form, setForm] = useState(null);
+  const [newGroup, setNewGroup] = useState("");
+  const [newSudo, setNewSudo] = useState("");
+  const current = settings.data?.settings;
+  useEffect(() => {
+    if (current)
+      setForm({
+        sudoUsers: [...current.sudoUsers],
+        groupPermissions: current.groupPermissions.map((item) => ({ ...item, commands: [...item.commands] })),
+        features: { ...current.features },
+      });
+  }, [settings.data]);
+  const commandNames = useMemo(
+    () => current?.commands?.filter((command) => !command.ownerOnly) || [],
+    [current?.commands],
+  );
+  const setFeature = (key, value) =>
+    setForm((valueNow) => ({ ...valueNow, features: { ...valueNow.features, [key]: value } }));
+  const saveSettings = async (event) => {
+    event.preventDefault();
+    if (await save.run("/api/mellow/settings", { method: "PUT", body: JSON.stringify(form) })) settings.reload();
+  };
+  const addSudo = () => {
+    const value = newSudo.trim();
+    if (value && form && !form.sudoUsers.includes(value)) setForm({ ...form, sudoUsers: [...form.sudoUsers, value] });
+    setNewSudo("");
+  };
+  const addGroup = () => {
+    const jid = newGroup.trim();
+    if (jid && form && !form.groupPermissions.some((group) => group.jid === jid))
+      setForm({ ...form, groupPermissions: [...form.groupPermissions, { jid, commands: [] }] });
+    setNewGroup("");
+  };
+  const updateGroupCommand = (jid, command, checked) =>
+    setForm((value) => ({
+      ...value,
+      groupPermissions: value.groupPermissions.map((group) =>
+        group.jid !== jid
+          ? group
+          : {
+              ...group,
+              commands: checked
+                ? [...new Set([...group.commands, command])]
+                : group.commands.filter((item) => item !== command),
+            },
+      ),
+    }));
+  return (
+    <div className="page-content">
+      <Header
+        eyebrow="BOT · MELLOW SETTINGS"
+        title="Keep the controls close"
+        description="Manage owner access, per-group commands, connection health, and automatic features."
+      />
+      <DataNotice
+        demo={demo}
+        loading={settings.loading || status.loading}
+        error={settings.error || status.error}
+        onRetry={() => {
+          settings.reload();
+          status.reload();
+        }}
+      />
+      <div className="bot-grid connected-bot-grid">
+        <Card>
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">TRANSPORTS</div>
+              <h3>Connection status</h3>
+            </div>
+            <Badge tone="violet">Local session</Badge>
+          </div>
+          <div className="connection-list">
+            <Connection
+              name="WhatsApp"
+              description="Owner self-chat transport"
+              connected={status.data?.transports?.whatsapp}
+              brand="W"
+            />
+            <Connection
+              name="Telegram"
+              description="Owner-only fallback"
+              connected={status.data?.transports?.telegram}
+              brand="T"
+            />
+          </div>
+          <div className="setting-line">
+            <span>Provider key</span>
+            <Badge tone={status.data?.providerKeySet ? "green" : "neutral"}>
+              {status.data ? (status.data.providerKeySet ? "Configured" : "Not configured") : "—"}
+            </Badge>
+          </div>
+        </Card>
+        <Card className="feature-card">
+          <div className="eyebrow">AUTOMATIC FEATURES</div>
+          <h3>Owner-controlled defaults</h3>
+          <p className="muted-copy">
+            Turn off behavior you do not want. Always-online presence may take effect on the next WhatsApp reconnect.
+          </p>
+          {form && (
+            <div className="feature-list">
+              <FeatureToggle
+                label="Automatic status actions"
+                description="Existing status view/like/download behavior."
+                checked={form.features.autoStatus}
+                onChange={(value) => setFeature("autoStatus", value)}
+              />
+              <FeatureToggle
+                label="Command reactions"
+                description="React to commands with the configured emoji."
+                checked={form.features.reactions}
+                onChange={(value) => setFeature("reactions", value)}
+              />
+              <FeatureToggle
+                label="Always online"
+                description="Keep the WhatsApp presence marked available."
+                checked={form.features.alwaysOnline}
+                onChange={(value) => setFeature("alwaysOnline", value)}
+              />
+            </div>
+          )}
+        </Card>
+        <Card className="settings-wide">
+          <div className="eyebrow">SUDO ACCESS</div>
+          <h3>Owner-approved sudo users</h3>
+          <p className="muted-copy">
+            Use a WhatsApp phone JID or LID. Only add people you trust with owner-level commands.
+          </p>
+          {form && (
+            <>
+              <div className="inline-create-form">
+                <input
+                  value={newSudo}
+                  onChange={(event) => setNewSudo(event.target.value)}
+                  placeholder="12345678901@s.whatsapp.net"
+                  maxLength={100}
+                  disabled={demo}
+                />
+                <Button type="button" variant="soft" onClick={addSudo} disabled={demo || !newSudo.trim()}>
+                  Add user
+                </Button>
+              </div>
+              <ItemList
+                items={form.sudoUsers}
+                empty="No sudo users configured."
+                render={(user) => (
+                  <div className="data-row" key={user}>
+                    <strong>{user}</strong>
+                    <Button
+                      variant="ghost"
+                      onClick={() => setForm({ ...form, sudoUsers: form.sudoUsers.filter((item) => item !== user) })}
+                      disabled={demo}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                )}
+              />
+            </>
+          )}
+        </Card>
+        <Card className="settings-wide">
+          <div className="eyebrow">GROUP COMMANDS</div>
+          <h3>Per-group command access</h3>
+          <p className="muted-copy">
+            A group only receives the commands selected below. Owner-only commands cannot be enabled here.
+          </p>
+          {form && (
+            <>
+              <div className="inline-create-form">
+                <input
+                  value={newGroup}
+                  onChange={(event) => setNewGroup(event.target.value)}
+                  placeholder="120363…-123456@g.us"
+                  maxLength={100}
+                  disabled={demo}
+                />
+                <Button type="button" variant="soft" onClick={addGroup} disabled={demo || !newGroup.trim()}>
+                  Add group
+                </Button>
+              </div>
+              <div className="group-permissions-list">
+                {form.groupPermissions.length ? (
+                  form.groupPermissions.map((group) => (
+                    <div className="group-permission" key={group.jid}>
+                      <div className="group-permission-head">
+                        <strong>{group.jid}</strong>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() =>
+                            setForm({
+                              ...form,
+                              groupPermissions: form.groupPermissions.filter((item) => item.jid !== group.jid),
+                            })
+                          }
+                          disabled={demo}
+                        >
+                          Remove group
+                        </Button>
+                      </div>
+                      <div className="command-checks">
+                        {commandNames.map((command) => (
+                          <label key={command.name}>
+                            <input
+                              type="checkbox"
+                              checked={group.commands.includes(command.name.toLowerCase())}
+                              onChange={(event) =>
+                                updateGroupCommand(group.jid, command.name.toLowerCase(), event.target.checked)
+                              }
+                              disabled={demo}
+                            />
+                            {command.name}
+                          </label>
+                        ))}
+                      </div>
+                      {!commandNames.length && <small>No group-safe commands are registered.</small>}
+                    </div>
+                  ))
+                ) : (
+                  <div className="list-empty">No group commands are enabled.</div>
+                )}
+              </div>
+            </>
+          )}
+        </Card>
+        <Card className="settings-save-card">
+          <div>
+            <div className="eyebrow">SAVE CHANGES</div>
+            <p className="muted-copy">Settings apply to this Mellow instance and are stored locally.</p>
+            <ErrorText>{save.error}</ErrorText>
+          </div>
+          <Button onClick={saveSettings} disabled={demo || save.busy || !form}>
+            {save.busy ? "Saving…" : "Save settings"}
+            <Icon name="arrow" size={15} />
+          </Button>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+function Connection({ name, description, connected, brand }) {
+  return (
+    <div className="connection-item">
+      <span className={`transport-brand ${brand === "W" ? "whatsapp-brand" : "telegram-brand"}`}>{brand}</span>
+      <div>
+        <strong>{name}</strong>
+        <small>{description}</small>
+      </div>
+      <Badge tone={connected ? "green" : "neutral"}>
+        {connected === undefined ? "—" : connected ? "Connected" : "Disconnected"}
+      </Badge>
+    </div>
+  );
+}
+
+function FeatureToggle({ label, description, checked, onChange }) {
+  return (
+    <label className="feature-toggle">
+      <span>
+        <strong>{label}</strong>
+        <small>{description}</small>
+      </span>
+      <input type="checkbox" checked={Boolean(checked)} onChange={(event) => onChange(event.target.checked)} />
+    </label>
+  );
+}

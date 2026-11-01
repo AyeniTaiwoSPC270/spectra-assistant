@@ -20,6 +20,14 @@ Set `OPENROUTER_API_KEY` only in the server's ignored `config.env`. Leave all `S
 
 The web API does not start until `SPECTRA_WEB_PASSPHRASE_HASH` is set. Generate a scrypt hash with `node scripts/hash-passphrase.js` (the helper reads the passphrase without echoing it), then place the resulting hash in the ignored `config.env`; never put the raw passphrase in the environment or source control. Set `SPECTRA_WEB_ORIGIN` to the exact frontend origin. The API defaults to loopback on `SPECTRA_WEB_PORT` and is intended to sit behind an HTTPS reverse proxy; the session cookie is HttpOnly, Secure, and SameSite=Strict. After login, clients must retain the returned CSRF token and send it in `X-Spectra-CSRF` for every state-changing request. Do not expose the API directly to the public internet without HTTPS and the configured origin.
 
+## Web workspace data
+
+After authentication is configured, the web app reads and writes the local Spectra database. The Docs view previews and downloads Markdown versions with `GET /api/docs/:id/versions/:v/download?format=md`; DOCX/PDF downloads are available only when a stored export exists. No PDF renderer has been selected. The Bot settings page writes only the allowlisted Mellow settings, sudo IDs, per-group command permissions, and feature values; it never displays provider secrets.
+
+## Mellow automatic-feature safeguards
+
+Personal-account defaults are conservative: automatic status actions remain off unless enabled in `data/status.json`; command reactions are off unless `MELLOW_REACTIONS_ENABLED=true` is set; and always-online presence is off unless `ALWAYS_ONLINE=true` is set. The authenticated Bot settings page can toggle these features and persists the choices locally. If the Web API has not been configured, use the environment flags/status file directly. `ALWAYS_ONLINE` is applied on the next socket start/reconnect; the settings screen also requests an immediate presence update when connected. Reactions are an authorized safety-default change from the previous always-react behavior.
+
 ## Telegram owner transport and failover
 
 Create a bot with Telegram's BotFather, then place its token in the ignored `config.env` as `TELEGRAM_BOT_TOKEN`; never commit or paste the token into chat. Start the app and privately message the bot once while `TELEGRAM_OWNER_ID` is blank to receive that sender's numeric ID. Set that exact number as `TELEGRAM_OWNER_ID` and restart. Until the ID is configured, the bot will reveal an ID once but will not process any incoming message; after configuration it handles only that sender's private chat, not groups. Telegram long polling requires that no webhook be configured for the bot; remove any old webhook before enabling polling. No Telegram bot has been paired or tested live in this workspace.

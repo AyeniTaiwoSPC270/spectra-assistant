@@ -5,7 +5,15 @@ import { getSession, login, logout } from "./lib/api.js";
 import { useAppStore, useAuthStore } from "./store/useAppStore.js";
 import { Icon } from "./components/Icons.jsx";
 import { Badge, Button } from "./components/ui/Primitives.jsx";
-import { ApprovalsPage, BotPage, BrainPage, CompanionPage, DocsPage, LifePage, MoodPage } from "./pages/Pages.jsx";
+import {
+  ApprovalsPage,
+  BotPage,
+  BrainPage,
+  CompanionPage,
+  DocsPage,
+  LifePage,
+  MoodPage,
+} from "./pages/ConnectedPages.jsx";
 
 const navigation = [
   { to: "/companion", label: "Companion", icon: "companion", section: "Workspace" },
@@ -288,9 +296,49 @@ function BottomNav() {
 
 function AppShell() {
   const location = useLocation();
+  const demo = useAuthStore((store) => store.demo);
+
+  useEffect(() => {
+    if (demo || useAuthStore.getState().state !== "authenticated") return undefined;
+    const stream = new EventSource("/api/events", { withCredentials: true });
+    const eventTypes = [
+      "ready",
+      "auth",
+      "message",
+      "conversation",
+      "memory",
+      "goal",
+      "win",
+      "reminder",
+      "schedule",
+      "provider_routes",
+      "chat_access",
+      "pending_action",
+      "mellow_settings",
+      "mood",
+      "document",
+      "status",
+    ];
+    const handlers = eventTypes.map((type) => {
+      const handler = (event) => {
+        let detail = {};
+        try {
+          detail = JSON.parse(event.data || "{}");
+        } catch {
+          /* Ignore malformed event payloads. */
+        }
+        window.dispatchEvent(new CustomEvent("spectra:update", { detail: { ...detail, type } }));
+      };
+      stream.addEventListener(type, handler);
+      return [type, handler];
+    });
+    return () => {
+      for (const [type, handler] of handlers) stream.removeEventListener(type, handler);
+      stream.close();
+    };
+  }, [demo]);
   const sidebarOpen = useAppStore((store) => store.sidebarOpen);
   const setSidebarOpen = useAppStore((store) => store.setSidebarOpen);
-  const demo = useAuthStore((store) => store.demo);
   const clearSession = useAuthStore((store) => store.clearSession);
 
   async function signOut() {

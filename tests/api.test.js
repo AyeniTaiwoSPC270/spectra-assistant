@@ -9,7 +9,7 @@ import { hashPassphrase, verifyPassphrase } from "../lib/spectra/api/auth.js";
 
 const ORIGIN = "http://localhost:5173";
 
-async function withApi(run, { passphrase = "correct horse battery staple", env = {} } = {}) {
+async function withApi(run, { passphrase = "correct horse battery staple", env = {}, mellow = {} } = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-api-test-"));
   const db = openSpectraDb(path.join(dir, "spectra.db"));
   const passphraseHash = await hashPassphrase(passphrase);
@@ -17,12 +17,14 @@ async function withApi(run, { passphrase = "correct horse battery staple", env =
     db,
     env: { SPECTRA_WEB_PASSPHRASE_HASH: passphraseHash, SPECTRA_WEB_ORIGIN: ORIGIN, ...env },
     secureCookie: false,
+    mellow,
   });
   const server = await api.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     await run({ base, db, server, passphrase, passphraseHash });
   } finally {
+    server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
     db.close();
     rmSync(dir, { recursive: true, force: true });
@@ -203,5 +205,104 @@ test("provider routes are editable without revealing keys and approvals remain i
       assert.equal(db.prepare("SELECT status FROM pending_actions WHERE id = ?").get(pendingId).status, "pending");
     },
     { env: { OPENROUTER_API_KEY: "must-not-be-returned" } },
+  );
+});
+
+test("document downloads serve the latest Markdown version as a safe attachment", async () => {
+  await withApi(async ({ base, db }) => {
+    const timestamp = Date.now();
+    const documentId = Number(
+      db
+        .prepare("INSERT INTO documents(title, created_at, updated_at) VALUES (?, ?, ?)")
+        .run("Plan / Q4", timestamp, timestamp).lastInsertRowid,
+    );
+    db.prepare(
+      "INSERT INTO document_versions(document_id, version, markdown, note, created_at) VALUES (?, ?, ?, ?, ?)",
+    ).run(documentId, 1, "# First draft", null, timestamp);
+    db.prepare(
+      "INSERT INTO document_versions(document_id, version, markdown, note, created_at) VALUES (?, ?, ?, ?, ?)",
+    ).run(documentId, 2, "# Latest draft", "Revision", timestamp + 1);
+    const loginResponse = await login(base);
+    const cookie = loginResponse.headers.get("set-cookie").split(";")[0];
+    const response = await fetch(`${base}/api/docs/${documentId}/download`, {
+      headers: { Origin: ORIGIN, Cookie: cookie },
+    });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /text\/markdown/);
+    assert.match(response.headers.get("content-disposition"), /attachment/);
+    assert.equal(await response.text(), "# Latest draft");
+    const priorVersion = await fetch(`${base}/api/docs/${documentId}/versions/1/download?format=md`, {
+      headers: { Origin: ORIGIN, Cookie: cookie },
+    });
+    assert.equal(await priorVersion.text(), "# First draft");
+    const unavailablePdf = await fetch(`${base}/api/docs/${documentId}/versions/2/download?format=pdf`, {
+      headers: { Origin: ORIGIN, Cookie: cookie },
+    });
+    assert.equal(unavailablePdf.status, 501);
+    assert.equal((await unavailablePdf.json()).error.code, "FORMAT_NOT_AVAILABLE");
+  });
+});
+
+test("Mellow settings validate and persist feature, sudo, and group command changes", async () => {
+  const state = { sudoUsers: [], permissions: {}, status: { enabled: false, view: true, like: false, dl: false } };
+  const mellow = {
+    loadSudoUsers: async () => [...state.sudoUsers],
+    saveSudoUsers: async (users) => (state.sudoUsers = [...users]),
+    getAllPermissions: () => structuredClone(state.permissions),
+    replaceAllPermissions: async (permissions) => (state.permissions = structuredClone(permissions)),
+    loadStatusConfig: async () => ({ ...state.status }),
+    setStatusConfig: async (status) => (state.status = { ...status }),
+    getCommands: () => [
+      { name: "help", ownerOnly: false },
+      { name: "owner", ownerOnly: true },
+    ],
+  };
+  await withApi(
+    async ({ base }) => {
+      const loginResponse = await login(base);
+      const cookie = loginResponse.headers.get("set-cookie").split(";")[0];
+      const { csrfToken } = await loginResponse.json();
+      const headers = {
+        Origin: ORIGIN,
+        Cookie: cookie,
+        "Content-Type": "application/json",
+        "X-Spectra-CSRF": csrfToken,
+      };
+      const initial = await fetch(`${base}/api/mellow/settings`, { headers: { Origin: ORIGIN, Cookie: cookie } });
+      assert.deepEqual((await initial.json()).settings.features, {
+        reactions: false,
+        alwaysOnline: false,
+        autoStatus: false,
+      });
+      const invalidCommand = await fetch(`${base}/api/mellow/settings`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          sudoUsers: [],
+          groupPermissions: [{ jid: "1234567890-1234567890@g.us", commands: ["owner"] }],
+          features: { autoStatus: true, reactions: false, alwaysOnline: true },
+        }),
+      });
+      assert.equal(invalidCommand.status, 400);
+      assert.deepEqual(state.permissions, {});
+
+      const response = await fetch(`${base}/api/mellow/settings`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({
+          sudoUsers: ["12345678901"],
+          groupPermissions: [{ jid: "1234567890-1234567890@g.us", commands: ["help"] }],
+          features: { autoStatus: true, reactions: false, alwaysOnline: true },
+        }),
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(state.sudoUsers, ["12345678901@s.whatsapp.net"]);
+      assert.deepEqual(state.permissions["1234567890-1234567890@g.us"], ["help"]);
+      assert.equal(state.status.enabled, true);
+      const saved = await fetch(`${base}/api/mellow/settings`, { headers: { Origin: ORIGIN, Cookie: cookie } });
+      const body = await saved.json();
+      assert.deepEqual(body.settings.features, { reactions: false, alwaysOnline: true, autoStatus: true });
+    },
+    { env: {}, mellow },
   );
 });
