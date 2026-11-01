@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
@@ -25,11 +25,12 @@ async function withApi(
     mellow,
     runtime,
     docsRoot: path.join(dir, "docs"),
+    audioRoot: path.join(dir, "audio"),
   });
   const server = await api.listen(0, "127.0.0.1");
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
-    await run({ base, db, server, passphrase, passphraseHash });
+    await run({ base, db, server, passphrase, passphraseHash, audioRoot: path.join(dir, "audio") });
   } finally {
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
@@ -443,7 +444,44 @@ test("document create, revision, and version exports work behind owner auth and 
       );
       const bytes = Buffer.from(await historicalDocx.arrayBuffer());
       assert.equal(bytes.subarray(0, 2).toString(), "PK");
+
+      const pdfCreated = await fetch(`${base}/api/docs`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ title: "PDF brief", brief: "Create a PDF export.", format: "pdf" }),
+      });
+      assert.equal(pdfCreated.status, 201);
+      const pdfId = (await pdfCreated.json()).id;
+      const pdfResponse = await fetch(`${base}/api/docs/${pdfId}/download?format=pdf`, {
+        headers: { Origin: ORIGIN, Cookie: cookie },
+      });
+      assert.equal(pdfResponse.status, 200);
+      assert.match(pdfResponse.headers.get("content-type"), /application\/pdf/);
+      assert.equal(
+        Buffer.from(await pdfResponse.arrayBuffer())
+          .subarray(0, 5)
+          .toString(),
+        "%PDF-",
+      );
     },
     { runtime },
   );
+});
+
+test("generated audio is served only to an authenticated owner session", async () => {
+  await withApi(async ({ base, audioRoot }) => {
+    const filename = "123e4567-e89b-42d3-a456-426614174000.mp3";
+    mkdirSync(audioRoot, { recursive: true });
+    writeFileSync(path.join(audioRoot, filename), Buffer.from("test-audio"));
+    const denied = await fetch(`${base}/api/audio/${filename}`, { headers: { Origin: ORIGIN } });
+    assert.equal(denied.status, 401);
+    const loggedIn = await login(base);
+    const cookie = loggedIn.headers.get("set-cookie").split(";")[0];
+    const response = await fetch(`${base}/api/audio/${filename}`, {
+      headers: { Origin: ORIGIN, Cookie: cookie },
+    });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("content-type"), "audio/mpeg");
+    assert.equal(await response.text(), "test-audio");
+  });
 });
