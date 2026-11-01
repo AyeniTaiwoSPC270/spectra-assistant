@@ -16,6 +16,7 @@ import { handleGroupUpdate, handleMessage } from "./lib/handlers.js";
 import store from "./lib/store.js";
 import { explicitLog } from "./lib/log.js";
 import messagem from "./lib/message.js";
+import { initSpectra } from "./lib/spectra/index.js";
 print("info", "Automatic updates are disabled. Update this bot manually from a trusted repository.");
 let hasSent = false;
 let sock;
@@ -43,9 +44,11 @@ const startBot = async () => {
     browser: Browsers.android("Mellow"),
     markOnlineOnConnect: process.env.ALWAYS_ONLINE === "true" || false,
   });
+  const spectraRuntime = initSpectra({ sock });
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", async ({ connection, lastDisconnect }) => {
     if (connection === "open") {
+      spectraRuntime?.whatsapp.setConnected(true);
       const user = sock.user.id.split(":")[0] + "@s.whatsapp.net";
       if (!hasSent) {
         const text = await messagem();
@@ -54,6 +57,7 @@ const startBot = async () => {
       }
       print("connection", "Connected to whatsapp");
     } else if (connection === "close") {
+      spectraRuntime?.whatsapp.setConnected(false);
       const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
       if (shouldReconnect && !isRestarting) {
         isRestarting = true;
