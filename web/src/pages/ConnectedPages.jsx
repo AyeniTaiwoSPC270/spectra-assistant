@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../lib/api.js";
 import { useApiResource } from "../lib/useApiResource.js";
 import { useAuthStore } from "../store/useAppStore.js";
 import { Badge, Button, Card, EmptyState } from "../components/ui/Primitives.jsx";
 import { Icon } from "../components/Icons.jsx";
 import "./ConnectedPages.css";
+
+const SpectraAvatar = lazy(() =>
+  import("../components/SpectraAvatar.jsx").then((module) => ({ default: module.SpectraAvatar })),
+);
 
 const TASKS = [
   ["chat", "Companion chat"],
@@ -103,6 +107,9 @@ export function CompanionPage() {
   const reminders = useApiResource("/api/reminders", { events: ["reminder"] });
   const [text, setText] = useState("");
   const [reply, setReply] = useState("");
+  const [emotionEvent, setEmotionEvent] = useState(null);
+  const [audioElement, setAudioElement] = useState(null);
+  const avatarSrc = import.meta.env.VITE_SPECTRA_VRM_URL;
   const chatAction = useSaveAction();
   const items = conversations.data?.items || [];
   const send = async (event) => {
@@ -111,8 +118,10 @@ export function CompanionPage() {
     const sent = text.trim();
     setText("");
     setReply("");
+    setEmotionEvent(null);
     const result = await chatAction.run("/api/chat", { method: "POST", body: JSON.stringify({ text: sent }) });
     if (result?.text) setReply(result.text);
+    if (result?.emotion) setEmotionEvent(result.emotion);
     if (result) conversations.reload();
   };
   return (
@@ -158,6 +167,23 @@ export function CompanionPage() {
             error={conversations.error}
             onRetry={conversations.reload}
           />
+          {avatarSrc ? (
+            <Suspense
+              fallback={
+                <div className="spectra-avatar-fallback" role="status">
+                  Loading avatar…
+                </div>
+              }
+            >
+              <SpectraAvatar src={avatarSrc} emotion={emotionEvent} audioElement={audioElement} />
+            </Suspense>
+          ) : (
+            <div className="spectra-avatar-fallback" role="img" aria-label="3D avatar not configured">
+              <span className="avatar-orb" aria-hidden="true" />
+              <strong>Text companion</strong>
+              <small>Provide a VRM model and set VITE_SPECTRA_VRM_URL to enable the avatar.</small>
+            </div>
+          )}
           <div className="conversation-list" aria-live="polite">
             {items.length ? (
               items.map((item) => (
@@ -181,8 +207,17 @@ export function CompanionPage() {
           </div>
           {reply && (
             <div className="chat-reply">
-              <strong>Reply</strong>
+              <strong>Reply{emotionEvent?.emotion?.label ? ` · ${emotionEvent.emotion.label}` : ""}</strong>
               <p>{reply}</p>
+              {emotionEvent?.audio_url && (
+                <audio
+                  ref={setAudioElement}
+                  className="chat-audio"
+                  controls
+                  preload="none"
+                  src={emotionEvent.audio_url}
+                />
+              )}
             </div>
           )}
           <ErrorText>{chatAction.error}</ErrorText>
@@ -638,6 +673,12 @@ export function BrainPage() {
               {providerStatus.data ? (providerStatus.data.openrouterKeySet ? "Configured" : "Not configured") : "—"}
             </Badge>
           </div>
+          <div className="setting-line">
+            <span>ElevenLabs TTS</span>
+            <Badge tone={providerStatus.data?.ttsEnabled ? "green" : "neutral"}>
+              {providerStatus.data ? (providerStatus.data.ttsEnabled ? "Enabled" : "Not configured") : "—"}
+            </Badge>
+          </div>
           <form onSubmit={saveRoutes} className="provider-route-form">
             {TASKS.map(([key, label]) => (
               <label className="route-input-row" key={key}>
@@ -1037,6 +1078,7 @@ export function DocsPage() {
             <select value={format} onChange={(event) => setFormat(event.target.value)} disabled={demo}>
               <option value="docx">DOCX and Markdown</option>
               <option value="md">Markdown only</option>
+              <option value="pdf">PDF and Markdown</option>
             </select>
           </label>
           <Button type="submit" variant="soft" disabled={demo || createAction.busy || !title.trim() || !brief.trim()}>
@@ -1045,7 +1087,8 @@ export function DocsPage() {
         </form>
         <ErrorText>{createAction.error}</ErrorText>
         <p className="muted-copy">
-          PDF rendering is not configured. Document generation uses a no-tools, untrusted-input provider lane.
+          PDF, DOCX, and Markdown exports are versioned. Draft generation uses a no-tools, untrusted-input provider
+          lane.
         </p>
       </Card>
       <Card className="docs-card">
@@ -1117,6 +1160,7 @@ export function DocsPage() {
                       {[
                         ["md", "Markdown"],
                         ["docx", "DOCX"],
+                        ["pdf", "PDF"],
                       ].map(([fileFormat, label]) => {
                         const key = `${selected.id}-${version.version}-${fileFormat}`;
                         return (
@@ -1124,7 +1168,12 @@ export function DocsPage() {
                             key={fileFormat}
                             variant="soft"
                             onClick={() => download(selected.id, version.version, fileFormat)}
-                            disabled={demo || downloading === key || (fileFormat === "docx" && !version.has_docx)}
+                            disabled={
+                              demo ||
+                              downloading === key ||
+                              (fileFormat === "docx" && !version.has_docx) ||
+                              (fileFormat === "pdf" && !version.has_pdf)
+                            }
                           >
                             {downloading === key ? "Preparing…" : `Download ${label}`}
                           </Button>

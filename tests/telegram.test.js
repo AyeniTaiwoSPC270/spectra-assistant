@@ -228,3 +228,27 @@ test("proactive message falls back to connected Telegram and writes an audit eve
     }
   });
 });
+
+test("Telegram voice-note delivery uploads MP3 via sendVoice with a duration", async () => {
+  let request;
+  const transport = createTelegramTransport({
+    token: "test-token",
+    ownerId: "100",
+    fetchImpl: async (url, options) => {
+      request = { url, options };
+      return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    },
+  });
+  await transport.sendVoice("100", Buffer.from("mp3"), {
+    mimetype: "audio/mpeg",
+    fileName: "spectra.mp3",
+    duration: 3,
+  });
+  assert.match(request.url, /\/sendVoice$/);
+  assert.equal(request.options.body.get("chat_id"), "100");
+  assert.equal(request.options.body.get("duration"), "3");
+  assert.equal(request.options.body.get("voice").name, "spectra.mp3");
+});

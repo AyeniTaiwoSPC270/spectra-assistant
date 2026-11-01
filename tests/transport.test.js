@@ -290,3 +290,80 @@ test("documents created by owner chat are attached to the requesting WhatsApp se
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("ElevenLabs TTS result emits one emotion event and reaches WhatsApp as a voice note", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-voice-delivery-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const sent = [];
+  const events = [];
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net", lid: "999@lid" },
+    signalRepository: {
+      lidMapping: {
+        async getPNForLID() {
+          return "2348000000000@s.whatsapp.net";
+        },
+      },
+    },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `voice-out-${sent.length}` } };
+    },
+  };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos" },
+    provider: {
+      async generate() {
+        if (!this.emotionSent) {
+          this.emotionSent = true;
+          return {
+            text: "",
+            toolCalls: [{ id: "emotion-1", name: "set_emotion", args: { label: "happy", intensity: 0.8 } }],
+          };
+        }
+        return { text: "Hello in voice.", toolCalls: [] };
+      },
+    },
+    tts: {
+      async synthesize({ text, emotion }) {
+        assert.equal(text, "Hello in voice.");
+        assert.equal(emotion.label, "happy");
+        assert.equal(emotion.intensity, 0.8);
+        return {
+          audioPath: path.join(dir, "voice.mp3"),
+          fileName: "123e4567-e89b-42d3-a456-426614174000.mp3",
+          durationMs: 1400,
+          mimetype: "audio/mpeg",
+          visemes: null,
+        };
+      },
+    },
+  });
+  const captureEmotion = (event) => {
+    if (event.type === "emotion") events.push(event);
+  };
+  runtime.events.on("event", captureEmotion);
+  try {
+    runtime.whatsapp.setConnected(true);
+    await onWhatsAppMessage(sock, {
+      key: { id: "voice-request", fromMe: true, remoteJid: "2348000000000@s.whatsapp.net" },
+      message: { conversation: "Say hello." },
+    });
+    assert.equal(events.length, 1);
+    assert.equal(events[0].text, "Hello in voice.");
+    assert.equal(events[0].emotion.label, "happy");
+    assert.equal(events[0].emotion.intensity, 0.8);
+    assert.equal(events[0].audio_url, "/api/audio/123e4567-e89b-42d3-a456-426614174000.mp3");
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0].content.text, "Hello in voice.");
+    assert.equal(sent[1].content.audio, path.join(dir, "voice.mp3"));
+    assert.equal(sent[1].content.ptt, true);
+  } finally {
+    runtime.events.off("event", captureEmotion);
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

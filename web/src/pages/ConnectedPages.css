@@ -106,6 +106,53 @@
   border-color: rgba(167, 139, 250, 0.55);
   box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12);
 }
+.spectra-avatar,
+.spectra-avatar-fallback {
+  width: 100%;
+  min-height: 200px;
+  margin: 14px 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: radial-gradient(circle at 50% 38%, rgba(124, 58, 237, 0.2), rgba(9, 8, 23, 0.92) 70%);
+}
+.spectra-avatar canvas {
+  width: 100%;
+  height: 240px;
+}
+.spectra-avatar-fallback {
+  display: flex;
+  min-height: 180px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+.spectra-avatar-fallback strong {
+  color: var(--text);
+  font-size: 12px;
+}
+.spectra-avatar-fallback small {
+  max-width: 340px;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.avatar-orb {
+  width: 58px;
+  height: 58px;
+  border: 1px solid rgba(167, 139, 250, 0.5);
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #c4b5fd, #7c3aed 40%, #281047 74%);
+  box-shadow: 0 0 34px rgba(124, 58, 237, 0.35);
+}
+.chat-audio {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
 .chat-reply {
   padding: 12px;
   margin: 8px 0;
