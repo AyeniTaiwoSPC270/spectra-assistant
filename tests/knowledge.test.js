@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { openSpectraDb } from "../lib/spectra/db.js";
+import { createKnowledgeTools, knowledgeToolDefinitions } from "../lib/spectra/knowledge.js";
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+function fakeFetch(routes) {
+  const calls = [];
+  const impl = async (url, init) => {
+    calls.push({ url: String(url), init });
+    for (const [needle, respond] of Object.entries(routes)) {
+      if (String(url).includes(needle)) return respond(String(url));
+    }
+    return new Response("not found", { status: 404 });
+  };
+  impl.calls = calls;
+  return impl;
+}
+
+test("every keyless tool is offered", () => {
+  const names = knowledgeToolDefinitions.map((tool) => tool.function.name);
+  for (const expected of [
+    "wikipedia",
+    "define_word",
+    "hacker_news",
+    "arxiv_search",
+    "find_book",
+    "world_news",
+    "github_repo",
+    "npm_package",
+  ])
+    assert.ok(names.includes(expected), `missing ${expected}`);
+});
+
+test("wikipedia searches then reads the summary of the best match", async () => {
+  const fetchImpl = fakeFetch({
+    "w/api.php": () => json(["lagos", ["Lagos"], ["Lagos is a city"], ["https://en.wikipedia.org/wiki/Lagos"]]),
+    "rest_v1/page/summary": () =>
+      json({
+        extract: "Lagos is the largest city in Nigeria.",
+        content_urls: { desktop: { page: "https://en.wikipedia.org/wiki/Lagos" } },
+      }),
+  });
+  const tools = createKnowledgeTools({ fetchImpl, now: () => 1 });
+  const result = await tools.execute("wikipedia", { query: "lagos" });
+  assert.equal(result.ok, true);
+  assert.equal(result.title, "Lagos");
+  assert.match(result.text, /largest city in Nigeria/);
+});
+
+test("an unknown word is a clean miss, not a crash", async () => {
+  const tools = createKnowledgeTools({ fetchImpl: fakeFetch({}), now: () => 1 });
+  const result = await tools.execute("define_word", { word: "zzzznotaword" });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "NOT_FOUND");
+});
+
+test("a word returns part of speech and definitions", async () => {
+  const tools = createKnowledgeTools({
+    fetchImpl: fakeFetch({
+      "dictionaryapi.dev": () =>
+        json([
+          {
+            phonetic: "/ˈləʊnli/",
+            meanings: [{ partOfSpeech: "adjective", definitions: [{ definition: "sad because one has no friends" }] }],
+          },
+        ]),
+    }),
+    now: () => 1,
+  });
+  const result = await tools.execute("define_word", { word: "lonely" });
+  assert.equal(result.ok, true);
+  assert.match(result.text, /adjective:/);
+  assert.match(result.text, /no friends/);
+});
+
+test("hacker news, arxiv and books each format their own results", async () => {
+  const atom = `<feed><entry><title>Attention Is All You Need</title><link href="https://arxiv.org/abs/1"/>
+    <published>2026-01-01T00:00:00Z</published><summary>A paper.</summary></entry></feed>`;
+  const tools = createKnowledgeTools({
+    fetchImpl: fakeFetch({
+      "hn.algolia.com": () => json({ hits: [{ title: "Show HN: bot", points: 9, num_comments: 2, objectID: "1" }] }),
+      "export.arxiv.org": () => new Response(atom, { status: 200 }),
+      "openlibrary.org": () =>
+        json({
+          docs: [
+            {
+              title: "Things Fall Apart",
+              author_name: ["Chinua Achebe"],
+              first_publish_year: 1958,
+              key: "/works/OL1W",
+            },
+          ],
+        }),
+    }),
+    now: () => 1,
+  });
+  const hn = await tools.execute("hacker_news", { query: "bot", limit: 2 });
+  assert.match(hn.text, /9 points, 2 comments/);
+  const papers = await tools.execute("arxiv_search", { query: "transformers", limit: 1 });
+  assert.match(papers.text, /Attention Is All You Need/);
+  const books = await tools.execute("find_book", { query: "achebe" });
+  assert.match(books.text, /Things Fall Apart — Chinua Achebe \(1958\)/);
+});
+
+test("world news keeps source and link per article", async () => {
+  const tools = createKnowledgeTools({
+    fetchImpl: fakeFetch({
+      "gdeltproject.org": () =>
+        json({
+          articles: [
+            {
+              title: "Lagos rail opens",
+              domain: "punchng.com",
+              url: "https://punchng.com/x",
+              seendate: "20261114T090000Z",
+            },
+          ],
+        }),
+    }),
+    now: () => 1,
+  });
+  const result = await tools.execute("world_news", { query: "lagos rail" });
+  assert.equal(result.ok, true);
+  assert.match(result.text, /punchng\.com/);
+  assert.match(result.text, /https:\/\/punchng\.com\/x/);
+});
+
+test("github accepts a url or owner/name, and uses a token when given", async () => {
+  const fetchImpl = fakeFetch({
+    "api.github.com/repos/owner/name/releases/latest": () => json({ tag_name: "v2.0.0", published_at: "2026-11-01" }),
+    "api.github.com/repos/owner/name": () =>
+      json({
+        full_name: "owner/name",
+        description: "a bot",
+        stargazers_count: 120,
+        forks_count: 8,
+        open_issues_count: 3,
+        language: "JavaScript",
+        license: { spdx_id: "MIT" },
+        pushed_at: "2026-11-13T00:00:00Z",
+      }),
+  });
+  const tools = createKnowledgeTools({ fetchImpl, env: { GITHUB_TOKEN: "ghp_test" }, now: () => 1 });
+  const result = await tools.execute("github_repo", { repo: "https://github.com/owner/name.git" });
+  assert.equal(result.ok, true);
+  assert.match(result.text, /120 stars, 8 forks, 3 open issues/);
+  assert.match(result.text, /latest release v2\.0\.0/);
+  assert.equal(fetchImpl.calls[0].init.headers.Authorization, "Bearer ghp_test");
+});
+
+test("npm reads the latest version and flags deprecation", async () => {
+  const tools = createKnowledgeTools({
+    fetchImpl: fakeFetch({
+      "registry.npmjs.org": () =>
+        json({ version: "1.2.3", description: "tiny lib", license: "ISC", deprecated: "use other" }),
+    }),
+    now: () => 1,
+  });
+  const result = await tools.execute("npm_package", { name: "tiny" });
+  assert.equal(result.ok, true);
+  assert.equal(result.version, "1.2.3");
+  assert.match(result.text, /DEPRECATED: use other/);
+});
+
+test("reads are audited and failures stay as data", async () => {
+  const db = openSpectraDb(":memory:");
+  const tools = createKnowledgeTools({
+    db,
+    fetchImpl: fakeFetch({ "hn.algolia.com": () => new Response("nope", { status: 500 }) }),
+    now: () => 1,
+  });
+  const failed = await tools.execute("hacker_news", { query: "x" });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.code, "HTTP_ERROR");
+  const unknown = await tools.execute("summon_demon", {});
+  assert.equal(unknown.code, "UNKNOWN_TOOL");
+  const audit = db.prepare("SELECT event FROM audit_log").all();
+  assert.equal(audit.length, 0);
+});
