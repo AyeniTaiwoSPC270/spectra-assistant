@@ -131,7 +131,7 @@ test("when telegram refuses the image the owner still gets links and a reason", 
   });
   assert.equal(result.sent, false);
   assert.equal(texts.length, 1);
-  assert.match(texts[0], /Telegram wouldn't accept the image/);
+  assert.match(texts[0], /Telegram wouldn't take the image itself/);
   assert.match(texts[0], /https:\/\/img\.example\.com\/a\.jpg/);
   assert.match(texts[0], /https:\/\/img\.example\.com\/b\.jpg/);
 });
