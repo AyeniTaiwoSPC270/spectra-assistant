@@ -1,0 +1,176 @@
+# Remaining Work — Spectra
+
+**Status date:** 2026-11-14
+**Live code:** `main` at `d690af9`, PM2 `spectra` online on the Oracle VM
+**Purpose:** Record everything still outstanding after the identity layer, tool
+belt, Apify, reference tools, image generation and voice (both directions).
+Nothing here is built yet unless an item says otherwise.
+
+Sections are ordered by what actually blocks the next useful step, not by size.
+
+---
+
+## 0. Unverified paths (built, not yet exercised with real input)
+
+Both are code-complete and unit-tested, but no live event has confirmed them.
+
+| Path                                                  | Evidence needed                                | How to check                                                                                            |
+| ----------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Voice note **in** (download → Groq Whisper → reply)   | One real Telegram voice message from the owner | `audit_log` gains `voice_note_transcribed`; failure shows `voice_note_transcription_failed` with a code |
+| Voice note **out** (owner asks → `speak_reply` → TTS) | Owner says "say it out loud" after `d690af9`   | `audit_log` gains `reply_marked_spoken` then `voice_note_sent`                                          |
+
+Acceptance: both audit rows exist and the transcript/audio matches what was sent.
+If either fails, the audit row's `code` names the cause; no silent failures.
+
+---
+
+## 1. Integrations waiting on credentials
+
+Each of these is one commit: module + tests with an injected fetcher + dormant
+when the key is absent (same shape as `lib/spectra/apify.js`). No key means no
+tool is offered, so she never claims a capability she lacks.
+
+Priority order is the owner's stated preference: inbox, calendar, voice already
+done, then the rest.
+
+### 1.1 Gmail read-only triage (highest value)
+
+- **Env:** `GMAIL_USER`, `GMAIL_APP_PASSWORD` (Google account → 2FA → App passwords)
+- **Transport:** IMAP over TLS; Node has no IMAP in core — use a minimal client
+  or the existing dependency set; do not add a heavyweight SDK.
+- **Tools:** `inbox_unread` (count + top senders), `inbox_recent` (last N, with
+  subject/from/date), `search_mail` (Gmail query syntax, capped).
+- **Hard boundary:** read-only. No send, no delete, no label changes.
+- **Acceptance:** unread count matches the Gmail UI at the same moment; a search
+  returns the same top 5 as the web client; audit event per call with counts only
+  (never message bodies).
+
+### 1.2 Google Calendar sync
+
+- **Env:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`
+- **Setup:** needs a one-off consent script (`scripts/google-consent.js`) that
+  prints a URL, accepts the code, and writes the refresh token to `config.env`.
+  Scope: `calendar.readonly` only.
+- **Effect:** the existing `agenda` tool reads Google events as well as local
+  `events`/`reminders`, de-duplicated by event id.
+- **Acceptance:** an event created in Google appears in `agenda` within the same
+  query; local events still appear; no writes to Google are ever attempted.
+
+### 1.3 Todoist / Notion
+
+- **Env:** `TODOIST_TOKEN` / `NOTION_TOKEN`
+- **Tools:** `todo_list` (open tasks, due dates), `todo_add` (optional — needs
+  owner confirmation before writing), Notion: `notion_search` + `notion_page`.
+- **Acceptance:** task titles/dates match the service; writes only after an
+  explicit approval action, never automatically.
+
+### 1.4 Markets and sport
+
+- **Env:** `ALPHAVANTAGE_KEY` (25 req/day) or `FMP_KEY` (250 req/day);
+  `FOOTBALL_DATA_KEY`
+- **Tools:** `stock_quote`, `stock_history` (7/30 day), `football_fixtures`,
+  `football_table`
+- **Acceptance:** quote within the provider's delay window; symbols resolved by
+  name where unambiguous; quota exhaustion returns a plain "out of quota today".
+
+### 1.5 Long tail (low priority)
+
+- **Last.fm** (`LASTFM_KEY`): `now_playing`, `top_artists`
+- **Unsplash** (`UNSPLASH_KEY`): better stock photography than Brave images
+- **OCR.space** (`OCRSPACE_KEY`): read text from screenshots
+- **OpenRouteService** (`ORS_KEY`): replaces the OSRM demo server in `get_route`
+- **UptimeRobot** (`UPTIMEROBOT_KEY`): real monitor status instead of a probe
+
+---
+
+## 2. Features that need no credentials
+
+### 2.1 Initiative — she messages first
+
+- **Requirement (owner's words):** "yes occasionally, whenever she wants".
+- **Shape:** a scheduler tick (existing `createScheduler`) that asks her whether
+  she wants to reach out, given recent context; if yes, she sends one message.
+- **Constraints:** a floor between her unprompted messages (no more than N per
+  day), silence when the owner is asleep in `TIMEZONE`, and never a fabricated
+  reason to speak.
+- **Cost:** each check is one model call. Proposed default: 3 checks/day →
+  ~90 calls/month. Must be configurable (`INITIATIVE_CHECKS_PER_DAY`) and
+  audited (`initiative_tick`, `initiative_sent`, `initiative_skipped`).
+- **Acceptance:** with the cap at 1/day, she sends at most one unprompted
+  message in 24h; with it at 0, none; every decision is in the audit log.
+
+### 2.2 Enforce the voice rules at send time
+
+- **Problem observed live:** she still emits `**bold**` markdown and occasionally
+  performed slang ("Omo") despite the prompt rules.
+- **Fix:** a formatter on the outgoing path that strips markdown markers
+  (`**`, `_`, `#`, leading `- ` bullets, backticks) from replies, leaving code
+  blocks untouched when the owner asked for code.
+- **Acceptance:** a reply containing `**bold**` reaches Telegram as plain text;
+  URLs, numbers and line breaks unchanged; unit tests for each marker.
+
+### 2.3 Model ceiling
+
+- **Observation:** `nvidia/nemotron-3-ultra-550b-a55b:free` produces flat prose.
+  Prompt work has reached its limit; voice quality now depends on the model.
+- **Decision needed from owner:** stay free, or fund a paid chat route.
+- **Do not** switch the model unasked — the owner chose this one deliberately.
+
+---
+
+## 3. Housekeeping and risk
+
+### 3.1 Rotate exposed secrets (highest priority)
+
+These were pasted into chat during the build and should be treated as public:
+
+| Secret                                     | Where | Action                                                             |
+| ------------------------------------------ | ----- | ------------------------------------------------------------------ |
+| SSH private key (`ssh-key-2026-11-10.key`) | chat  | replace the Oracle key pair, remove the old public key from the VM |
+| Brave Search (`BRAVE_API_KEY`)             | chat  | rotate in the Brave dashboard                                      |
+| Groq (`GROQ_API_KEY`)                      | chat  | rotate in console.groq.com                                         |
+| Apify (`APIFY_TOKEN`)                      | chat  | rotate in Apify settings                                           |
+
+`config.env` is gitignored and was never committed; rotation is about exposure,
+not a leak into the repo.
+
+### 3.2 Dashboard is unreachable
+
+- `SPECTRA_WEB_PASSPHRASE_HASH` is empty and port 3000 is closed, so the browser
+  UI does not run. Fix: generate a hash with `scripts/hash-passphrase.js`, set
+  the passphrase and origin, then decide deliberately whether to expose the port
+  (recommended: loopback + SSH tunnel, not public).
+- **Acceptance:** login works through an SSH tunnel; `pm2 logs` shows no auth
+  errors; the API still refuses state-changing calls without the CSRF header.
+
+### 3.3 Free image model expires 2026-11-28
+
+`recraft/recraft-v4.1-flash-v2:free` is marked _going away_ on that date. She
+already reports `IMAGE_MODEL_GONE` plainly. Options when it dies: pay per image
+(~1¢), or point `IMAGE_MODEL` at a new free model if one appears.
+
+### 3.4 Database artefacts
+
+- A duplicate `conversations` user row from an old PM2 restart remains. Harmless,
+  but it inflates history; remove with a one-row delete after backing up.
+- Consider a `state` key registry check so stale budget counters
+  (`apify:runs:*`, `images:*`) can be inspected from the dashboard.
+
+### 3.5 Voice quota awareness
+
+Orpheus free tier is 10 req/min and 100 req/day; Whisper is also rate-limited.
+Both fail loudly with codes (`TTS_QUOTA`, `TRANSCRIBE_QUOTA`). If she starts
+being asked for audio often, add a monthly cap like the image/apify ones.
+
+---
+
+## 4. Definition of done for this spec
+
+1. Both unverified paths (§0) have live audit evidence.
+2. Secrets in §3.1 are rotated and the old ones revoked.
+3. At least Gmail and Calendar (§1.1, §1.2) report live data inside her replies.
+4. She can start a conversation herself under a configured cap (§2.1).
+5. Outgoing text contains no markdown markers (§2.2).
+
+Anything beyond this list — social scraping expansions, new providers, a paid
+model — needs a fresh decision from the owner, not an assumption.
