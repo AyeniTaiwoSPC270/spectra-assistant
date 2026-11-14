@@ -37,7 +37,7 @@ No live/provider acceptance may be claimed until the real integration is exercis
 - Full automated suite: **76/76 passing**.
 - Web production build and `node scripts/smoke.js` passed.
 - Targeted backend lint, Prettier check, and `git diff --check` passed.
-- Latest feature work is committed locally and the working tree was clean before this completion document and branding updates. No changes have been pushed.
+- Latest feature work, branding, and this completion specification are committed locally. The Git history was rewritten to remove the old tracked `config.env`; a post-rewrite scan found no reachable `config.env` path. No changes have been pushed.
 - Development verification used Node 20.20.2 in this workspace, while the root project requires Node 22 or newer. Re-run the final checks under Node 22 on the server.
 
 ### Not live-verified
@@ -52,15 +52,14 @@ No live/provider acceptance may be claimed until the real integration is exercis
 
 ### A. Repository rename and GitHub push — blocked on the owner's GitHub URL/authentication
 
-The project metadata and primary display branding are being renamed to `spectra-assistant` / `Spectra`. The GitHub connector is not available in this workspace, and the local repository currently has **no Git remote**.
+The project metadata and primary display branding are being renamed to `spectra-assistant` / `Spectra`. The GitHub connector is not available in this workspace. The target URL has been supplied and is configured as `origin`, but this workspace has no GitHub credentials. A push attempt failed before sending any data. The local branch is `main`.
 
 Owner actions:
 
-1. Create an **empty private** GitHub repository named `spectra-assistant` under the desired personal account or organization. Do not add a README, license, or `.gitignore` at creation; this repository already has history and files.
-2. Provide the repository URL only (for example, `https://github.com/OWNER/spectra-assistant.git`). Do not send a password, personal access token, or SSH private key.
-3. Authenticate Git on the machine that will push, using GitHub CLI or SSH. If pushing from this workspace is not authenticated, run the push locally from a trusted machine after obtaining the repository contents securely.
-4. Add the remote, verify the active branch and ignore rules, then push the existing commit history. Do not squash or discard the earlier security-related commits.
-5. Confirm `config.env`, `session/`, `data/`, audio, and backups are absent from the remote history. If any credential was ever committed, rotate/revoke it; deleting the latest file is not enough.
+1. Ensure the target is an **empty private** GitHub repository named `spectra-assistant` under the correct account. Do not add a README, license, or `.gitignore` at creation; this repo already has those files and history.
+2. Authenticate Git on a trusted machine using GitHub CLI or SSH. Do not send a password, personal access token, or SSH private key in chat.
+3. Push the sanitized local `main` history to `https://github.com/AyeniTaiwoSPC270/spectra-assistant.git`. If this workspace remains unauthenticated, use the secure Git bundle / local push instructions supplied separately.
+4. Confirm `config.env`, `session/`, `data/`, audio, and backups are absent from the remote history. If a session credential in the old history was ever yours and may still be valid, revoke it; deleting a file alone does not revoke credentials.
 
 Branding is already changed locally: root package/display name `Spectra` and target GitHub slug `spectra-assistant`. Preserve Mellow MD upstream attribution and its license; changing the project name must not remove required attribution.
 
@@ -155,8 +154,8 @@ For AI, add `OPENROUTER_API_KEY` and the selected `SPECTRA_ROUTE_*` model IDs. F
 
 ## 5. Repo and task order
 
-1. Apply and validate Spectra branding (`spectra-assistant` / `Spectra`), review attribution, and commit this spec.
-2. Owner creates an empty private GitHub repo and provides its HTTPS or SSH URL; configure Git authentication outside chat; push the local branch/history.
+1. Branding and this specification are already committed locally; history was rewritten to remove historical `config.env`.
+2. Authenticate Git outside chat, then push `main` to the configured GitHub remote (`git push -u origin main`). The previous push was blocked by missing credentials; it has not been retried.
 3. Secure SSH ingress and verify cost; connect to the running Oracle VM.
 4. Install Node 22, clone the repo, run tests/smoke.
 5. Create Telegram bot, set local token, discover owner ID, restart.
@@ -166,7 +165,7 @@ For AI, add `OPENROUTER_API_KEY` and the selected `SPECTRA_ROUTE_*` model IDs. F
 
 ## 6. Remaining decisions and blockers
 
-- **GitHub URL/owner:** not supplied; no Git remote exists. GitHub connector is unsupported in this chat, so a push cannot be performed until a private repo URL and authenticated Git path are available.
+- **GitHub push:** target URL and `origin` are configured; branch is `main`. Push is blocked only by missing GitHub authentication in this workspace. Authenticate outside chat, then run `git push -u origin main`. Do not retry until authentication is available.
 - **OpenRouter:** no key/model routes yet; AI-powered behavior is not live.
 - **Telegram:** bot not created yet; token and owner ID are missing.
 - **SSH:** private key is downloaded, but port-22 restriction and successful SSH login are not confirmed.
