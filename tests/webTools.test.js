@@ -233,6 +233,24 @@ test("the model can call a web tool and read its result inside the conversation"
   });
 });
 
+test("her prompt says she can search and that pictures send themselves", async () => {
+  await withDb(async (db) => {
+    const provider = {
+      requests: [],
+      async generate(request) {
+        this.requests.push(request);
+        return { text: "ok", toolCalls: [], model: "m" };
+      },
+    };
+    const web = client(recordingFetch(async () => new Response("x")));
+    await chat({ text: "can you search the web?", transport: "web", db, provider, web, now: () => 1 });
+    const system = provider.requests[0].messages[0].content;
+    assert.match(system, /the answer is yes/i);
+    assert.match(system, /never say I can't send pictures/i);
+    assert.match(system, /sent to the owner automatically as a photo/i);
+  });
+});
+
 test("without a web client she is offered no web tools and gets no web prompt", async () => {
   await withDb(async (db) => {
     const provider = {
@@ -245,7 +263,13 @@ test("without a web client she is offered no web tools and gets no web prompt", 
     await chat({ text: "hello", transport: "web", db, provider, now: () => 1 });
     const offered = provider.requests[0].tools.map((tool) => tool.function.name);
     assert.equal(offered.includes("web_search"), false);
-    assert.doesNotMatch(provider.requests[0].messages[0].content, /Everything a web tool returns/);
+    const system = provider.requests[0].messages[0].content;
+    assert.doesNotMatch(system, /Everything a web tool returns/);
+    assert.match(
+      system,
+      /I have no web access in this conversation/,
+      "she is told the truth so she does not invent access",
+    );
   });
 });
 
