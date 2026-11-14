@@ -129,6 +129,16 @@ test("world news keeps source and link per article", async () => {
   assert.match(result.text, /https:\/\/punchng\.com\/x/);
 });
 
+test("a rate limited source reports it plainly instead of throwing", async () => {
+  const tools = createKnowledgeTools({
+    fetchImpl: fakeFetch({ "hn.algolia.com": () => new Response("slow down", { status: 429 }) }),
+    now: () => 1,
+  });
+  const result = await tools.execute("hacker_news", { query: "x" });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "RATE_LIMITED");
+});
+
 test("github accepts a url or owner/name, and uses a token when given", async () => {
   const fetchImpl = fakeFetch({
     "api.github.com/repos/owner/name/releases/latest": () => json({ tag_name: "v2.0.0", published_at: "2026-11-01" }),
