@@ -251,6 +251,43 @@ test("her prompt says she can search and that pictures send themselves", async (
   });
 });
 
+test("a stale denial in her history is outranked by a reminder before the newest message", async () => {
+  await withDb(async (db) => {
+    const stale = 1_700_000_000_000;
+    db.prepare("INSERT INTO conversations(role, text, transport, ts) VALUES ('user', ?, 'web', ?)").run(
+      "can u search the web",
+      stale,
+    );
+    db.prepare("INSERT INTO conversations(role, text, transport, ts) VALUES ('assistant', ?, 'web', ?)").run(
+      "No. Still can't. That hasn't changed.",
+      stale + 1,
+    );
+    const provider = {
+      requests: [],
+      async generate(request) {
+        this.requests.push(request);
+        return { text: "Yes, I can.", toolCalls: [], model: "m" };
+      },
+    };
+    await chat({
+      text: "can u search now",
+      transport: "web",
+      db,
+      provider,
+      web: client(recordingFetch(async () => new Response("x"))),
+      now: () => stale + 100,
+    });
+    const messages = provider.requests[0].messages;
+    assert.equal(messages.at(-1).role, "user");
+    assert.equal(messages.at(-2).role, "system");
+    assert.match(messages.at(-2).content, /out of date and wrong/);
+    assert.ok(
+      messages.some((message) => message.content === "No. Still can't. That hasn't changed."),
+      "history is kept as it happened, not rewritten",
+    );
+  });
+});
+
 test("without a web client she is offered no web tools and gets no web prompt", async () => {
   await withDb(async (db) => {
     const provider = {
