@@ -45,3 +45,144 @@ Use only the spare test number and follow `docs/WHATSAPP_NOTES.md`. Do not conne
 To enable the ElevenLabs adapter, set `TTS_PROVIDER=elevenlabs`, `ELEVENLABS_API_KEY`, and `ELEVENLABS_VOICE_ID` in the ignored server `config.env`. Optionally set `ELEVENLABS_MODEL_ID`; the adapter leaves it unset when blank so the provider's account default applies. `ELEVENLABS_OUTPUT_FORMAT` must be an MP3 format, and `SPECTRA_TTS_TIMEOUT_MS` bounds generation (default 8 seconds). Audio is written with owner-only file permissions under ignored `data/audio/` and served to authenticated web sessions only. TTS failures are metadata-audited; text replies continue without audio.
 
 The Companion screen defaults to a text-only avatar placeholder. After placing an owner-supplied `.vrm` file where the web server can serve it, set `VITE_SPECTRA_VRM_URL` to its same-origin path and rebuild the frontend. The VRM is not included in this repository. Emotion labels are fixed in `lib/spectra/emotion.js`; the approved labels are neutral, happy, sad, angry, surprised, and thinking.
+
+## Server deployment runbook (Oracle Cloud VM, Ubuntu)
+
+Target: always-on host with persistent disk. This runbook assumes Ubuntu 24.04 on a
+free-tier ARM (AArch64) VM, Node.js 22, PM2, and Caddy for HTTPS. Nothing here needs
+secrets in chat; every secret goes straight into the ignored `config.env` on the server.
+
+### 1. Prepare the VM
+
+1. In the VCN security list, restrict SSH (TCP/22) to your current public IP (`/32`).
+   Keep every other inbound port closed except 80/443 once the reverse proxy is in place.
+2. Connect: `ssh -i <key-file> ubuntu@<public-ip>` (never share the key).
+3. Install the system packages the project needs:
+
+```bash
+sudo apt update
+sudo apt install -y git curl build-essential python3 sqlite3 caddy
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs
+node -v        # must report v22.x
+corepack enable
+```
+
+`build-essential`/`python3` are needed because `better-sqlite3` may compile from source
+on ARM64. Run `yarn install` once and confirm it reports success; if it fails on
+`better-sqlite3`, re-run compilation with `npm rebuild better-sqlite3`.
+
+### 2. Get the code
+
+```bash
+sudo mkdir -p /opt/spectra && sudo chown "$USER" /opt/spectra
+git clone https://github.com/AyeniTaiwoSPC270/spectra-assistant.git /opt/spectra
+cd /opt/spectra
+yarn install --frozen-lockfile
+```
+
+Do not copy `config.env`, `session/`, `data/`, `bin/`, or `node_modules` from a
+development machine. `yarn install` runs `setup.js`, which applies the tracked patches
+and downloads the `yt-dlp` binary into `bin/`.
+
+### 3. Configure
+
+```bash
+cp .env.example config.env   # never overwrite an existing config.env
+chmod 600 config.env
+```
+
+Telegram-only deployment (no WhatsApp account needed):
+
+```dotenv
+SPECTRA_ENABLED=true
+SPECTRA_PRIMARY=telegram
+WHATSAPP_ENABLED=false
+TIMEZONE=Africa/Lagos
+TELEGRAM_BOT_TOKEN=<paste locally>
+TELEGRAM_OWNER_ID=<blank for the first run>
+```
+
+Add `OPENROUTER_API_KEY` and the `SPECTRA_ROUTE_*` model IDs later to enable AI replies;
+direct commands work without them. Leave `SPECTRA_WEB_PASSPHRASE_HASH` empty until you
+intend to expose the dashboard.
+
+### 4. Verify before starting
+
+```bash
+node --test                 # expected: all tests pass (one symlink test skips on Windows only)
+node scripts/smoke.js       # expected: "Smoke test passed: loaded 72 plugins..."
+```
+
+### 5. Run under PM2
+
+```bash
+pm2 start index.js --name spectra --time
+pm2 logs spectra --lines 50        # confirm "Telegram only" and no repeated crashes
+pm2 save
+pm2 startup                        # run the printed command once, then repeat `pm2 save`
+```
+
+Restart after configuration changes with `pm2 restart spectra --update-env`.
+Logrotate is handled by PM2; keep logs free of secrets by never logging message bodies
+(Spectra already does this).
+
+### 6. Telegram first run
+
+1. Message the bot privately; it replies once with your numeric ID and processes nothing.
+2. Put that number in `config.env` as `TELEGRAM_OWNER_ID`, then
+   `pm2 restart spectra --update-env`.
+3. Confirm `/status` and `/help` answer, and that another account or a group gets no reply.
+
+### 7. Optional WhatsApp channel
+
+Only if you later want WhatsApp: set `WHATSAPP_ENABLED=true` (default) and
+`SPECTRA_PRIMARY=whatsapp`, restart, then scan the terminal QR with a spare test account
+(WhatsApp → Linked devices). Never use the real personal number for testing, and never
+share the QR or `session/`.
+
+### 8. HTTPS dashboard
+
+1. Generate the passphrase hash: `node scripts/hash-passphrase.js`, then put the output
+   in `config.env` as `SPECTRA_WEB_PASSPHRASE_HASH`.
+2. Set `SPECTRA_WEB_ORIGIN=https://spectra.example.com` and keep `SPECTRA_WEB_PORT=3000`
+   loopback-only.
+3. Build the frontend: `cd web && npm ci && npm run build && cd ..`.
+4. Point a DNS record at the VM and write `/etc/caddy/Caddyfile`:
+
+```
+spectra.example.com {
+  root * /opt/spectra/web/dist
+  handle /api/* {
+    reverse_proxy 127.0.0.1:3000
+  }
+  file_server
+}
+```
+
+5. `sudo systemctl reload caddy`. Open the site, log in, and confirm unauthenticated
+   `/api/status` returns 401 and state-changing calls require `X-Spectra-CSRF`.
+6. Open inbound TCP/80 and TCP/443 only; keep 3000 and 5173 closed.
+
+### 9. Backups
+
+```bash
+# /etc/cron.d/spectra-backup — daily at 02:15, passphrase supplied by the unit env
+15 2 * * * ubuntu cd /opt/spectra && SPECTRA_BACKUP_PASSPHRASE='<passphrase>' node scripts/backup.js >> data/backups/cron.log 2>&1
+```
+
+Store the passphrase separately from the VM, copy the resulting `.spb` files off-server,
+and rehearse `node scripts/restore.js <file> --yes` on a scratch copy before relying on it.
+
+### 10. Update procedure
+
+```bash
+cd /opt/spectra
+git pull --ff-only
+yarn install --frozen-lockfile
+node --test
+pm2 restart spectra --update-env
+```
+
+If a deploy misbehaves, `git log --oneline`, `git reset --hard <previous-commit>`,
+reinstall, and restart; the database and `data/` are untouched by code rollbacks.
