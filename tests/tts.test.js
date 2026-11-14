@@ -35,7 +35,8 @@ test("ElevenLabs adapter uses server credentials and persists a private MP3 with
     assert.equal(result.durationMs, 131);
     assert.equal(result.mimetype, "audio/mpeg");
     assert.deepEqual(readFileSync(result.audioPath), mp3);
-    assert.equal(statSync(result.audioPath).mode & 0o777, 0o600);
+    // Windows cannot set POSIX file modes (chmod only toggles read-only).
+    if (process.platform !== "win32") assert.equal(statSync(result.audioPath).mode & 0o777, 0o600);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

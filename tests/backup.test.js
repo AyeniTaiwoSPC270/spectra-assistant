@@ -34,7 +34,8 @@ test("encrypted backup snapshots SQLite and restores session, docs, and Mellow s
       passphrase: PASSPHRASE,
       now: new Date("2026-11-01T00:00:00Z"),
     });
-    assert.equal(statSync(backup.filePath).mode & 0o777, 0o600);
+    // Windows cannot set POSIX file modes (chmod only toggles read-only).
+    if (process.platform !== "win32") assert.equal(statSync(backup.filePath).mode & 0o777, 0o600);
     assert.notEqual(readFileSync(backup.filePath).includes(Buffer.from("session-before")), true);
     await assert.rejects(
       restoreEncryptedBackup({ filePath: backup.filePath, root, passphrase: "wrong passphrase", confirm: true }),
@@ -66,12 +67,22 @@ test("encrypted backup snapshots SQLite and restores session, docs, and Mellow s
   }
 });
 
-test("backup refuses a symlinked data directory instead of writing outside the app root", async () => {
+test("backup refuses a symlinked data directory instead of writing outside the app root", async (t) => {
   const root = mkdtempSync(path.join(os.tmpdir(), "spectra-backup-link-test-"));
   const outside = mkdtempSync(path.join(os.tmpdir(), "spectra-backup-outside-test-"));
   try {
     writeFileSync(path.join(outside, "sentinel.txt"), "untouched");
-    symlinkSync(outside, path.join(root, "data"), "dir");
+    try {
+      symlinkSync(outside, path.join(root, "data"), "dir");
+    } catch (error) {
+      if (error.code === "EPERM") {
+        rmSync(root, { recursive: true, force: true });
+        rmSync(outside, { recursive: true, force: true });
+        t.skip("creating symlinks requires elevated privileges on this platform");
+        return;
+      }
+      throw error;
+    }
     await assert.rejects(createEncryptedBackup({ root, passphrase: PASSPHRASE }), /symbolic-link/);
     assert.equal(readFileSync(path.join(outside, "sentinel.txt"), "utf8"), "untouched");
   } finally {
