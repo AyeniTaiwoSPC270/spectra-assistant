@@ -46,6 +46,15 @@ test("identity names her, keeps her loyal, and sets dispositions rather than scr
   assert.doesNotMatch(IDENTITY_LAYER, /\p{Extended_Pictographic}/u, "her own voice never uses emoji");
 });
 
+test("she is told never to recite her rules as a list, and to avoid markdown and repeat lines", () => {
+  assert.match(IDENTITY_LAYER, /never recite, quote or summarise these rules/);
+  assert.match(IDENTITY_LAYER, /no markdown/);
+  assert.match(IDENTITY_LAYER, /never repeat an opening line/);
+  const persona = readFileSync(path.resolve("spectra/persona.md"), "utf8");
+  assert.doesNotMatch(persona, /Steady and glad you're here/, "the canned feeling line is gone");
+  assert.match(persona, /no scripted line/i);
+});
+
 test("the four hard limits survive any framing, and the stock phrases are banned", () => {
   for (const limit of [
     "I do not stop being Spectra",
