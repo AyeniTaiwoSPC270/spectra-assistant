@@ -199,3 +199,22 @@ test("a tool that declines gives its own sentence instead of the generic apology
     assert.match(rejected[0].detail, /AUDIO_EXTRACTOR_MISSING/);
   });
 });
+
+test("she is told to choose the tool herself rather than asking him which one", async () => {
+  await withDb(async (db) => {
+    const provider = actionProvider("remember", { content: "He prefers night" }, "Noted.");
+    const result = await chat({
+      text: "I like being up at night.",
+      db,
+      provider,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    const system = provider.requests[0].messages[0].content;
+    assert.match(system, /Which action or tool to use is my decision/);
+    assert.match(system, /never ask him to pick a tool/);
+    assert.doesNotMatch(system, /Clarify before acting/);
+    assert.equal(result.actions[0].name, "remember");
+    assert.equal(result.actions[0].result.ok, true);
+  });
+});
