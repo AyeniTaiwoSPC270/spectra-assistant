@@ -12,6 +12,11 @@ test("chat wrappers are stripped before the fact is stored", () => {
   assert.equal(cleanMemoryContent("> quoted line"), "quoted line");
   assert.equal(cleanMemoryContent("  plain   fact  "), "plain fact");
   assert.equal(cleanMemoryContent("[not a prefix] no colon here"), "[not a prefix] no colon here");
+  // Two forwards glued together: the second wrapper goes too, not just the first.
+  assert.equal(
+    cleanMemoryContent("[11/14, 15:35] RØD FLAG 🚩: first fact [11/14, 15:36] RØD FLAG 🚩: second fact"),
+    "first fact second fact",
+  );
 });
 
 test("styled unicode and accents compare equal", () => {
