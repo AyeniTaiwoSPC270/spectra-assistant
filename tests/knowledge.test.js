@@ -106,27 +106,18 @@ test("hacker news, arxiv and books each format their own results", async () => {
   assert.match(books.text, /Things Fall Apart — Chinua Achebe \(1958\)/);
 });
 
-test("world news keeps source and link per article", async () => {
+test("world news reads a news feed, falling back to the second source", async () => {
+  const rss = `<rss><channel><item><title>Lagos rail opens</title>
+    <link>https://punchng.com/x</link><pubDate>Sat, 14 Nov 2026 09:00:00 GMT</pubDate></item></channel></rss>`;
   const tools = createKnowledgeTools({
-    fetchImpl: fakeFetch({
-      "gdeltproject.org": () =>
-        json({
-          articles: [
-            {
-              title: "Lagos rail opens",
-              domain: "punchng.com",
-              url: "https://punchng.com/x",
-              seendate: "20261114T090000Z",
-            },
-          ],
-        }),
-    }),
+    fetchImpl: fakeFetch({ "bing.com/news": () => new Response(rss, { status: 200 }) }),
     now: () => 1,
   });
   const result = await tools.execute("world_news", { query: "lagos rail" });
   assert.equal(result.ok, true);
-  assert.match(result.text, /punchng\.com/);
+  assert.match(result.text, /Lagos rail opens/);
   assert.match(result.text, /https:\/\/punchng\.com\/x/);
+  assert.equal(result.articles.length, 1);
 });
 
 test("a rate limited source reports it plainly instead of throwing", async () => {
