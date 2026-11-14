@@ -1,8 +1,10 @@
 <div align="center">
 
-# MELLOW MD
+# SPECTRA ASSISTANT
 
 </div>
+
+> Spectra is a local-first personal assistant built on the Mellow MD WhatsApp bot. It adds owner-controlled Telegram and WhatsApp workflows, memory and planning tools, approval-gated messaging, versioned documents, a private web dashboard, and optional voice/avatar support. The Mellow MD links below describe the upstream bot foundation; they are not deployment instructions for every Spectra feature.
 
 <div align="center">
 

@@ -155,7 +155,7 @@ function LoginPage({ onLogin }) {
         </div>
       </div>
       <span className="login-footer">
-        Mellow Spectra <i /> Local-first, owner-controlled
+        Spectra <i /> Local-first, owner-controlled
       </span>
     </div>
   );
@@ -163,7 +163,7 @@ function LoginPage({ onLogin }) {
 
 function Brand() {
   return (
-    <Link to="/companion" className="brand-lockup" aria-label="Mellow Spectra home">
+    <Link to="/companion" className="brand-lockup" aria-label="Spectra home">
       <span className="brand-mark">
         <Icon name="sparkle" size={21} />
       </span>
