@@ -64,6 +64,14 @@ test("image search returns real web images under strict safesearch", async () =>
   assert.equal(called.searchParams.get("safesearch"), "strict");
 });
 
+test("a wide pool is requested so filtering cannot starve the result", async () => {
+  const fetchImpl = braveFetch(IMAGE_PAYLOAD);
+  const result = await imageTools(fetchImpl).execute("search_images", { query: "lagos", count: 1 });
+  assert.equal(result.ok, true);
+  assert.equal(result.images.length, 1);
+  assert.equal(new URL(fetchImpl.calls[0].url).searchParams.get("count"), "4");
+});
+
 test("a search with no usable image says so instead of inventing one", async () => {
   const result = await imageTools(braveFetch({ results: [] })).execute("search_images", { query: "nothing" });
   assert.equal(result.ok, false);
