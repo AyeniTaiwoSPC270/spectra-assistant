@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { createGroqTts, wavDurationMs } from "../lib/spectra/tts/groq.js";
+import { openSpectraDb } from "../lib/spectra/db.js";
+import { executeAction } from "../lib/spectra/actions.js";
+
+/** A 44.1kHz mono WAV header plus one second of silence. */
+function sampleWav(seconds = 1) {
+  const byteRate = 44100 * 2;
+  const data = Buffer.alloc(byteRate * seconds);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0, "ascii");
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVE", 8, "ascii");
+  header.write("fmt ", 12, "ascii");
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(44100, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36, "ascii");
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+test("wav duration is read from the header", () => {
+  assert.equal(wavDurationMs(sampleWav(2)), 2000);
+  assert.equal(wavDurationMs(Buffer.from("not a wav")), null);
+});
+
+test("speech is written to disk with the right filename and duration", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "spectra-tts-"));
+  const wav = sampleWav(1);
+  const fetchImpl = async (url, init) => {
+    assert.match(url, /api\.groq\.com\/openai\/v1\/audio\/speech/);
+    assert.equal(init.headers.Authorization, "Bearer gsk_test");
+    const body = JSON.parse(init.body);
+    assert.equal(body.model, "canopylabs/orpheus-v1-english");
+    assert.equal(body.voice, "autumn");
+    assert.equal(body.response_format, "wav");
+    return new Response(wav, { status: 200, headers: { "content-type": "audio/wav" } });
+  };
+  const tts = createGroqTts({ env: { GROQ_API_KEY: "gsk_test" }, fetchImpl, audioRoot: dir });
+  const result = await tts.synthesize({ text: "Hey. It is me." });
+  assert.equal(result.mimetype, "audio/wav");
+  assert.match(result.fileName, /\.wav$/);
+  assert.equal(result.durationMs, 1000);
+  const written = await readFile(result.audioPath);
+  assert.equal(written.length, wav.length);
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("voice and model are configurable, and failures carry codes", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "spectra-tts-"));
+  const used = {};
+  const ok = createGroqTts({
+    env: { GROQ_API_KEY: "k", GROQ_TTS_VOICE: "hannah", GROQ_TTS_MODEL: "canopylabs/orpheus-arabic-saudi" },
+    fetchImpl: async (_url, init) => {
+      Object.assign(used, JSON.parse(init.body));
+      return new Response(sampleWav(1), { status: 200 });
+    },
+    audioRoot: dir,
+  });
+  await ok.synthesize({ text: "hello" });
+  assert.equal(used.voice, "hannah");
+  assert.equal(used.model, "canopylabs/orpheus-arabic-saudi");
+
+  const bad = (status) =>
+    createGroqTts({
+      env: { GROQ_API_KEY: "k" },
+      fetchImpl: async () => new Response("no", { status }),
+      audioRoot: dir,
+    });
+  await assert.rejects(() => bad(401).synthesize({ text: "x" }), { code: "TTS_UNAUTHORIZED" });
+  await assert.rejects(() => bad(429).synthesize({ text: "x" }), { code: "TTS_QUOTA" });
+  await assert.rejects(() => bad(500).synthesize({ text: "x" }), { code: "TTS_UPSTREAM_ERROR" });
+  await assert.rejects(() => createGroqTts({ env: {}, audioRoot: dir }).synthesize({ text: "x" }), {
+    code: "TTS_NOT_CONFIGURED",
+  });
+  await assert.rejects(() => ok.synthesize({ text: "" }), { code: "INVALID_TTS_TEXT" });
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("speak_reply is recorded so the owner layer knows to voice the reply", () => {
+  const db = openSpectraDb(":memory:");
+  const result = executeAction({ db, name: "speak_reply", args: {}, now: 1_700_000_000_000 });
+  assert.equal(result.ok, true);
+  assert.equal(result.spoken, true);
+  const row = db.prepare("SELECT event FROM audit_log WHERE event = 'reply_marked_spoken'").get();
+  assert.ok(row);
+});
