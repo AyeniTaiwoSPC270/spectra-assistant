@@ -44,6 +44,41 @@ function completion(content, model = "mock/model") {
   return { model, choices: [{ message: { role: "assistant", content } }], usage: { total_tokens: 7 } };
 }
 
+test("array-shaped content from a provider is flattened, not rejected", async () => {
+  await withDb(async (db) => {
+    await withServer(
+      (request, response) => {
+        reply(response, 200, {
+          model: "mock/model",
+          choices: [
+            {
+              message: {
+                role: "assistant",
+                content: [
+                  { type: "text", text: "Hello " },
+                  { type: "text", text: "there." },
+                ],
+              },
+            },
+          ],
+        });
+      },
+      async (baseUrl) => {
+        const provider = createProvider({
+          db,
+          env: { OPENROUTER_API_KEY: "k", OPENROUTER_BASE_URL: baseUrl, SPECTRA_ROUTE_CHAT: "mock/one" },
+        });
+        const result = await provider.generate({
+          task: "chat",
+          lane: "owner",
+          messages: [{ role: "user", content: "Hi" }],
+        });
+        assert.equal(result.text, "Hello there.");
+      },
+    );
+  });
+});
+
 test("OpenRouter adapter sends configured headers and returns the normalized completion", async () => {
   await withDb(async (db) => {
     await withServer(

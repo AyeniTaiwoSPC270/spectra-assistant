@@ -91,6 +91,23 @@ test("speak_reply is recorded so the owner layer knows to voice the reply", () =
   const result = executeAction({ db, name: "speak_reply", args: {}, now: 1_700_000_000_000 });
   assert.equal(result.ok, true);
   assert.equal(result.spoken, true);
+  assert.equal(result.text, undefined);
   const row = db.prepare("SELECT event FROM audit_log WHERE event = 'reply_marked_spoken'").get();
   assert.ok(row);
+});
+
+test("speak_reply can carry the exact sentence he asked her to say", () => {
+  const db = openSpectraDb(":memory:");
+  const result = executeAction({
+    db,
+    name: "speak_reply",
+    args: { text: "I'm the best daddy ever." },
+    now: 1_700_000_000_000,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.text, "I'm the best daddy ever.");
+  const detail = JSON.parse(
+    db.prepare("SELECT detail FROM audit_log WHERE event = 'reply_marked_spoken'").get().detail,
+  );
+  assert.equal(detail.words, 5);
 });
