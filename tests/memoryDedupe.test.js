@@ -49,6 +49,17 @@ test("the same fact twice is stored once, and she is told so", () => {
   assert.match(stored, /^He is building Spectra/);
 });
 
+test("a restyled copy of one sentence is still one memory", () => {
+  const db = openSpectraDb(":memory:");
+  const base =
+    "The core architecture relies on an immutable system instructions block that defines behavioural parameters";
+  remember(db, base, [], 1);
+  const restyled = base.replace(/a/g, "\u2090").replace(/e/g, "\u1d49");
+  const second = remember(db, restyled, [], 2);
+  assert.equal(second.duplicate, true);
+  assert.equal(db.prepare("SELECT COUNT(*) c FROM memories").get().c, 1);
+});
+
 test("different facts are both kept", () => {
   const db = openSpectraDb(":memory:");
   remember(db, "He works nights.", [], 1);
