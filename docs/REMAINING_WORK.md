@@ -85,29 +85,40 @@ done, then the rest.
 
 ## 2. Features that need no credentials
 
-### 2.1 Initiative — she messages first
+### 2.1 Initiative — she messages first — **built, needs a route and a live check**
 
 - **Requirement (owner's words):** "yes occasionally, whenever she wants".
-- **Shape:** a scheduler tick (existing `createScheduler`) that asks her whether
-  she wants to reach out, given recent context; if yes, she sends one message.
-- **Constraints:** a floor between her unprompted messages (no more than N per
-  day), silence when the owner is asleep in `TIMEZONE`, and never a fabricated
-  reason to speak.
-- **Cost:** each check is one model call. Proposed default: 3 checks/day →
-  ~90 calls/month. Must be configurable (`INITIATIVE_CHECKS_PER_DAY`) and
-  audited (`initiative_tick`, `initiative_sent`, `initiative_skipped`).
-- **Acceptance:** with the cap at 1/day, she sends at most one unprompted
-  message in 24h; with it at 0, none; every decision is in the audit log.
+- **Shape:** the scheduler asks her whether she wants to reach out, given recent
+  context; if yes, she sends one message. Implemented in `lib/spectra/scheduler.js`
+  with the `initiative` provider task.
+- **Constraints:** at most `INITIATIVE_PER_DAY` unprompted messages a day, one
+  check per slot, a minimum gap (`INITIATIVE_MIN_GAP_MIN`), silence outside her
+  waking window (`INITIATIVE_START`–`INITIATIVE_END` in `TIMEZONE`), and a
+  structured yes/no so a fabricated reason is never sent. Every decision is
+  audited as metadata (`initiative_tick`, `initiative_sent`, `initiative_skipped`
+  with a `reason`); message bodies are never logged.
+- **Cost:** each check is one model call. Defaults: 3 checks/day → ~90
+  calls/month. `INITIATIVE_CHECKS_PER_DAY=0` or `INITIATIVE_PER_DAY=0` stops it.
+- **Model routing:** she runs on the chat models by default, so no extra setup
+  is needed once chat works. `SPECTRA_ROUTE_INITIATIVE` (or the Initiative row
+  in the dashboard) overrides that only if you want a different model.
+- **Remaining owner step:** with a chat route in place, confirm one unprompted
+  message lands in Telegram. With no chat route either, she makes no call and
+  logs nothing, like check-ins.
+- **Acceptance:** covered by unit tests — cap at 1/day sends at most one in 24h,
+  0 sends none, a garbled answer is skipped, and no route means no model call.
 
-### 2.2 Enforce the voice rules at send time
+### 2.2 Enforce the voice rules at send time — **done**
 
 - **Problem observed live:** she still emits `**bold**` markdown and occasionally
   performed slang ("Omo") despite the prompt rules.
-- **Fix:** a formatter on the outgoing path that strips markdown markers
-  (`**`, `_`, `#`, leading `- ` bullets, backticks) from replies, leaving code
-  blocks untouched when the owner asked for code.
-- **Acceptance:** a reply containing `**bold**` reaches Telegram as plain text;
-  URLs, numbers and line breaks unchanged; unit tests for each marker.
+- **Fix:** `lib/spectra/textStyle.js` strips markdown markers (`**`, `__`, `*`,
+  `_`, `#` headings, leading `- ` bullets, inline backticks) from every model
+  reply in `brain.js`, and from check-in and initiative messages. Fenced code
+  blocks are left exactly as written.
+- **Acceptance:** unit tests in `tests/textStyle.test.js` cover each marker,
+  URLs, numbers, line breaks and `snake_case`; the next real reply is the live
+  confirmation. Performed slang remains a prompt-level concern, not a formatter one.
 
 ### 2.3 Model ceiling
 
@@ -169,8 +180,10 @@ being asked for audio often, add a monthly cap like the image/apify ones.
 1. Both unverified paths (§0) have live audit evidence.
 2. Secrets in §3.1 are rotated and the old ones revoked.
 3. At least Gmail and Calendar (§1.1, §1.2) report live data inside her replies.
-4. She can start a conversation herself under a configured cap (§2.1).
-5. Outgoing text contains no markdown markers (§2.2).
+4. She can start a conversation herself under a configured cap (§2.1) — code and
+   tests done; needs `SPECTRA_ROUTE_INITIATIVE` and one live unprompted message.
+5. Outgoing text contains no markdown markers (§2.2) — enforced in code and
+   tested; the next live reply is the confirmation.
 
 Anything beyond this list — social scraping expansions, new providers, a paid
 model — needs a fresh decision from the owner, not an assumption.

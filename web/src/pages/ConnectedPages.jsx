@@ -16,6 +16,7 @@ const TASKS = [
   ["summarize", "Summaries"],
   ["docs", "Documents"],
   ["actions", "Actions"],
+  ["initiative", "Initiative"],
 ];
 
 function Header({ eyebrow, title, description, action }) {

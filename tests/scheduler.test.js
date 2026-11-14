@@ -194,6 +194,196 @@ test("old missed check-ins are not replayed after the catch-up window", async ()
   });
 });
 
+test("initiative sends one plain-text message and never more than the daily cap", async () => {
+  await withDb(async (db) => {
+    const sent = [];
+    const asked = [];
+    const clock = { value: ms("2027-06-01 10:05") };
+    const scheduler = createScheduler({
+      db,
+      sendText: async (text, metadata) => sent.push({ text, metadata }),
+      provider: {
+        async generate(request) {
+          asked.push(request);
+          return {
+            text: '{"speak":true,"text":"**that goal** is still sitting there"}',
+            toolCalls: [],
+            model: "mock/initiative",
+          };
+        },
+      },
+      env: { SPECTRA_ROUTE_INITIATIVE: "mock/initiative", INITIATIVE_PER_DAY: "1", INITIATIVE_MIN_GAP_MIN: "0" },
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      now: () => clock.value,
+    });
+
+    const first = await scheduler.tick();
+    await scheduler.tick();
+    assert.equal(asked.length, 1, "a slot is checked once, not on every tick");
+    assert.equal(asked[0].task, "initiative");
+    assert.equal(asked[0].tools.length, 0);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].text, "that goal is still sitting there");
+    assert.equal(sent[0].metadata.kind, "initiative");
+    assert.equal(first.initiative.sent, true);
+
+    clock.value = ms("2027-06-01 15:00");
+    const later = await scheduler.tick();
+    assert.equal(later.initiative.skipped, "daily_cap");
+    assert.equal(asked.length, 1);
+    assert.equal(sent.length, 1);
+
+    const events = db
+      .prepare("SELECT event, detail FROM audit_log WHERE event LIKE 'initiative%' ORDER BY id")
+      .all()
+      .map((row) => row.event);
+    assert.deepEqual(events, ["initiative_tick", "initiative_sent", "initiative_skipped"]);
+    assert.doesNotMatch(
+      db.prepare("SELECT detail FROM audit_log WHERE event = 'initiative_sent'").get().detail,
+      /goal/,
+    );
+  });
+});
+
+test("initiative stays silent outside her waking window and when disabled", async () => {
+  await withDb(async (db) => {
+    let calls = 0;
+    let clock = ms("2027-06-01 03:00");
+    const sent = [];
+    const scheduler = createScheduler({
+      db,
+      sendText: async (text) => sent.push(text),
+      provider: {
+        async generate() {
+          calls += 1;
+          return { text: '{"speak":true,"text":"hey"}', toolCalls: [], model: "mock/initiative" };
+        },
+      },
+      env: { SPECTRA_ROUTE_INITIATIVE: "mock/initiative" },
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      now: () => clock,
+    });
+    await scheduler.tick();
+    assert.equal(calls, 0);
+    assert.equal(sent.length, 0);
+
+    clock = ms("2027-06-01 10:05");
+    const disabled = createScheduler({
+      db,
+      sendText: async (text) => sent.push(text),
+      provider: {
+        async generate() {
+          calls += 1;
+          return { text: '{"speak":true,"text":"hey"}', toolCalls: [], model: "mock/initiative" };
+        },
+      },
+      env: { SPECTRA_ROUTE_INITIATIVE: "mock/initiative", INITIATIVE_CHECKS_PER_DAY: "0" },
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      now: () => clock,
+    });
+    const result = await disabled.tick();
+    assert.equal(calls, 0);
+    assert.equal(sent.length, 0);
+    assert.equal(result.initiative.checked, false);
+  });
+});
+
+test("initiative never calls a model without a route, and silence is audited", async () => {
+  await withDb(async (db) => {
+    let calls = 0;
+    const clock = ms("2027-06-01 10:05");
+    const noRoute = createScheduler({
+      db,
+      sendText: async () => assert.fail("must not send"),
+      provider: {
+        async generate() {
+          calls += 1;
+          return { text: "{}", toolCalls: [], model: "mock/initiative" };
+        },
+      },
+      env: {},
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      now: () => clock,
+    });
+    const held = await noRoute.tick();
+    assert.equal(calls, 0);
+    assert.equal(held.initiative.skipped, "no_route");
+
+    const sent = [];
+    const silent = createScheduler({
+      db,
+      sendText: async (text) => sent.push(text),
+      provider: {
+        async generate() {
+          calls += 1;
+          return { text: '{"speak":false}', toolCalls: [], model: "mock/initiative" };
+        },
+      },
+      env: { SPECTRA_ROUTE_INITIATIVE: "mock/initiative", INITIATIVE_MIN_GAP_MIN: "0" },
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      now: () => clock,
+    });
+    const quiet = await silent.tick();
+    assert.equal(quiet.initiative.skipped, "chose_silence");
+    assert.equal(sent.length, 0);
+    const reasons = db
+      .prepare("SELECT detail FROM audit_log WHERE event = 'initiative_skipped' ORDER BY id")
+      .all()
+      .map((row) => JSON.parse(row.detail).reason);
+    assert.deepEqual(reasons, ["chose_silence"], "without a route there is no decision to log");
+  });
+});
+
+test("initiative runs on the chat route when it has no route of its own", async () => {
+  await withDb(async (db) => {
+    const clock = ms("2027-06-01 10:05");
+    const sent = [];
+    const scheduler = createScheduler({
+      db,
+      sendText: async (text) => sent.push(text),
+      provider: silentProvider('{"speak":true,"text":"still thinking about that call?"}'),
+      env: { SPECTRA_ROUTE_CHAT: "mock/chat", INITIATIVE_MIN_GAP_MIN: "0" },
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      now: () => clock,
+    });
+    const result = await scheduler.tick();
+    assert.equal(result.initiative.sent, true);
+    assert.deepEqual(sent, ["still thinking about that call?"]);
+  });
+});
+
+test("initiative skips a garbled answer instead of sending it", async () => {
+  await withDb(async (db) => {
+    const clock = ms("2027-06-01 10:05");
+    const sent = [];
+    const scheduler = createScheduler({
+      db,
+      sendText: async (text) => sent.push(text),
+      provider: silentProvider("I think I will say hello"),
+      env: { SPECTRA_ROUTE_INITIATIVE: "mock/initiative", INITIATIVE_MIN_GAP_MIN: "0" },
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      now: () => clock,
+    });
+    const result = await scheduler.tick();
+    assert.equal(result.initiative.skipped, "invalid_output");
+    assert.equal(sent.length, 0);
+  });
+});
+
 test("daily retention trims conversations and per-chat logs but keeps audit history", async () => {
   await withDb(async (db) => {
     const clock = ms("2027-06-01 12:00");

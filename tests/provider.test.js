@@ -276,6 +276,67 @@ test("timeout is bounded, audited, and does not expose credentials", async () =>
   });
 });
 
+test("initiative follows the chat models until it is given a route of its own", async () => {
+  await withDb(async (db) => {
+    let requestedModel = null;
+    await withServer(
+      (_request, response, body) => {
+        requestedModel = JSON.parse(body).model;
+        reply(response, 200, completion('{"speak":false}', requestedModel));
+      },
+      async (baseUrl) => {
+        const provider = createProvider({
+          db,
+          env: {
+            OPENROUTER_API_KEY: "test-secret",
+            OPENROUTER_BASE_URL: baseUrl,
+            SPECTRA_ROUTE_CHAT: "mock/chat-model",
+          },
+        });
+        const result = await provider.generate({
+          task: "initiative",
+          lane: "owner",
+          messages: [{ role: "user", content: "{}" }],
+        });
+        assert.equal(requestedModel, "mock/chat-model");
+        assert.equal(result.text, '{"speak":false}');
+      },
+    );
+  });
+});
+
+test("an initiative route of its own wins over the chat models", async () => {
+  await withDb(async (db) => {
+    db.prepare("INSERT INTO provider_routes(task, models, updated_at) VALUES ('initiative', ?, ?)").run(
+      JSON.stringify(["mock/initiative-model"]),
+      1,
+    );
+    let requestedModel = null;
+    await withServer(
+      (_request, response, body) => {
+        requestedModel = JSON.parse(body).model;
+        reply(response, 200, completion('{"speak":false}', requestedModel));
+      },
+      async (baseUrl) => {
+        const provider = createProvider({
+          db,
+          env: {
+            OPENROUTER_API_KEY: "test-secret",
+            OPENROUTER_BASE_URL: baseUrl,
+            SPECTRA_ROUTE_CHAT: "mock/chat-model",
+          },
+        });
+        await provider.generate({
+          task: "initiative",
+          lane: "owner",
+          messages: [{ role: "user", content: "{}" }],
+        });
+        assert.equal(requestedModel, "mock/initiative-model");
+      },
+    );
+  });
+});
+
 test("unset model routes fail clearly without calling the network", async () => {
   await withDb(async (db) => {
     const provider = createProvider({ db, env: { OPENROUTER_API_KEY: "test-secret" } });
