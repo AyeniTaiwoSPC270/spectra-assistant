@@ -39,6 +39,11 @@ const IMAGE_PAYLOAD = {
       url: "https://blog.example.com/sky",
       properties: { url: "https://img.example.com/skyline.jpg" },
     },
+    {
+      title: "Licensed stock photo",
+      url: "https://stock.adobe.com/photo",
+      properties: { url: "https://t3.ftcdn.net/jpg/stock-image.jpg" },
+    },
   ],
 };
 
@@ -49,7 +54,7 @@ test("image search returns real web images under strict safesearch", async () =>
   assert.deepEqual(
     result.images.map((image) => image.imageUrl),
     ["https://img.example.com/lagos.jpg", "https://img.example.com/skyline.jpg"],
-    "non-http entries are dropped",
+    "non-http and stock-library entries are dropped",
   );
   assert.equal(result.images[0].sourceUrl, "https://blog.example.com/lagos");
   assert.equal(result.images[0].width, 1200);
