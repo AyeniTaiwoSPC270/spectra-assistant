@@ -326,7 +326,10 @@ test("ElevenLabs TTS result emits one emotion event and reaches WhatsApp as a vo
         // Speaking is opt-in: she voices a reply only when she calls speak_reply.
         if (!this.speakSent) {
           this.speakSent = true;
-          return { text: "", toolCalls: [{ id: "speak-1", name: "speak_reply", args: {} }] };
+          return {
+            text: "",
+            toolCalls: [{ id: "speak-1", name: "speak_reply", args: { text: "Hello in voice." } }],
+          };
         }
         return { text: "Hello in voice.", toolCalls: [] };
       },

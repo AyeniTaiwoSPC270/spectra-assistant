@@ -5,7 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { createGroqTts, wavDurationMs } from "../lib/spectra/tts/groq.js";
 import { openSpectraDb } from "../lib/spectra/db.js";
-import { executeAction } from "../lib/spectra/actions.js";
+import { executeAction, actionTools } from "../lib/spectra/actions.js";
 
 /** A 44.1kHz mono WAV header plus one second of silence. */
 function sampleWav(seconds = 1) {
@@ -86,14 +86,26 @@ test("voice and model are configurable, and failures carry codes", async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-test("speak_reply is recorded so the owner layer knows to voice the reply", () => {
+test("speak_reply refuses to guess: the exact words are required", () => {
   const db = openSpectraDb(":memory:");
-  const result = executeAction({ db, name: "speak_reply", args: {}, now: 1_700_000_000_000 });
+  assert.throws(() => executeAction({ db, name: "speak_reply", args: {}, now: 1 }), /Invalid arguments/);
+  const result = executeAction({ db, name: "speak_reply", args: { text: "A story." }, now: 1_700_000_000_000 });
   assert.equal(result.ok, true);
   assert.equal(result.spoken, true);
-  assert.equal(result.text, undefined);
+  assert.equal(result.text, "A story.");
   const row = db.prepare("SELECT event FROM audit_log WHERE event = 'reply_marked_spoken'").get();
   assert.ok(row);
+});
+
+test("every action carries a real description instead of a placeholder", () => {
+  const generic = actionTools.filter((tool) => /^Spectra action: /.test(tool.function.description));
+  assert.deepEqual(
+    generic.map((tool) => tool.function.name),
+    [],
+  );
+  const speak = actionTools.find((tool) => tool.function.name === "speak_reply");
+  assert.match(speak.function.description, /exact words spoken, verbatim/);
+  assert.deepEqual(speak.function.parameters.required, ["text"]);
 });
 
 test("speak_reply can carry the exact sentence he asked her to say", () => {
