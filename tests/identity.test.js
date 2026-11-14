@@ -88,17 +88,33 @@ test("her voice carries attitudes, rhythm and a rule against generic replies", (
   assert.match(IDENTITY_LAYER, /patterns of cadence and length/);
 });
 
-test("the nickname she picks is permanent, and the prompt reflects it", async () => {
+test("the nickname she picks sticks, and the prompt reflects it", async () => {
   await withDb(async (db) => {
     const first = executeAction({ db, name: "choose_nickname", args: { name: "Tee" }, now: 1_700_000_000_000 });
     assert.equal(first.ok, true);
-    const second = executeAction({ db, name: "choose_nickname", args: { name: "Babe" }, now: 1_700_000_000_001 });
-    assert.equal(second.ok, false);
-    assert.equal(second.code, "NICKNAME_SET");
-    assert.equal(second.nickname, "Tee");
+    const same = executeAction({ db, name: "choose_nickname", args: { name: "tee" }, now: 1_700_000_000_001 });
+    assert.equal(same.ok, true);
+    assert.equal(same.unchanged, true);
+    assert.equal(same.nickname, "Tee");
     const provider = capturingProvider();
     await chat({ text: "hey", transport: "web", db, provider });
     assert.match(provider.requests[0].messages[0].content, /I call him "Tee"/);
+  });
+});
+
+test("she can change the nickname when she agrees, and the swap is audited", async () => {
+  await withDb(async (db) => {
+    executeAction({ db, name: "choose_nickname", args: { name: "Tee" }, now: 1_700_000_000_000 });
+    const changed = executeAction({ db, name: "choose_nickname", args: { name: "Chief" }, now: 1_700_000_000_002 });
+    assert.equal(changed.ok, true);
+    assert.equal(changed.nickname, "Chief");
+    assert.equal(changed.previous, "Tee");
+    const row = db.prepare("SELECT detail FROM audit_log WHERE event = 'nickname_changed'").get();
+    assert.deepEqual(JSON.parse(row.detail), { nickname: "Chief", previous: "Tee" });
+    const provider = capturingProvider();
+    await chat({ text: "hey", transport: "web", db, provider });
+    assert.match(provider.requests[0].messages[0].content, /I call him "Chief"/);
+    assert.match(provider.requests[0].messages[0].content, /unless I agree to change it/);
   });
 });
 
