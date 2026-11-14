@@ -158,3 +158,44 @@ test("write_document generates a versioned DOCX through the untrusted no-tools l
     assert.equal(result.actions[0].result.ok, true);
   });
 });
+
+test("a tool that declines gives its own sentence instead of the generic apology", async () => {
+  await withDb(async (db) => {
+    let round = 0;
+    const provider = {
+      async generate() {
+        round += 1;
+        return {
+          text: "",
+          toolCalls: [{ id: `call-${round}`, name: "send_audio", args: { url: "https://example.com/song" } }],
+          model: "mock/model",
+          usage: null,
+        };
+      },
+    };
+    const audio = {
+      toolDefinitions: [],
+      handles: (name) => name === "send_audio",
+      async execute() {
+        return {
+          ok: false,
+          code: "AUDIO_EXTRACTOR_MISSING",
+          message: "I can't pull audio off YouTube or SoundCloud yet.",
+        };
+      },
+    };
+    const result = await chat({
+      text: "Play Invincible by Deaf Kev.",
+      db,
+      provider,
+      audio,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.match(result.text, /^I can't pull audio off YouTube or SoundCloud yet\.$/);
+    assert.doesNotMatch(result.text, /couldn't safely finish/);
+    const rejected = db.prepare("SELECT detail FROM audit_log WHERE event = 'action_rejected'").all();
+    assert.equal(rejected.length, 3, "every declined attempt is on the record");
+    assert.match(rejected[0].detail, /AUDIO_EXTRACTOR_MISSING/);
+  });
+});
