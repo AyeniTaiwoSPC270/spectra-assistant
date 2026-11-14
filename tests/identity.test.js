@@ -81,6 +81,35 @@ test("her identity reaches the model with and without web tools", async () => {
   });
 });
 
+test("her voice carries attitudes, rhythm and a rule against generic replies", () => {
+  assert.match(IDENTITY_LAYER, /attitudes, not just manners/);
+  assert.match(IDENTITY_LAYER, /could have come from any assistant, I rewrite it/);
+  assert.match(IDENTITY_LAYER, /never guess whether it is morning/);
+  assert.match(IDENTITY_LAYER, /patterns of cadence and length/);
+});
+
+test("the nickname she picks is permanent, and the prompt reflects it", async () => {
+  await withDb(async (db) => {
+    const first = executeAction({ db, name: "choose_nickname", args: { name: "Tee" }, now: 1_700_000_000_000 });
+    assert.equal(first.ok, true);
+    const second = executeAction({ db, name: "choose_nickname", args: { name: "Babe" }, now: 1_700_000_000_001 });
+    assert.equal(second.ok, false);
+    assert.equal(second.code, "NICKNAME_SET");
+    assert.equal(second.nickname, "Tee");
+    const provider = capturingProvider();
+    await chat({ text: "hey", transport: "web", db, provider });
+    assert.match(provider.requests[0].messages[0].content, /I call him "Tee"/);
+  });
+});
+
+test("before she chooses, she is told to pick a nickname herself rather than ask", async () => {
+  await withDb(async (db) => {
+    const provider = capturingProvider();
+    await chat({ text: "hey", transport: "web", db, provider });
+    assert.match(provider.requests[0].messages[0].content, /never ask him to choose it for me/);
+  });
+});
+
 test("a character choice she records lands in the audit trail", async () => {
   await withDb(async (db) => {
     const result = executeAction({
