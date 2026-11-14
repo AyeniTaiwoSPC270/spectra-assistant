@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { openSpectraDb } from "../lib/spectra/db.js";
-import { createProvider, NoModelConfiguredError } from "../lib/spectra/providers/index.js";
+import { createProvider, NoModelConfiguredError, requestOpenRouterCompletion } from "../lib/spectra/providers/index.js";
 
 async function withServer(handler, run) {
   const server = createServer((request, response) => {
@@ -113,6 +113,28 @@ test("OpenRouter adapter sends configured headers and returns the normalized com
       },
     );
   });
+});
+
+test("a reply cut off mid-stream is reported as a timeout, not a bad response", async () => {
+  const aborted = Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
+  const response = {
+    ok: true,
+    status: 200,
+    headers: { get: () => "application/json" },
+    json: async () => {
+      throw aborted;
+    },
+  };
+  await assert.rejects(
+    () =>
+      requestOpenRouterCompletion({
+        model: "mock/one",
+        messages: [{ role: "user", content: "Hi" }],
+        env: { OPENROUTER_API_KEY: "k" },
+        fetchImpl: async () => response,
+      }),
+    (error) => error.code === "TIMEOUT" && error.retryable === true,
+  );
 });
 
 test("429 falls back to the next configured model and audits metadata only", async () => {

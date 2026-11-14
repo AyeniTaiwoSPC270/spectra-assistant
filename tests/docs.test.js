@@ -46,6 +46,34 @@ test("a document survives one bad model response by retrying once", async () => 
   }
 });
 
+test("document generation asks for the long timeout, not the chat one", async () => {
+  const db = openSpectraDb(":memory:");
+  const { dir, cleanup } = tempRoot();
+  let seen = null;
+  const provider = {
+    async generate(request) {
+      seen = request;
+      return { text: "# Doc\n\nbody", toolCalls: [] };
+    },
+  };
+  try {
+    await createDocumentFromBrief({
+      db,
+      provider,
+      title: "T",
+      brief: "b",
+      format: "md",
+      now: 1,
+      docsRoot: dir,
+    });
+    assert.equal(seen.task, "docs");
+    assert.ok(seen.timeoutMs >= 60_000, `expected a long timeout, got ${seen.timeoutMs}`);
+  } finally {
+    cleanup();
+    db.close();
+  }
+});
+
 test("two bad responses in a row still fail honestly rather than saving junk", async () => {
   const db = openSpectraDb(":memory:");
   const { dir, cleanup } = tempRoot();
