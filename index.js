@@ -171,7 +171,24 @@ function scheduleReconnect() {
   }, delay);
 }
 
-startBot().catch(() => {
-  print("error", "WhatsApp startup failed; a bounded reconnect will be scheduled.");
-  scheduleReconnect();
-});
+/**
+ * Telegram-only startup: no Baileys socket is created when the operator sets
+ * WHATSAPP_ENABLED=false, so Spectra can run without pairing a WhatsApp account.
+ * WhatsApp plugins/handlers stay loaded but simply never receive events.
+ */
+async function startTelegramOnly() {
+  if (process.env.SPECTRA_WEB_PASSPHRASE_HASH) loadMellowFeatureOverrides(openSpectraDb());
+  print("info", "WHATSAPP_ENABLED=false — starting Spectra with Telegram only.");
+  await initSpectra({ contactStore: store });
+}
+
+if (process.env.WHATSAPP_ENABLED === "false") {
+  startTelegramOnly().catch((error) =>
+    print("error", "Telegram-only startup failed: " + (error?.message || "unknown error")),
+  );
+} else {
+  startBot().catch(() => {
+    print("error", "WhatsApp startup failed; a bounded reconnect will be scheduled.");
+    scheduleReconnect();
+  });
+}

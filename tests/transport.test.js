@@ -367,3 +367,56 @@ test("ElevenLabs TTS result emits one emotion event and reaches WhatsApp as a vo
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Spectra runs Telegram-only when no WhatsApp socket is present", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-telegram-only-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const sent = [];
+  const handlers = new Set();
+  const telegram = {
+    name: "telegram",
+    start: async () => {},
+    stop: async () => {},
+    isConnected: () => true,
+    onOwnerMessage(handler) {
+      handlers.add(handler);
+      return () => handlers.delete(handler);
+    },
+    sendText: async (to, text) => {
+      sent.push({ to, text });
+      return { message_id: `tg-${sent.length}` };
+    },
+    sendDocument: async () => {},
+    sendVoice: async () => {},
+    withTyping: async (_target, task) => task(),
+  };
+  const runtime = await initSpectra({
+    db,
+    telegramTransport: telegram,
+    env: {
+      SPECTRA_ENABLED: "true",
+      SPECTRA_PRIMARY: "telegram",
+      TELEGRAM_OWNER_ID: "4242",
+      TIMEZONE: "Africa/Lagos",
+    },
+    provider: {
+      async generate() {
+        return { text: "Hello from Telegram only.", toolCalls: [], model: "mock", usage: null };
+      },
+    },
+  });
+  try {
+    assert.equal(runtime.whatsapp.isConnected(), false);
+    await assert.rejects(runtime.whatsapp.sendText("2348000000000@s.whatsapp.net", "nope"), /not configured/);
+    for (const handler of handlers)
+      await handler({ chat: { id: 4242, type: "private" }, from: { id: 4242 } }, "Hi Spectra");
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0], { to: "4242", text: "Hello from Telegram only." });
+    await runtime.sendProactive("Daily check-in.");
+    assert.equal(sent[1].text, "Daily check-in.");
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
