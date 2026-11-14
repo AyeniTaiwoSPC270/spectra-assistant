@@ -112,6 +112,20 @@ test("reddit posts keep their score, comments and link", async () => {
   assert.match(result.text, /https:\/\/reddit.com\/r\/test\/comments\/abc\//);
 });
 
+test("a blocked reddit json api falls back to the atom listing", async () => {
+  const atom = `<feed><entry><title>Lagos traffic again</title><link href="https://reddit.com/r/nigeria/1"/></entry></feed>`;
+  const belt = createToolbelt({
+    fetchImpl: fakeFetch({
+      "/hot.json": () => new Response("blocked", { status: 403 }),
+      "/hot/.rss": () => text(atom, 200, "application/atom+xml"),
+    }),
+  });
+  const result = await belt.execute("reddit_posts", { subreddit: "nigeria" });
+  assert.equal(result.ok, true);
+  assert.equal(result.posts[0].title, "Lagos traffic again");
+  assert.match(result.text, /reddit.com\/r\/nigeria\/1/);
+});
+
 test("a feed read yields entries, and a bad feed read is a tool failure not a throw", async () => {
   const xml = `<?xml version="1.0"?><rss><channel>
     <item><title><![CDATA[Night trains return]]></title><link>https://example.com/a</link>
