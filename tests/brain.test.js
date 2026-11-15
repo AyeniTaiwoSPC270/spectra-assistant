@@ -412,6 +412,36 @@ test("she is told she is on WhatsApp, so she stops denying it", async () => {
   });
 });
 
+test("she knows which app he is writing from right now", async () => {
+  await withDb(async (db) => {
+    const systems = [];
+    const provider = {
+      async generate(request) {
+        systems.push(request.messages[0].content);
+        return { text: "Telegram.", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+    const channels = { whatsapp: { self: "2349135302482", owner: ["2348029061967"] } };
+    for (const transport of ["telegram", "whatsapp"]) {
+      await chat({
+        text: "which app am i on",
+        transport,
+        db,
+        provider,
+        channels,
+        now: () => 1_800_000_000_000,
+        timezone: "Africa/Lagos",
+      });
+    }
+
+    assert.match(systems[0], /on Telegram right now/);
+    assert.match(systems[0], /I am also on WhatsApp/);
+    assert.match(systems[1], /on WhatsApp right now/);
+    assert.match(systems[1], /This conversation is on WhatsApp/);
+    assert.doesNotMatch(systems[1], /as well as here|I am also on WhatsApp/);
+  });
+});
+
 test("with no linked WhatsApp line she is not told she has one", async () => {
   await withDb(async (db) => {
     const requests = [];
