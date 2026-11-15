@@ -714,3 +714,97 @@ test("speaking for him needs a place, and an unnamed person is a question, not a
     assert.deepEqual(sent, []);
   });
 });
+
+test("a group that is off lets his request through and nothing else", async () => {
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `out-${sent.length}` } };
+    },
+  };
+  const transport = createWhatsAppTransport({
+    sock,
+    sendQueue: { sendText: async (to, text) => sent.push({ to, content: { text } }) },
+    loopGuard: { consume: () => false },
+    env: { OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    isGroupAllowed: async () => false,
+  });
+  const asked = [];
+  transport.onEnableRequest(async (message, text) => {
+    asked.push(text);
+    return true;
+  });
+  const message = (participant, text) => ({
+    key: { id: `m-${participant}-${text.length}`, fromMe: false, remoteJid: GROUP, participant },
+    message: { extendedTextMessage: { text } },
+  });
+
+  assert.equal(await transport.handleIncoming(message("2348029061967@s.whatsapp.net", "enable this group")), true);
+  assert.deepEqual(asked, ["enable this group"]);
+  // A member cannot switch her on, even with the same words.
+  assert.equal(await transport.handleIncoming(message(TUNDE, "enable this group")), false);
+  assert.deepEqual(asked, ["enable this group"]);
+  transport.stop();
+});
+
+test("saying \"enable this group\" in the group itself switches it on, with its real name", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-enable-group-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async groupMetadata(jid) {
+      return { id: jid, subject: "Invincible" };
+    },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `out-${sent.length}` } };
+    },
+  };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: {
+      async generate() {
+        throw new Error("switching a group on is not a model turn");
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chat_access").get().n, 0);
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "owner-enable-1", fromMe: false, remoteJid: GROUP, participant: "2348029061967@s.whatsapp.net" },
+        pushName: "Owner",
+        message: { extendedTextMessage: { text: "enable this group" } },
+      }),
+      true,
+    );
+    const row = db.prepare("SELECT jid, label, can_read, can_send, retention_days FROM chat_access WHERE jid = ?").get(GROUP);
+    assert.equal(row.label, "Invincible");
+    assert.equal(row.can_read, 1);
+    assert.equal(row.can_send, 1);
+    assert.equal(row.retention_days, 14);
+    assert.deepEqual(sent.map((entry) => entry.to), [GROUP]);
+    assert.match(sent[0].content.text, /^On\./);
+    // A member saying the same thing changes nothing.
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "guest-enable-1", fromMe: false, remoteJid: OTHER_GROUP, participant: TUNDE },
+        pushName: "Tunde",
+        message: { extendedTextMessage: { text: "enable this group" } },
+      }),
+      false,
+    );
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chat_access").get().n, 1);
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
