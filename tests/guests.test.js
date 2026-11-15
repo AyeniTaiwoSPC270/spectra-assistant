@@ -613,3 +613,104 @@ test("a stranger he refuses is blocked without a word being sent to them", async
     assert.equal(guestStatus(db, dm, dm), "blocked");
   });
 });
+
+test("his words go into the group he is speaking in, with no asking first", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    const turn = {
+      message: {
+        key: { remoteJid: GROUP, participant: "2348029061967@s.whatsapp.net" },
+        message: { extendedTextMessage: { text: "tell them I'm coming" } },
+      },
+    };
+    const sent = [];
+    const tools = createGuestTools({
+      db,
+      currentTurn: () => turn,
+      sendText: async (jid, body, options) => sent.push({ jid, body, options }),
+      now: () => 300,
+    });
+    const posted = await tools.execute("post_message", { text: "He's coming." });
+    assert.equal(posted.ok, true);
+    assert.equal(posted.quoted, false);
+    assert.match(posted.confirmation, /Ayeni test group/);
+    assert.deepEqual(sent, [{ jid: GROUP, body: "He's coming.", options: undefined }]);
+    // What she posted is part of the thread she reads there, not a line only he saw.
+    const line = db.prepare("SELECT sender, sender_name, text FROM chat_log WHERE jid = ? ORDER BY id DESC LIMIT 1").get(GROUP);
+    assert.deepEqual({ ...line }, { sender: null, sender_name: "Spectra", text: "He's coming." });
+  });
+});
+
+test("a message he quoted is quoted back, on the same message", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    const turn = {
+      message: {
+        key: { remoteJid: GROUP, participant: "2348029061967@s.whatsapp.net" },
+        message: {
+          extendedTextMessage: {
+            text: "reply this",
+            contextInfo: {
+              stanzaId: "ABCD1234",
+              participant: "2348033334444@s.whatsapp.net",
+              quotedMessage: { conversation: "when are you coming" },
+            },
+          },
+        },
+      },
+    };
+    const sent = [];
+    const tools = createGuestTools({
+      db,
+      currentTurn: () => turn,
+      sendText: async (jid, body, options) => sent.push({ jid, body, options }),
+    });
+    const posted = await tools.execute("post_message", { text: "Now now." });
+    assert.equal(posted.ok, true);
+    assert.equal(posted.quoted, true);
+    assert.equal(sent[0].options.quoted.key.id, "ABCD1234");
+    assert.equal(sent[0].options.quoted.key.participant, "2348033334444@s.whatsapp.net");
+    assert.equal(sent[0].options.quoted.message.conversation, "when are you coming");
+  });
+});
+
+test("a number he names is written to, and a failed quote still sends the words", async () => {
+  await withDb(async (db) => {
+    const sent = [];
+    let tries = 0;
+    const tools = createGuestTools({
+      db,
+      sendText: async (jid, body, options) => {
+        tries += 1;
+        if (options?.quoted) throw new Error("quote gone");
+        sent.push({ jid, body });
+      },
+      now: () => 400,
+    });
+    const posted = await tools.execute("post_message", {
+      text: "Call me back.",
+      person: "+234 805 555 6666",
+    });
+    assert.equal(posted.ok, true);
+    assert.equal(tries, 1);
+    assert.deepEqual(sent, [{ jid: "2348055556666@s.whatsapp.net", body: "Call me back." }]);
+  });
+});
+
+test("speaking for him needs a place, and an unnamed person is a question, not a guess", async () => {
+  await withDb(async (db) => {
+    const sent = [];
+    const tools = createGuestTools({ db, sendText: async (jid, body) => sent.push({ jid, body }) });
+    // Asked from her own private chat, with no group named: the words wait.
+    const nowhere = await tools.execute("post_message", { text: "hello" });
+    assert.equal(nowhere.ok, false);
+    assert.equal(nowhere.code, "CHAT_REQUIRED");
+    const unknown = await tools.execute("post_message", { text: "hello", person: "Nobody At All" });
+    assert.equal(unknown.ok, false);
+    assert.equal(unknown.code, "PERSON_UNKNOWN");
+    const noText = await tools.execute("post_message", { person: "2348055556666" });
+    assert.equal(noText.ok, false);
+    assert.equal(noText.code, "INVALID_TOOL_ARGS");
+    assert.deepEqual(sent, []);
+  });
+});
