@@ -211,3 +211,35 @@ pm2 restart spectra --update-env
 
 If a deploy misbehaves, `git log --oneline`, `git reset --hard <previous-commit>`,
 reinstall, and restart; the database and `data/` are untouched by code rollbacks.
+
+### 11. Pairing WhatsApp
+
+WhatsApp is off unless `WHATSAPP_ENABLED` is not `false` **and** `session/creds.json`
+exists. Two deliberate steps:
+
+```bash
+cd ~/spectra-assistant
+node scripts/whatsapp-pair.js          # prints a QR; scan it with the second number
+```
+
+- Scan within three minutes (override with `WHATSAPP_PAIR_TIMEOUT_MS`); otherwise the
+  script exits 1 having linked nothing.
+- On success it prints the linked `JID`/`LID`, saves `session/`, and exits 0. It never
+  touches the Spectra database, never sends a message, and never prints credentials.
+- It refuses to run if a session already exists. To re-link on purpose: unlink the
+  device in WhatsApp, delete `session/`, run it again.
+- `qrcode-terminal` is in `package.json`; if the host has not installed it yet, run
+  `npm install --ignore-scripts` before pairing.
+
+Then back up the session once, off-repo:
+
+```bash
+tar -czf ~/spectra-session-$(date +%Y%m%d).tgz session && chmod 600 ~/spectra-session-*.tgz
+```
+
+and set `WHATSAPP_ENABLED=true`, `pm2 restart spectra --update-env`. With the flag on
+and no session, the bot now exits 1 with the exact command to run instead of starting
+in a half-working state.
+
+Keep the second number non-critical: no bank, OTP, family contact or primary login
+depends on it, and Baileys is an unofficial client.

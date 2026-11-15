@@ -14,6 +14,7 @@ import { initSpectra } from "./lib/spectra/index.js";
 import { createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spectra/reconnect.js";
 import { openSpectraDb } from "./lib/spectra/db.js";
 import { loadMellowFeatureOverrides } from "./lib/spectra/mellow-settings.js";
+import { hasWhatsAppSession, whatsappCredsPath, whatsappSessionDir } from "./lib/spectra/whatsappSession.js";
 print("info", "Automatic updates are disabled. Update this bot manually from a trusted repository.");
 let hasSent = false;
 let sock;
@@ -25,7 +26,7 @@ let whatsappManualRelinkNotified = false;
 
 async function startBot() {
   if (process.env.SPECTRA_WEB_PASSPHRASE_HASH) loadMellowFeatureOverrides(openSpectraDb());
-  const { state, saveCreds } = await useMultiFileAuthState("session");
+  const { state, saveCreds } = await useMultiFileAuthState(whatsappSessionDir(process.env));
   const logger = pino({ level: "fatal" });
   sock = makeWASocket({
     auth: state,
@@ -187,6 +188,15 @@ if (process.env.WHATSAPP_ENABLED === "false") {
     print("error", "Telegram-only startup failed: " + (error?.message || "unknown error")),
   );
 } else {
+  // A half-start is worse than a refusal: the bot would look alive while no
+  // WhatsApp message can ever arrive. Say what to run instead.
+  if (!hasWhatsAppSession()) {
+    print(
+      "error",
+      `WHATSAPP_ENABLED is on but no linked session exists (${whatsappCredsPath()}). Run "node scripts/whatsapp-pair.js" on this host, or set WHATSAPP_ENABLED=false.`,
+    );
+    process.exit(1);
+  }
   startBot().catch(() => {
     print("error", "WhatsApp startup failed; a bounded reconnect will be scheduled.");
     scheduleReconnect();
