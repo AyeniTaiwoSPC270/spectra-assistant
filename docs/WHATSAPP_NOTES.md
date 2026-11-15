@@ -15,3 +15,32 @@
   first live pairing, replacing the "not observed" line above.
 - Back up `session/` once (see `docs/OPERATIONS.md` §11). It is gitignored, never pasted
   into chat or tickets, and re-linking means unlink-then-delete-then-pair.
+
+## Live acceptance checklist (run in this order after pairing)
+
+The code is built and deployed; these are the checks that need the real device.
+Run them once, on the second number, and record the result next to each.
+
+1. **Text path** — send a self-chat message, confirm the reply arrives on WhatsApp
+   and `conversations` gains rows with `transport = 'whatsapp'`.
+2. **Loop guard first** — exchange five messages back to back. Her replies must not
+   trigger further replies. This is the highest-risk path; check it before anything else.
+3. **Failover** — stop the WhatsApp socket (or kill connectivity), send a message, and
+   confirm the reply lands on Telegram with a `transport_failover` audit row.
+4. **Proactive routing** — set a reminder from WhatsApp, confirm it comes back on
+   WhatsApp, and check the `proactive_channel` row says `last_used`.
+5. **Pictures** — ask for an image and for a searched picture; both must arrive as
+   pictures, with `image_sent`, never as a link.
+6. **Voice note in** — send a voice note, confirm the transcript matches and
+   `voice_note_transcribed` exists; then send silence and expect an honest line plus
+   `voice_note_transcription_failed`.
+7. **Voice note out** — say "reply with voice notes until I tell you to stop" and
+   confirm the reply is a playable voice-note bubble (`audio/ogg; codecs=opus`), with
+   `voice_note_sent`. If it arrives as a plain file, check `voice_note_degraded`.
+8. **Documents and audio** — ask for a document and for an audio file; both must arrive
+   intact with `document_attachment_sent` and `audio_sent`.
+9. **Shared brain** — continue the same conversation across both channels; no
+   re-introduction, same memories, one `conversations` table.
+
+After check 1, record the observed `JID` and `LID` forms above, replacing the
+"not observed" line.

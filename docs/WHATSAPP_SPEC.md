@@ -6,11 +6,11 @@
 channel for the owner, at media parity with Telegram, without changing the
 Mellow plugin layer.
 
-Nothing here is built yet. Each numbered item is one commit with its own tests,
-per the repo rules. The work is **built in full first and paired once at the end**
-(owner decision 6); the live checks in §5.3 are still run in the stated order, and
-`WHATSAPP_ENABLED` stays `false` in production until every media path has unit
-tests, so an untested loop guard cannot run against the live account.
+**Status 2026-11-15:** §5.1, §5.2, §5.4, §5.5 and §5.6 are built and deployed with
+tests; §5.3 and §5.7 need the live pairing and are listed as a checklist in
+`docs/WHATSAPP_NOTES.md`. `WHATSAPP_ENABLED` is still `false`: the code is ready, the
+device is not linked. Each item was one commit with its own tests, per the repo rules,
+and the work was built in full before pairing, as decided (owner decision 6).
 
 ---
 
