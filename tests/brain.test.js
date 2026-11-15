@@ -318,7 +318,7 @@ test("repeating the same call in one turn stores it once", async () => {
     assert.equal(result.actions[0].result.ok, true);
     assert.equal(result.actions[1].result.duplicate, true);
     assert.match(result.text, /^Done\./);
-    assert.match(result.text, /already in force/);
+    assert.equal(result.text.match(/already in force/g).length, 1, "one confirmation, not three");
   });
 });
 
