@@ -31,6 +31,43 @@ function actionProvider(name, args, finalText = "Done.") {
   };
 }
 
+test("she can run a Mellow command as a tool and report what it said", async () => {
+  await withDb(async (db) => {
+    const seen = [];
+    const mellow = {
+      toolDefinitions: [
+        {
+          type: "function",
+          function: {
+            name: "mellow_command",
+            description: "run a Mellow command",
+            parameters: { type: "object", properties: {}, additionalProperties: false },
+          },
+        },
+      ],
+      handles: (name) => name === "mellow_command",
+      async execute(_name, args) {
+        seen.push(args);
+        return { ok: true, command: "antilink", output: "anti-link is now on" };
+      },
+    };
+    const provider = actionProvider("mellow_command", { command: "antilink on" }, "Anti-link is on.");
+    const result = await chat({
+      text: "Turn the anti-link guard on.",
+      transport: "web",
+      db,
+      provider,
+      mellow,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+
+    assert.deepEqual(seen, [{ command: "antilink on" }]);
+    assert.equal(result.actions[0].result.output, "anti-link is now on");
+    assert.ok(provider.requests[0].tools.some((tool) => tool.function.name === "mellow_command"));
+  });
+});
+
 test("owner chat can store a memory through a validated action and continue the tool turn", async () => {
   await withDb(async (db) => {
     const provider = actionProvider(
