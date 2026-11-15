@@ -313,7 +313,9 @@ test("ElevenLabs TTS result emits one emotion event and reaches WhatsApp as a vo
   const runtime = await initSpectra({
     sock,
     db,
-    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos" },
+    // A missing converter is the honest degraded case this assertion covers; the
+    // successful ogg/opus conversion is unit-tested in voiceNoteFormat.test.js.
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", FFMPEG_PATH: path.join(dir, "no-such-ffmpeg") },
     provider: {
       async generate() {
         if (!this.emotionSent) {
@@ -367,7 +369,10 @@ test("ElevenLabs TTS result emits one emotion event and reaches WhatsApp as a vo
     assert.equal(sent.length, 2);
     assert.equal(sent[0].content.text, "Hello in voice.");
     assert.equal(sent[1].content.audio, path.join(dir, "voice.mp3"));
-    assert.equal(sent[1].content.ptt, true);
+    assert.equal(sent[1].content.ptt, false, "without a converter it is a plain audio file, not a broken bubble");
+    const degraded = db.prepare("SELECT detail FROM audit_log WHERE event = 'voice_note_degraded'").all();
+    assert.equal(degraded.length, 1);
+    assert.match(degraded[0].detail, /VOICE_CONVERT_UNAVAILABLE/);
   } finally {
     runtime.events.off("event", captureEmotion);
     await runtime.stop();

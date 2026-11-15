@@ -212,9 +212,16 @@ test("proactive message falls back to connected Telegram and writes an audit eve
         assert.deepEqual(checkin.sentCheckins, ["morning"]);
         assert.equal(providerCalls, 1);
         assert.equal(telegramSent[2].text, "Good morning, owner.");
-        const audit = db.prepare("SELECT event, detail FROM audit_log WHERE event = 'transport_failover'").all();
+        // The proactive send now chooses a connected channel before sending, so
+        // there is no failed attempt to fail over from: the choice itself is audited.
+        const audit = db.prepare("SELECT event, detail FROM audit_log WHERE event = 'proactive_channel'").all();
         assert.equal(audit.length, 2);
-        assert.ok(audit.every((entry) => entry.detail.includes('"to":"telegram"')));
+        assert.ok(audit.every((entry) => entry.detail.includes('"chosen":"telegram"')));
+        const reasons = audit.map((entry) => JSON.parse(entry.detail).reason).sort();
+        // Before he speaks the primary is disconnected, so it is chosen up front;
+        // after his Telegram message the choice follows him there.
+        assert.deepEqual(reasons, ["last_used", "primary_disconnected"]);
+        assert.equal(db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event = 'transport_failover'").get().c, 0);
         assert.ok(audit.every((entry) => !entry.detail.includes("A scheduled check-in")));
         assert.equal(
           db.prepare("SELECT event FROM audit_log WHERE event = 'checkin_sent'").get().event,
