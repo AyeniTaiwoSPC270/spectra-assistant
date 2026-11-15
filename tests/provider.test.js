@@ -456,3 +456,27 @@ test("a groq model over its limit hands the turn to the next route", async () =>
   const answer = await provider.generate({ task: "chat", messages: [{ role: "user", content: "hi" }] });
   assert.equal(answer.text, "Answered the backup way.");
 });
+
+test("a groq route drops only the oldest history so the request fits its ceiling", async () => {
+  let seen = null;
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b" },
+    groqCompletion: async (request) => {
+      seen = request;
+      return { text: "Fits now.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const big = "his long history paragraph ".repeat(300); // ~2.1k tokens each
+  const messages = [
+    { role: "system", content: "Her rules stay." },
+    ...Array.from({ length: 6 }, () => ({ role: "user", content: big })),
+    { role: "user", content: "The newest message." },
+  ];
+  const answer = await provider.generate({ task: "chat", messages, tools: [] });
+  assert.equal(answer.text, "Fits now.");
+  assert.equal(seen.messages[0].content, "Her rules stay.");
+  assert.equal(seen.messages.at(-1).content, "The newest message.");
+  assert.ok(seen.messages.length < messages.length, "old history should be dropped");
+  const tokens = seen.messages.reduce((total, message) => total + Math.ceil(message.content.length / 4), 0);
+  assert.ok(tokens <= 7200, `request was ${tokens} tokens`);
+});
