@@ -65,6 +65,10 @@ test("draft_message creates an approval only for an allowed recipient and never 
       now: 1000,
     });
     assert.equal(result.ok, true);
+    // A draft that reads as a success is how she ends up claiming it was delivered.
+    assert.equal(result.sent, false);
+    assert.equal(result.delivered, false);
+    assert.match(result.message, /Nothing has gone/);
     const row = db.prepare("SELECT status, payload FROM pending_actions WHERE id = ?").get(result.id);
     assert.equal(row.status, "pending");
     assert.deepEqual(JSON.parse(row.payload), { recipient: "vince", recipientJid: jid, text: "Running late." });

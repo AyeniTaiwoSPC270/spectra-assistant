@@ -188,3 +188,46 @@ test("she is offered compose_music and the call reaches the music module", async
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("an empty answer is retried once, and only then called a failure", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "spectra-music-"));
+  const db = openSpectraDb(":memory:");
+  try {
+    let calls = 0;
+    const flaky = createMusicTools({
+      env: { OPENROUTER_API_KEY: "or_test" },
+      db,
+      audioRoot: dir,
+      fetchImpl: async () => {
+        calls += 1;
+        return new Response(
+          calls === 1 ? sse([{ choices: [{ delta: { content: "sorry" } }] }]) : streamBody([mp3.toString("base64")]),
+          { status: 200 },
+        );
+      },
+    });
+    const saved = await flaky.execute("compose_music", { prompt: "a beat" });
+    assert.equal(calls, 2);
+    assert.equal(saved.ok, true);
+    assert.equal(saved.bytes, mp3.length);
+    const failed = db.prepare("SELECT detail FROM audit_log WHERE event = 'music_failed'").all();
+    assert.equal(failed.length, 1);
+    assert.match(String(failed[0].detail), /MUSIC_EMPTY/);
+    assert.match(String(failed[0].detail), /sorry/);
+
+    // Twice empty is a real failure, and the log says so twice.
+    const dead = createMusicTools({
+      env: { OPENROUTER_API_KEY: "or_test" },
+      db,
+      audioRoot: dir,
+      fetchImpl: async () => new Response(sse([{ choices: [{ delta: { content: "no audio" } }] }]), { status: 200 }),
+    });
+    const empty = await dead.execute("compose_music", { prompt: "a beat" });
+    assert.equal(empty.ok, false);
+    assert.equal(empty.code, "MUSIC_EMPTY");
+    assert.equal(db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event = 'music_failed'").get().c, 3);
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

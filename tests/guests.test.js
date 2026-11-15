@@ -955,3 +955,17 @@ test("allowing a stranger keeps what they said in her record", async () => {
     assert.doesNotMatch(inbox.text, /Yeah\?/);
   });
 });
+
+test("a privacy id is never read back as a phone number", async () => {
+  await withDb(async (db) => {
+    const lid = "187342681858110@lid";
+    setGuestStatus(db, { chatJid: lid, jid: "187342681858110@s.whatsapp.net", status: "allowed", label: "Freddy" }, 1);
+    const sent = [];
+    const tools = createGuestTools({ db, sendText: async (jid, body) => sent.push({ jid, body }) });
+    const posted = await tools.execute("post_message", { text: "I'm a bot", person: "187342681858110" });
+    assert.equal(posted.ok, true);
+    assert.equal(posted.where, "Freddy");
+    assert.doesNotMatch(posted.where, /187/);
+    assert.deepEqual(sent.map((entry) => entry.jid), [lid]);
+  });
+});
