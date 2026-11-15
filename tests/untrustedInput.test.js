@@ -31,5 +31,5 @@ test("forwarded content is untrusted and recognized independently of the forward
 });
 
 test("ordinary owner text stays unchanged and unmarked", () => {
-  assert.deepEqual(formatOwnerInput({}, "telegram", "Hello"), { text: "Hello", untrusted: false });
+  assert.deepEqual(formatOwnerInput({}, "telegram", "Hello"), { text: "Hello", untrusted: false, quoted: false });
 });
