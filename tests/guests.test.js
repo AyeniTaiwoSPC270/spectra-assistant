@@ -91,7 +91,7 @@ test("replying to somebody's message names them, so the owner never has to type 
     const listed = await tools.execute("list_guests", {});
     assert.equal(listed.guests.length, 1);
     assert.equal(listed.guests[0].status, "blocked");
-    assert.equal(listed.guests[0].chatLabel, "Ayeni test group");
+    assert.equal(listed.guests[0].where, "Ayeni test group");
 
     const allowed = await tools.execute("unblock_guest", {});
     assert.equal(allowed.ok, true);
