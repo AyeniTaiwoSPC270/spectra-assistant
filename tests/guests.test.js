@@ -940,3 +940,18 @@ test("a bare \"Allow 2\" decides the request her own report numbered", async () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("allowing a stranger keeps what they said in her record", async () => {
+  await withDb(async (db) => {
+    const dm = "259283367247979@s.whatsapp.net";
+    openGuestRequest(db, { jid: dm, chatJid: dm, name: "Abdul", text: "Spectra", draft: "Yeah?" });
+    const tools = createGuestTools({ db, sendText: async () => {}, now: () => 500 });
+    const allowed = await tools.execute("answer_guest_request", { decision: "allow" });
+    assert.equal(allowed.ok, true);
+    const inbox = await tools.execute("list_guest_messages", {});
+    // Her own answers are not other people's words, and his inbox says so.
+    assert.match(inbox.text, /Spectra/);
+    assert.match(inbox.text, /allowed/);
+    assert.doesNotMatch(inbox.text, /Yeah\?/);
+  });
+});
