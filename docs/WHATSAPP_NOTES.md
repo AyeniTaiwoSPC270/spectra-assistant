@@ -4,15 +4,32 @@
 - Session bootstrap through `SESSION_ID`/GitHub Gist has been removed. Baileys stores linked-device credentials locally under `session/` using `useMultiFileAuthState`.
 - On the first run, start the bot locally and follow the QR displayed by Baileys in the terminal using WhatsApp → Linked devices → Link a device. Do not copy the QR or session files into chat, tickets, or source control.
 - `session/` is ignored by Git. Keep the test session local and protected. If a session is exposed, unlink that device in WhatsApp and relink it.
-- The actual JID/LID forms have not been observed in a live test session; record them here only after Phase 1 testing on the spare number.
+- Observed on the live link of 2026-11-15 (second number `2349135302482`):
+  JID `2349135302482@s.whatsapp.net` on self-chat, device form `2349135302482:3@s.whatsapp.net`,
+  LID `29584456204522:3@lid`. Sender JIDs arrive in both forms, so matching the owner must
+  resolve LID to the phone number rather than compare strings.
 
 ## Pairing procedure (2026-11-15)
 
 - Pair from a terminal, not from `pm2 logs`: `node scripts/whatsapp-pair.js`. The bot
   itself no longer shows a QR, and refuses to boot with `WHATSAPP_ENABLED` on and no
   `session/creds.json`.
-- The script prints the linked JID and LID forms on success. Record them here after the
-  first live pairing, replacing the "not observed" line above.
+- The script prints the linked JID and LID forms on success.
+- Typing the number in PowerShell does not work: `~` and `VAR=value` belong to the VM's
+  shell, so the command must run over `ssh … "cd ~/spectra-assistant && …"` or from the
+  VM prompt itself.
+- What blocked linking for three attempts, in case it recurs:
+  - Baileys announces a WhatsApp Web version. Its bundled default lags the real one, and
+    a stale version makes the phone accept the code and then refuse the link with no
+    server-side reason. `lib/spectra/waWebVersion.js` fetches the current one.
+  - `requestPairingCode` never completed on this account (tried four times, fresh
+    sessions); the QR path did, so a QR is the route to try first.
+  - 515 is success, not failure: WhatsApp closes the socket to force a reconnect with the
+    credentials it just issued. Exiting there leaves `creds.json` half-written.
+  - That half-written session answers the next attempt with 401, so the script clears an
+    unfinished session instead of resuming it.
+  - QR linking leaves `creds.registered` false — Baileys only sets it in the code flow.
+    `creds.me` is what proves the device is attached.
 - Back up `session/` once (see `docs/OPERATIONS.md` §11). It is gitignored, never pasted
   into chat or tickets, and re-linking means unlink-then-delete-then-pair.
 
