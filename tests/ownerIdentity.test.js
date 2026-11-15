@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  addressedToHer,
+  isOwnerSelfChat,
+  isOwnerSender,
+  ownerPhones,
+  phonePart,
+} from "../lib/spectra/ownerIdentity.js";
+
+const sock = { user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" } };
+const env = { OWNER_WHATSAPP_NUMBERS: "+2348011112222, 2348033334444" };
+
+test("a JID reduces to digits whatever its server or device suffix", () => {
+  assert.equal(phonePart("2349135302482:3@s.whatsapp.net"), "2349135302482");
+  assert.equal(phonePart("29584456204522@lid"), "29584456204522");
+  assert.equal(phonePart("+234 801 111 2222"), "2348011112222");
+  assert.equal(phonePart(""), null);
+  assert.equal(phonePart(undefined), null);
+});
+
+test("the allowlist and the linked account are both owner numbers", () => {
+  const phones = ownerPhones(sock, env);
+  assert.equal(phones.has("2348011112222"), true);
+  assert.equal(phones.has("2348033334444"), true);
+  assert.equal(phones.has("2349135302482"), true);
+  assert.equal(phones.has("29584456204522"), true);
+  assert.equal(phones.has("2349999999999"), false);
+  // With no list set, her own account still works.
+  assert.equal(ownerPhones(sock, {}).has("2349135302482"), true);
+});
+
+test("the self-chat is recognized however WhatsApp addresses it", () => {
+  assert.equal(
+    isOwnerSelfChat(sock, { key: { fromMe: true, remoteJid: "29584456204522@lid", remoteJidAlt: "2349135302482@s.whatsapp.net" } }),
+    true,
+  );
+  assert.equal(isOwnerSelfChat(sock, { key: { fromMe: true, remoteJid: "2349135302482@s.whatsapp.net" } }), true);
+  assert.equal(isOwnerSelfChat(sock, { key: { fromMe: false, remoteJid: "2349135302482@s.whatsapp.net" } }), false);
+  assert.equal(isOwnerSelfChat(sock, { key: { fromMe: true, remoteJid: "123@g.us" } }), false);
+});
+
+test("another of his numbers counts as the owner, a stranger never does", () => {
+  assert.equal(isOwnerSender(sock, { key: { fromMe: false, remoteJid: "2348011112222@s.whatsapp.net" } }, env), true);
+  assert.equal(isOwnerSender(sock, { key: { fromMe: false, remoteJid: "2349999999999@s.whatsapp.net" } }, env), false);
+  // In a group the sender is the participant, not the chat.
+  assert.equal(
+    isOwnerSender(sock, { key: { fromMe: false, remoteJid: "120363@g.us", participant: "2348011112222@s.whatsapp.net" } }, env),
+    true,
+  );
+  assert.equal(
+    isOwnerSender(sock, { key: { fromMe: false, remoteJid: "120363@g.us", participant: "2349999999999@s.whatsapp.net" } }, env),
+    false,
+  );
+  // Her own number as the chat, with nobody named as sender, is not a second lane.
+  assert.equal(isOwnerSender(sock, { key: { fromMe: false, remoteJid: "2349135302482@s.whatsapp.net" } }, env), false);
+});
+
+test("she is only addressed when named, mentioned or replied to", () => {
+  const wrapper = (contextInfo, text) => ({ message: { extendedTextMessage: { text, contextInfo } } });
+  assert.equal(addressedToHer(sock, wrapper({ mentionedJid: ["29584456204522@lid"] }, "look")), true);
+  assert.equal(addressedToHer(sock, wrapper({ participant: "2349135302482@s.whatsapp.net" }, "look")), true);
+  assert.equal(addressedToHer(sock, wrapper({}, "Spectra, what do you think")), true);
+  assert.equal(addressedToHer(sock, wrapper({}, "ask Specstar")), true);
+  assert.equal(addressedToHer(sock, wrapper({ mentionedJid: ["2349999999999@s.whatsapp.net"] }, "hey you")), false);
+  assert.equal(addressedToHer(sock, wrapper({}, "just talking amongst ourselves")), false);
+});

@@ -157,6 +157,73 @@ test("owner self-chat recognizes phone and LID forms but never groups", async ()
   );
 });
 
+test("another of his numbers reaches her, and groups need an invite plus a name", async () => {
+  const sent = [];
+  const queue = { sendText: async (to, text) => sent.push({ to, text }) };
+  const sock = { user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" } };
+  const env = { OWNER_WHATSAPP_NUMBERS: "2348011112222" };
+  const allowed = new Set(["120363@g.us"]);
+  const transport = createWhatsAppTransport({
+    sock,
+    sendQueue: queue,
+    env,
+    isGroupAllowed: async (jid) => allowed.has(jid),
+  });
+  const heard = [];
+  transport.onOwnerMessage(async (_message, text) => heard.push(text));
+  transport.setConnected(true);
+
+  // His other number, private chat: answered.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "dm-1", fromMe: false, remoteJid: "2348011112222@s.whatsapp.net" },
+      message: { conversation: "from the other phone" },
+    }),
+    true,
+  );
+  // A stranger is still ignored.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "dm-2", fromMe: false, remoteJid: "2349999999999@s.whatsapp.net" },
+      message: { conversation: "who are you" },
+    }),
+    false,
+  );
+  // Group chatter that is not meant for her stays quiet, even from the owner.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g-1", fromMe: false, remoteJid: "120363@g.us", participant: "2348011112222@s.whatsapp.net" },
+      message: { conversation: "just talking amongst ourselves" },
+    }),
+    false,
+  );
+  // Addressed in an enabled group, by the owner: answered.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g-2", fromMe: false, remoteJid: "120363@g.us", participant: "2348011112222@s.whatsapp.net" },
+      message: { extendedTextMessage: { text: "Spectra, say hi", contextInfo: {} } },
+    }),
+    true,
+  );
+  // Named, but by somebody who is not the owner.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g-3", fromMe: false, remoteJid: "120363@g.us", participant: "2349999999999@s.whatsapp.net" },
+      message: { extendedTextMessage: { text: "Spectra, say hi", contextInfo: {} } },
+    }),
+    false,
+  );
+  // Addressed by the owner, but in a group nobody enabled.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g-4", fromMe: false, remoteJid: "999@g.us", participant: "2348011112222@s.whatsapp.net" },
+      message: { extendedTextMessage: { text: "Spectra, say hi", contextInfo: {} } },
+    }),
+    false,
+  );
+  assert.deepEqual(heard, ["from the other phone", "Spectra, say hi"]);
+});
+
 test("owner self-chat is recognized when the chat is addressed by LID", async () => {
   const sock = {
     user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
