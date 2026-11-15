@@ -123,6 +123,31 @@ pm2 save
 pm2 startup                        # run the printed command once, then repeat `pm2 save`
 ```
 
+**The unit `pm2 startup` writes does not work on PM2 v7.** It is generated as
+`Type=forking` with `PIDFile=/home/ubuntu/.pm2/pm2.pid`, but PM2 v7 no longer
+writes that file, so `systemctl start pm2-ubuntu` fails with
+`Can't open PID file ... Failed with result 'protocol'` and the service is dead
+after every reboot even though it reports `enabled`. The unit on the VM is
+corrected to a `oneshot` that stays active and drops `PIDFile`:
+
+```ini
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/node_modules/pm2/bin/pm2 resurrect
+ExecStop=/usr/lib/node_modules/pm2/bin/pm2 kill
+```
+
+If a future `pm2 startup` run overwrites it, restore that shape, then
+`sudo systemctl daemon-reload`. Verify boot recovery without rebooting:
+
+```bash
+pm2 kill                                   # cold: no daemon, no spectra
+sudo systemctl restart pm2-ubuntu
+systemctl is-active pm2-ubuntu             # active
+pm2 list                                   # spectra online, fresh PID
+```
+
 Restart after configuration changes with `pm2 restart spectra --update-env`.
 Logrotate is handled by PM2; keep logs free of secrets by never logging message bodies
 (Spectra already does this).
