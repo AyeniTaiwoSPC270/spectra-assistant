@@ -285,3 +285,65 @@ test("a standing instruction reaches every prompt and is never treated as a memo
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM memories").get().count, 0);
   });
 });
+
+test("repeating the same call in one turn stores it once", async () => {
+  await withDb(async (db) => {
+    const requests = [];
+    const provider = {
+      async generate(request) {
+        requests.push(request);
+        if (requests.length === 1) {
+          return {
+            text: "",
+            toolCalls: [
+              { id: "c1", name: "set_instruction", args: { text: "keep it short" } },
+              { id: "c2", name: "set_instruction", args: { text: "keep it short" } },
+              { id: "c3", name: "set_instruction", args: { text: "keep it short" } },
+            ],
+            model: "mock/model",
+            usage: null,
+          };
+        }
+        return { text: "Done.", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+    const result = await chat({
+      text: "keep your answers short from now on",
+      db,
+      provider,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM instructions").get().count, 1);
+    assert.equal(result.actions[0].result.ok, true);
+    assert.equal(result.actions[1].result.duplicate, true);
+    assert.match(result.text, /^Done\./);
+    assert.match(result.text, /already in force/);
+  });
+});
+
+test("running out of rounds after a success does not claim the request failed", async () => {
+  await withDb(async (db) => {
+    let calls = 0;
+    const provider = {
+      async generate() {
+        calls += 1;
+        return {
+          text: "",
+          toolCalls: [{ id: `c${calls}`, name: "set_instruction", args: { text: `rule ${calls}` } }],
+          model: "mock/model",
+          usage: null,
+        };
+      },
+    };
+    const result = await chat({
+      text: "set some rules",
+      db,
+      provider,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.doesNotMatch(result.text, /couldn't safely finish/);
+    assert.match(result.text, /until you say stop/);
+  });
+});
