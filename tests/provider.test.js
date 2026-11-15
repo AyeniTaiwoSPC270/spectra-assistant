@@ -6,7 +6,12 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { openSpectraDb } from "../lib/spectra/db.js";
-import { createProvider, NoModelConfiguredError, requestOpenRouterCompletion } from "../lib/spectra/providers/index.js";
+import {
+  createProvider,
+  NoModelConfiguredError,
+  ProviderRequestError,
+  requestOpenRouterCompletion,
+} from "../lib/spectra/providers/index.js";
 
 async function withServer(handler, run) {
   const server = createServer((request, response) => {
@@ -345,4 +350,26 @@ test("unset model routes fail clearly without calling the network", async () => 
       NoModelConfiguredError,
     );
   });
+});
+
+test("a model that just failed is skipped on the next turn instead of costing the timeout again", async () => {
+  const seen = [];
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "down/model,up/model", PROVIDER_COOLDOWN_MS: "60000" },
+    requestCompletion: async (request) => {
+      seen.push(request.model);
+      if (request.model === "down/model")
+        throw new ProviderRequestError("down", { code: "TIMEOUT", retryable: true });
+      return { text: "fine", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const first = await provider.generate({ task: "chat", messages: [{ role: "user", content: "one" }] });
+  assert.equal(first.model, "up/model");
+  assert.deepEqual(seen, ["down/model", "up/model"]);
+
+  // The dead one is resting, so the next turn goes straight to the model that works.
+  seen.length = 0;
+  const second = await provider.generate({ task: "chat", messages: [{ role: "user", content: "two" }] });
+  assert.equal(second.model, "up/model");
+  assert.deepEqual(seen, ["up/model"]);
 });
