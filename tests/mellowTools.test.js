@@ -93,6 +93,108 @@ test("output sent through the transport is captured too", async () => {
   assert.match(result.output, /sent through the transport/);
 });
 
+test("a command asked in a group runs in that group, as the person who asked", async () => {
+  const effects = [];
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
+    sendMessage: async (to, content) => {
+      effects.push({ kind: "send", to, content });
+      return {};
+    },
+    groupParticipantsUpdate: async (jid, participants, action) => {
+      effects.push({ kind: "update", jid, participants, action });
+    },
+  };
+  const seen = [];
+  const plugin = {
+    execute: async (pluginSock, _message, _args, mellow) => {
+      seen.push({
+        chatID: mellow.chatID,
+        isGroup: mellow.chatIDisGroup,
+        senderID: mellow.senderID,
+        botID: mellow.botID,
+        mentioned: mellow.ctxInfo?.mentionedJid || [],
+        pushname: mellow.pushname,
+      });
+      await pluginSock.groupParticipantsUpdate(mellow.chatID, [mellow.ctxInfo.mentionedJid[0]], "remove");
+      await pluginSock.sendMessage(mellow.chatID, { text: "Removed." });
+    },
+  };
+  const tools = createMellowTools({
+    sock,
+    whatsapp: null,
+    commandHandler: fakeCommandHandler(plugin),
+    ownerJid: "2349135302482@s.whatsapp.net",
+    currentTurn: () => ({
+      message: {
+        key: { remoteJid: "1203630000000@g.us", participant: "2348029061967@s.whatsapp.net", fromMe: false },
+        message: {
+          extendedTextMessage: {
+            text: "Spectra kick him",
+            contextInfo: { mentionedJid: ["2348000000001@s.whatsapp.net"] },
+          },
+        },
+        pushName: "Ayeni",
+      },
+    }),
+  });
+
+  const result = await tools.execute("mellow_command", { command: "antilink on" });
+  assert.equal(result.ok, true);
+  assert.equal(seen[0].chatID, "1203630000000@g.us");
+  assert.equal(seen[0].isGroup, true);
+  assert.equal(seen[0].senderID, "2348029061967@s.whatsapp.net");
+  assert.equal(seen[0].botID, "29584456204522@lid");
+  assert.deepEqual(seen[0].mentioned, ["2348000000001@s.whatsapp.net"]);
+  assert.equal(seen[0].pushname, "Ayeni");
+  // The removal really happened; only the sentence she repeats was held back.
+  assert.deepEqual(effects.find((entry) => entry.kind === "update"), {
+    kind: "update",
+    jid: "1203630000000@g.us",
+    participants: ["2348000000001@s.whatsapp.net"],
+    action: "remove",
+  });
+  assert.equal(effects.filter((entry) => entry.kind === "send").length, 0);
+  assert.match(result.output, /Removed\./);
+});
+
+test("a file a command produces lands in the chat, while its words come back to her", async () => {
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net" },
+    sendMessage: async (to, content) => {
+      sent.push({ to, content });
+      return {};
+    },
+  };
+  const plugin = {
+    execute: async (pluginSock) => {
+      await pluginSock.sendMessage("1203630000000@g.us", { audio: { url: "https://example.com/song.mp3" }, mimetype: "audio/mpeg" });
+      await pluginSock.sendMessage("1203630000000@g.us", { text: "Here it is." });
+    },
+  };
+  const tools = createMellowTools({
+    sock,
+    whatsapp: null,
+    commandHandler: fakeCommandHandler(plugin),
+    ownerJid: "2349135302482@s.whatsapp.net",
+    currentTurn: () => ({
+      message: {
+        key: { remoteJid: "1203630000000@g.us", participant: "2348029061967@s.whatsapp.net" },
+        message: { conversation: "Spectra play that song" },
+      },
+    }),
+  });
+
+  const result = await tools.execute("mellow_command", { command: "antilink on" });
+  assert.equal(result.ok, true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, "1203630000000@g.us");
+  assert.ok(sent[0].content.audio);
+  assert.match(result.output, /Here it is\./);
+  assert.doesNotMatch(result.output, /\[audio\]/);
+});
+
 test("a plugin that throws is reported honestly instead of crashing the turn", async () => {
   const plugin = {
     execute: async () => {
