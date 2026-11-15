@@ -390,3 +390,36 @@ test("a model that answers with nothing is a failed attempt, not an empty reply"
   assert.equal(answer.model, "talker/model");
   assert.deepEqual(seen, ["thinker/model", "talker/model"]);
 });
+
+test("a route that names groq goes to groq, with the prefix removed from the model name", async () => {
+  const asked = [];
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b" },
+    requestCompletion: async () => assert.fail("OpenRouter must not be used for a groq route"),
+    groqCompletion: async (request) => {
+      asked.push(request.model);
+      return { text: "Fast answer.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const answer = await provider.generate({ task: "chat", messages: [{ role: "user", content: "hi" }] });
+  assert.equal(answer.text, "Fast answer.");
+  assert.deepEqual(asked, ["openai/gpt-oss-120b"]);
+});
+
+test("a dead groq model falls through to the next route", async () => {
+  const tried = [];
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b,last/resort" },
+    groqCompletion: async () => {
+      tried.push("groq");
+      throw new ProviderRequestError("Groq returned HTTP 429", { code: "RATE_LIMITED", status: 429, retryable: true });
+    },
+    requestCompletion: async (request) => {
+      tried.push(request.model);
+      return { text: "Second route.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const answer = await provider.generate({ task: "chat", messages: [{ role: "user", content: "hi" }] });
+  assert.equal(answer.text, "Second route.");
+  assert.deepEqual(tried, ["groq", "last/resort"]);
+});
