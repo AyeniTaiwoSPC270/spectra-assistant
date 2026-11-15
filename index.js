@@ -15,6 +15,7 @@ import { createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spec
 import { openSpectraDb } from "./lib/spectra/db.js";
 import { loadMellowFeatureOverrides } from "./lib/spectra/mellow-settings.js";
 import { hasWhatsAppSession, whatsappCredsPath, whatsappSessionDir } from "./lib/spectra/whatsappSession.js";
+import { resolveWaWebVersion, versionOption } from "./lib/spectra/waWebVersion.js";
 print("info", "Automatic updates are disabled. Update this bot manually from a trusted repository.");
 let hasSent = false;
 let sock;
@@ -28,9 +29,13 @@ async function startBot() {
   if (process.env.SPECTRA_WEB_PASSPHRASE_HASH) loadMellowFeatureOverrides(openSpectraDb());
   const { state, saveCreds } = await useMultiFileAuthState(whatsappSessionDir(process.env));
   const logger = pino({ level: "fatal" });
+  // A stale announced web version is rejected at link time and can drop a valid session.
+  const { version, source } = await resolveWaWebVersion();
+  if (source === "bundled") print("info", "Could not reach WhatsApp for its current web version; using the bundled one.");
   sock = makeWASocket({
     auth: state,
     creds: state.creds,
+    ...versionOption(version),
     keys: makeCacheableSignalKeyStore(state.keys, logger.child({ level: "fatal" })),
     logger: logger.child({ level: "fatal" }),
     generateHighQualityLinkPreview: true,

@@ -14,6 +14,7 @@ import path from "node:path";
 import { useMultiFileAuthState, makeWASocket, Browsers } from "@whiskeysockets/baileys";
 import pino from "pino";
 import qrcodeTerminal from "qrcode-terminal";
+import { resolveWaWebVersion, versionOption } from "../lib/spectra/waWebVersion.js";
 
 const SESSION_DIR = process.env.WHATSAPP_SESSION_DIR || "session";
 const TIMEOUT_MS = Math.max(30_000, Number.parseInt(process.env.WHATSAPP_PAIR_TIMEOUT_MS || "180000", 10) || 180_000);
@@ -41,10 +42,15 @@ async function main() {
 
   const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
   const logger = pino({ level: "fatal" });
+  // Announcing a stale web version is what makes WhatsApp accept the code and then
+  // refuse the link, so the current one is fetched instead of trusting the default.
+  const { version, source } = await resolveWaWebVersion();
+  if (source === "bundled") say("Could not reach WhatsApp for its current web version; using the bundled one.");
   const sock = makeWASocket({
     auth: state,
     creds: state.creds,
     logger,
+    ...versionOption(version),
     syncFullHistory: false,
     shouldSyncHistoryMessage: () => false,
     printQRInTerminal: false,
