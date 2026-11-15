@@ -384,3 +384,52 @@ test("running out of rounds after a success does not claim the request failed", 
     assert.match(result.text, /until you say stop/);
   });
 });
+
+test("she is told she is on WhatsApp, so she stops denying it", async () => {
+  await withDb(async (db) => {
+    const requests = [];
+    const provider = {
+      async generate(request) {
+        requests.push(request);
+        return { text: "Add me to the group.", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+    await chat({
+      text: "how do I add you to a group",
+      transport: "telegram",
+      db,
+      provider,
+      channels: { whatsapp: { self: "2349135302482", owner: ["2348029061967"] } },
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+
+    const messages = requests[0].messages;
+    assert.match(messages[0].content, /\+2349135302482/);
+    assert.match(messages[0].content, /out of date and wrong/);
+    assert.equal(messages.at(-2).role, "system", "the correction sits right before his message");
+    assert.match(messages.at(-2).content, /I am on WhatsApp on \+2349135302482/);
+  });
+});
+
+test("with no linked WhatsApp line she is not told she has one", async () => {
+  await withDb(async (db) => {
+    const requests = [];
+    const provider = {
+      async generate(request) {
+        requests.push(request);
+        return { text: "Not yet.", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+    await chat({
+      text: "are you on whatsapp",
+      transport: "telegram",
+      db,
+      provider,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.doesNotMatch(requests[0].messages[0].content, /My own WhatsApp line is/);
+    assert.equal(requests[0].messages.at(-1).role, "user");
+  });
+});
