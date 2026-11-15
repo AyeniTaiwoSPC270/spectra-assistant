@@ -808,3 +808,135 @@ test("saying \"enable this group\" in the group itself switches it on, with its 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("one instruction reaches several numbers at once", async () => {
+  await withDb(async (db) => {
+    const sent = [];
+    const tools = createGuestTools({ db, sendText: async (jid, body) => sent.push({ jid, body }) });
+    const posted = await tools.execute("post_message", {
+      text: "We move at 6.",
+      people: ["+234 805 555 6666", "2348077778888"],
+    });
+    assert.equal(posted.ok, true);
+    assert.deepEqual(
+      sent.map((entry) => entry.jid),
+      ["2348055556666@s.whatsapp.net", "2348077778888@s.whatsapp.net"],
+    );
+    assert.match(posted.where, /2348055556666/);
+    assert.match(posted.where, /2348077778888/);
+    // One unknown name in the list sends nothing at all.
+    sent.length = 0;
+    const unknown = await tools.execute("post_message", { text: "hello", people: ["2348055556666", "Nobody At All"] });
+    assert.equal(unknown.ok, false);
+    assert.deepEqual(sent, []);
+  });
+});
+
+test("a stranger still waiting on him said something he can read", async () => {
+  await withDb(async (db) => {
+    openGuestRequest(db, {
+      jid: "259283367247979@s.whatsapp.net",
+      chatJid: "259283367247979@lid",
+      name: "Abdul",
+      text: "Did you get my intro?",
+      draft: "Yeah?",
+    });
+    const tools = createGuestTools({ db });
+    const inbox = await tools.execute("list_guest_messages", {});
+    assert.equal(inbox.ok, true);
+    assert.match(inbox.text, /Did you get my intro\?/);
+    assert.match(inbox.text, /waiting on him/);
+  });
+});
+
+test("switching the group off from inside it needs no model turn", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-disable-group-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  allowGroup(db, GROUP);
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `out-${sent.length}` } };
+    },
+  };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: {
+      async generate() {
+        throw new Error("switching a group off is not a model turn");
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "owner-off-1", fromMe: false, remoteJid: GROUP, participant: "2348029061967@s.whatsapp.net" },
+        pushName: "Owner",
+        message: { extendedTextMessage: { text: "switch this group off" } },
+      }),
+      true,
+    );
+    const row = db.prepare("SELECT can_read, can_send FROM chat_access WHERE jid = ?").get(GROUP);
+    assert.deepEqual({ ...row }, { can_read: 0, can_send: 0 });
+    assert.deepEqual(sent.map((entry) => entry.to), [GROUP]);
+    assert.match(sent[0].content.text, /^Off\./);
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a bare \"Allow 2\" decides the request her own report numbered", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-allow-command-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const stranger = "259283367247979@s.whatsapp.net";
+  openGuestRequest(db, { jid: "2348011111111@s.whatsapp.net", chatJid: "2348011111111@s.whatsapp.net", name: "One", text: "hi", draft: "No." });
+  openGuestRequest(db, { jid: stranger, chatJid: stranger, name: "Two", text: "Spectra", draft: "Yeah?" });
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `out-${sent.length}` } };
+    },
+  };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: {
+      async generate() {
+        throw new Error("a numbered decision is not a model turn");
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "owner-allow-2", fromMe: true, remoteJid: "2349135302482@s.whatsapp.net" },
+        message: { conversation: "Allow 2" },
+      }),
+      true,
+    );
+    const requests = db.prepare("SELECT id, status FROM guest_requests ORDER BY id").all();
+    assert.deepEqual(requests, [
+      { id: 1, status: "pending" },
+      { id: 2, status: "allowed" },
+    ]);
+    assert.deepEqual(sent.map((entry) => entry.to), [stranger, "2349135302482@s.whatsapp.net"]);
+    assert.equal(sent[0].content.text, "Yeah?");
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
