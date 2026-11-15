@@ -1,0 +1,398 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { openSpectraDb } from "../lib/spectra/db.js";
+import { chat } from "../lib/spectra/brain.js";
+import { createGuestTools } from "../lib/spectra/guestTools.js";
+import {
+  findGuestByName,
+  guestStatus,
+  guestThread,
+  isGuestBlocked,
+  openGuestRequest,
+  setGuestStatus,
+} from "../lib/spectra/guestAccess.js";
+import { createWhatsAppTransport } from "../lib/spectra/transports/whatsapp.js";
+import { initSpectra, onWhatsAppMessage } from "../lib/spectra/index.js";
+import { BLOCKED_REFUSAL, pendingGuestRequests } from "../lib/spectra/guestAccess.js";
+
+async function withDb(run) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-guests-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  try {
+    await run(db);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+const GROUP = "120363@g.us";
+const OTHER_GROUP = "999@g.us";
+const TUNDE = "2348033334444@s.whatsapp.net";
+
+function allowGroup(db, jid) {
+  db.prepare("INSERT INTO chat_access(jid, label, can_read, can_send, retention_days, updated_at) VALUES (?, ?, 1, 1, 30, ?)").run(
+    jid,
+    "Ayeni test group",
+    1,
+  );
+}
+
+test("one refusal, one group: the same person is still answered in another group", async () => {
+  await withDb((db) => {
+    assert.equal(guestStatus(db, GROUP, TUNDE), null);
+    setGuestStatus(db, { chatJid: GROUP, jid: TUNDE, status: "blocked", label: "Tunde" }, 10);
+    assert.equal(isGuestBlocked(db, GROUP, TUNDE), true);
+    // A phone number, a JID and a LID all name the same person.
+    assert.equal(isGuestBlocked(db, GROUP, "+234 803 333 4444"), true);
+    assert.equal(isGuestBlocked(db, OTHER_GROUP, TUNDE), false);
+    assert.equal(isGuestBlocked(db, GROUP, "2348000000000@s.whatsapp.net"), false);
+  });
+});
+
+test("a name he says is found in what the group already said, and two matches are a question", async () => {
+  await withDb((db) => {
+    allowGroup(db, GROUP);
+    const insert = db.prepare("INSERT INTO chat_log(jid, sender, sender_name, text, ts) VALUES (?, ?, ?, ?, ?)");
+    insert.run(GROUP, TUNDE, "Tunde", "morning", 1);
+    insert.run(GROUP, "2348055556666@s.whatsapp.net", "Tunde B", "morning", 2);
+    insert.run(GROUP, "2348077778888@s.whatsapp.net", "Sam", "morning", 3);
+
+    const single = findGuestByName(db, { name: "Sam", chatJid: GROUP });
+    assert.deepEqual(single, { ok: true, jid: "2348077778888@s.whatsapp.net", name: "Sam" });
+
+    const both = findGuestByName(db, { name: "tunde", chatJid: GROUP });
+    assert.equal(both.ok, false);
+    assert.equal(both.code, "PERSON_AMBIGUOUS");
+    assert.equal(both.matches.length, 2);
+  });
+});
+
+test("replying to somebody's message names them, so the owner never has to type a number", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    const turn = {
+      message: {
+        key: { remoteJid: GROUP, participant: "2348029061967@s.whatsapp.net" },
+        message: { extendedTextMessage: { text: "mute him", contextInfo: { participant: TUNDE } } },
+      },
+    };
+    const tools = createGuestTools({ db, currentTurn: () => turn, now: () => 100 });
+
+    const blocked = await tools.execute("block_guest", { person: "him" });
+    assert.equal(blocked.ok, true);
+    assert.match(blocked.confirmation, /Blocked .*2348033334444/);
+    assert.equal(isGuestBlocked(db, GROUP, TUNDE), true);
+
+    const listed = await tools.execute("list_blocked_guests", {});
+    assert.equal(listed.blocked.length, 1);
+
+    const allowed = await tools.execute("unblock_guest", {});
+    assert.equal(allowed.ok, true);
+    assert.equal(isGuestBlocked(db, GROUP, TUNDE), false);
+  });
+});
+
+test("outside the group she asks which group rather than blocking an innocent one", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    const selfChatTurn = {
+      message: { key: { remoteJid: "2349135302482@s.whatsapp.net" }, message: { conversation: "block Tunde" } },
+    };
+    const tools = createGuestTools({ db, currentTurn: () => selfChatTurn });
+    const refused = await tools.execute("block_guest", { person: "2348033334444" });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.code, "GROUP_REQUIRED");
+
+    const named = await tools.execute("block_guest", { person: "2348033334444", group: "Ayeni test group" });
+    assert.equal(named.ok, true);
+    assert.equal(isGuestBlocked(db, GROUP, TUNDE), true);
+  });
+});
+
+test("a named member of an enabled group reaches her guest lane, never the owner's", async () => {
+  const sock = { user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" } };
+  const env = { OWNER_WHATSAPP_NUMBERS: "2348029061967" };
+  const transport = createWhatsAppTransport({
+    sock,
+    sendQueue: { sendText: async () => {} },
+    env,
+    isGroupAllowed: async (jid) => jid === GROUP,
+  });
+  const ownerHeard = [];
+  const guestHeard = [];
+  transport.onOwnerMessage(async (_message, text) => ownerHeard.push(text));
+  transport.onGuestMessage(async (_message, text, meta) => guestHeard.push({ text, meta }));
+
+  // The owner, naming her.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g1", fromMe: false, remoteJid: GROUP, participant: "2348029061967@s.whatsapp.net" },
+      message: { extendedTextMessage: { text: "Spectra, say hi", contextInfo: {} } },
+    }),
+    true,
+  );
+  // A member, naming her.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g2", fromMe: false, remoteJid: GROUP, participant: TUNDE },
+      pushName: "Tunde",
+      message: { extendedTextMessage: { text: "Spectra what's this group about", contextInfo: {} } },
+    }),
+    true,
+  );
+  // A member who does not name her: silence.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g3", fromMe: false, remoteJid: GROUP, participant: TUNDE },
+      message: { conversation: "anybody there" },
+    }),
+    false,
+  );
+  // The owner typing from her own phone in the group is still the owner.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g4", fromMe: true, remoteJid: GROUP },
+      message: { extendedTextMessage: { text: "Spectra, say hi", contextInfo: {} } },
+    }),
+    true,
+  );
+
+  assert.deepEqual(ownerHeard, ["Spectra, say hi", "Spectra, say hi"]);
+  assert.equal(guestHeard.length, 1);
+  assert.equal(guestHeard[0].meta.lane, "guest");
+  assert.equal(guestHeard[0].meta.direct, false);
+  assert.equal(guestHeard[0].meta.senderJid, TUNDE);
+  assert.equal(guestHeard[0].meta.senderName, "Tunde");
+});
+
+test("a private stranger is a guest lane turn marked direct, and her own DMs are not", async () => {
+  const sock = { user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" } };
+  const env = { OWNER_WHATSAPP_NUMBERS: "2348029061967" };
+  const transport = createWhatsAppTransport({ sock, sendQueue: { sendText: async () => {} }, env });
+  const guestHeard = [];
+  transport.onGuestMessage(async (_message, text, meta) => guestHeard.push({ text, meta }));
+
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "d1", fromMe: false, remoteJid: "2348099999999@s.whatsapp.net" },
+      message: { conversation: "who is this" },
+    }),
+    true,
+  );
+  assert.equal(guestHeard[0].meta.direct, true);
+  assert.equal(guestHeard[0].meta.senderJid, "2348099999999@s.whatsapp.net");
+
+  // A message she sent herself is not a stranger's turn.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "d2", fromMe: true, remoteJid: "2348099999999@s.whatsapp.net" },
+      message: { conversation: "not interested" },
+    }),
+    false,
+  );
+});
+
+test("her guest lane has the small room: no owner tools, no owner history, its own thread", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    db.prepare("INSERT INTO conversations(role, text, transport, ts) VALUES ('user', ?, 'whatsapp', 1)").run(
+      "my sister is in hospital",
+    );
+    db.prepare("INSERT INTO chat_log(jid, sender, sender_name, text, ts) VALUES (?, ?, ?, ?, ?)").run(
+      GROUP,
+      "2348077778888@s.whatsapp.net",
+      "Sam",
+      "the match starts at eight",
+      2,
+    );
+    const requests = [];
+    const provider = {
+      async generate(request) {
+        requests.push(request);
+        return { text: "Not yours to know. The match is at eight, ask Sam.", toolCalls: [] };
+      },
+    };
+    const result = await chat({
+      text: "Spectra, where is your owner?",
+      transport: "whatsapp",
+      db,
+      provider,
+      guest: { jid: TUNDE, name: "Tunde", chatJid: GROUP, group: "Ayeni test group" },
+    });
+
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].lane, "guest");
+    const system = requests[0].messages[0].content;
+    assert.match(system, /talking to somebody who is not him/);
+    assert.doesNotMatch(system, /This is the owner's private line/);
+    // The group's own talk is context; the owner's private conversation never is.
+    assert.match(system, /the match starts at eight/);
+    assert.doesNotMatch(system, /sister is in hospital/);
+    // Nothing that could act on the group, his settings or his memory.
+    const names = (requests[0].tools || []).map((tool) => tool.function.name);
+    for (const forbidden of ["mellow_command", "remember", "set_mood", "draft_message", "block_guest"]) {
+      assert.equal(names.includes(forbidden), false, `${forbidden} must not be offered to a guest`);
+    }
+    assert.equal(result.text, "Not yours to know. The match is at eight, ask Sam.");
+    // The exchange is kept for her, not filed as his.
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM conversations").get().count, 1);
+    assert.deepEqual(
+      guestThread(db, { chatJid: GROUP, jid: TUNDE }).map((entry) => entry.role),
+      ["guest", "spectra"],
+    );
+  });
+});
+
+test("in the group she answers a named member, and a blocked one gets the flat line and no model call", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-guest-lane-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  allowGroup(db, GROUP);
+  // Migrations left the group readable and writable; that is what her lane needs.
+  db.prepare("UPDATE chat_access SET can_read = 1, can_send = 1 WHERE jid = ?").run(GROUP);
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `out-${sent.length}` } };
+    },
+  };
+  const lanes = [];
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: {
+      async generate(request) {
+        lanes.push(request.lane);
+        return { text: "It's a test group. Nothing important.", toolCalls: [] };
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "guest-1", fromMe: false, remoteJid: GROUP, participant: TUNDE },
+        pushName: "Tunde",
+        message: { extendedTextMessage: { text: "Spectra what's this group", contextInfo: {} } },
+      }),
+      true,
+    );
+    assert.deepEqual(lanes, ["guest"]);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, GROUP);
+    assert.equal(sent[0].content.text, "It's a test group. Nothing important.");
+
+    setGuestStatus(db, { chatJid: GROUP, jid: TUNDE, status: "blocked", label: "Tunde" }, 5);
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "guest-2", fromMe: false, remoteJid: GROUP, participant: TUNDE },
+        pushName: "Tunde",
+        message: { extendedTextMessage: { text: "Spectra answer me", contextInfo: {} } },
+      }),
+      true,
+    );
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].content.text, BLOCKED_REFUSAL);
+    assert.deepEqual(lanes, ["guest"], "a refused person must not cost a model call");
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a stranger's first private message is reported to him and never answered directly", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-stranger-dm-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const dm = "2348099999999@s.whatsapp.net";
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `out-${sent.length}` } };
+    },
+  };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: { async generate() {
+      return { text: "Not your business who I am.", toolCalls: [] };
+    } },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "stranger-1", fromMe: false, remoteJid: dm },
+        pushName: "Nobody",
+        message: { conversation: "who are you" },
+      }),
+      true,
+    );
+    // Nothing went to the stranger; the report went to her own line, which is his.
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, "2349135302482@s.whatsapp.net");
+    assert.match(sent[0].content.text, /A stranger wrote to my line/);
+    assert.match(sent[0].content.text, /allow 1/);
+    assert.equal(pendingGuestRequests(db).length, 1);
+    const requests = db.prepare("SELECT status, draft FROM guest_requests").all();
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].status, "pending");
+    assert.equal(requests[0].draft, "Not your business who I am.");
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a stranger's private message waits for the owner, then goes out on his word", async () => {
+  await withDb(async (db) => {
+    const dm = "2348099999999@s.whatsapp.net";
+    const request = openGuestRequest(db, {
+      jid: dm,
+      chatJid: dm,
+      name: "Unknown",
+      text: "are you a bot",
+      draft: "Yes. Now go away.",
+    });
+    assert.equal(request.status, "pending");
+    // A second message from them does not open a second request.
+    assert.equal(openGuestRequest(db, { jid: dm, chatJid: dm, name: "Unknown", text: "hello?", draft: "No." }).id, request.id);
+
+    const sent = [];
+    const tools = createGuestTools({
+      db,
+      sendText: async (jid, body) => sent.push({ jid, body }),
+      now: () => 200,
+    });
+    const allowed = await tools.execute("answer_guest_request", { decision: "allow" });
+    assert.equal(allowed.ok, true);
+    assert.deepEqual(sent, [{ jid: dm, body: "Yes. Now go away." }]);
+    assert.equal(guestStatus(db, dm, dm), "allowed");
+    assert.equal(db.prepare("SELECT status FROM guest_requests WHERE id = ?").get(request.id).status, "allowed");
+  });
+});
+
+test("a stranger he refuses is blocked without a word being sent to them", async () => {
+  await withDb(async (db) => {
+    const dm = "2348099999999@s.whatsapp.net";
+    openGuestRequest(db, { jid: dm, chatJid: dm, name: "Unknown", text: "are you a bot", draft: "Yes." });
+    const sent = [];
+    const tools = createGuestTools({ db, sendText: async (jid, body) => sent.push({ jid, body }) });
+    const blocked = await tools.execute("answer_guest_request", { decision: "block" });
+    assert.equal(blocked.ok, true);
+    assert.deepEqual(sent, []);
+    assert.equal(guestStatus(db, dm, dm), "blocked");
+  });
+});

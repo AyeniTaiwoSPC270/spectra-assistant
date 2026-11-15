@@ -170,7 +170,9 @@ test("another of his numbers reaches her, and groups need an invite plus a name"
     isGroupAllowed: async (jid) => allowed.has(jid),
   });
   const heard = [];
+  const guests = [];
   transport.onOwnerMessage(async (_message, text) => heard.push(text));
+  transport.onGuestMessage(async (_message, text, meta) => guests.push({ text, meta }));
   transport.setConnected(true);
 
   // His other number, private chat: answered.
@@ -194,14 +196,17 @@ test("another of his numbers reaches her, and groups need an invite plus a name"
     }),
     true,
   );
-  // A stranger is still ignored.
+  // A private stranger is not the owner's lane: she does not answer them, but the turn
+  // is handed to policy, which reports them to him instead of replying.
   assert.equal(
     await transport.handleIncoming({
       key: { id: "dm-2", fromMe: false, remoteJid: "2349999999999@s.whatsapp.net" },
       message: { conversation: "who are you" },
     }),
-    false,
+    true,
   );
+  assert.equal(guests.length, 1);
+  assert.equal(guests[0].meta.direct, true);
   // Group chatter that is not meant for her stays quiet, even from the owner.
   assert.equal(
     await transport.handleIncoming({
@@ -218,14 +223,19 @@ test("another of his numbers reaches her, and groups need an invite plus a name"
     }),
     true,
   );
-  // Named, but by somebody who is not the owner.
+  // Named by somebody who is not the owner: answered, but in her guest lane.
   assert.equal(
     await transport.handleIncoming({
       key: { id: "g-3", fromMe: false, remoteJid: "120363@g.us", participant: "2349999999999@s.whatsapp.net" },
+      pushName: "Stranger",
       message: { extendedTextMessage: { text: "Spectra, say hi", contextInfo: {} } },
     }),
-    false,
+    true,
   );
+  assert.equal(guests.length, 2);
+  assert.equal(guests[1].meta.lane, "guest");
+  assert.equal(guests[1].meta.direct, false);
+  assert.equal(guests[1].meta.senderJid, "2349999999999@s.whatsapp.net");
   // Addressed by the owner, but in a group nobody enabled.
   assert.equal(
     await transport.handleIncoming({
