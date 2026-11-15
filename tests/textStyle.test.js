@@ -35,3 +35,9 @@ test("plain text and empty input come back unchanged", () => {
   assert.equal(stripMarkdown(""), "");
   assert.equal(stripMarkdown(null), "");
 });
+
+test("emoji never reach the chat, and the gap they leave closes behind them", () => {
+  assert.equal(stripMarkdown("Fair point. 😂"), "Fair point.");
+  assert.equal(stripMarkdown("Real talk 🔥🔥 no cap"), "Real talk no cap");
+  assert.equal(stripMarkdown("ok ✅"), "ok");
+});

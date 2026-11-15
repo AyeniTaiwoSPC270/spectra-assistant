@@ -490,6 +490,9 @@ test("a guest may ask her to pass a message on, but gets no music and no control
     // His rule for how she treats them: rude on purpose, but a real answer when asked properly.
     assert.match(requests[0].messages[0].content, /roast them/i);
     assert.match(requests[0].messages[0].content, /Facts/);
+    // An ordinary reply is not a failed track; those rows used to bury the real ones.
+    const musicRows = db.prepare("SELECT COUNT(*) c FROM audit_log WHERE event = 'music_failed'").get().c;
+    assert.equal(musicRows, 0);
   } finally {
     await runtime.stop();
     db.close();
