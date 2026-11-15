@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMellowTools } from "../lib/spectra/mellowTools.js";
 
+// The real handler keeps `{ command, file }` registry entries, so the fake has to hand back
+// the same shape; returning the bare plugin hid a crash where `.execute` was read off the wrapper.
 function fakeCommandHandler(plugin) {
   return {
-    getCommand: (name) => (name === "antilink" ? plugin : null),
+    getCommand: (name) => (name === "antilink" ? { command: plugin, file: "antilink.js" } : null),
     getCommands: () => [
       { name: "antilink", description: "Turn the anti-link guard on or off", usage: "antilink on|off" },
       { name: "menu", description: "List commands", usage: "menu" },
