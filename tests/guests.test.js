@@ -17,6 +17,7 @@ import {
 import { createWhatsAppTransport } from "../lib/spectra/transports/whatsapp.js";
 import { initSpectra, onWhatsAppMessage } from "../lib/spectra/index.js";
 import { BLOCKED_REFUSAL, pendingGuestRequests } from "../lib/spectra/guestAccess.js";
+import { createProvider } from "../lib/spectra/providers/index.js";
 
 async function withDb(run) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-guests-test-"));
@@ -245,6 +246,33 @@ test("her guest lane has the small room: no owner tools, no owner history, its o
       ["guest", "spectra"],
     );
   });
+});
+
+test("the real provider runs her guest lane, tools and all, while untrusted still forbids them", async () => {
+  const seen = [];
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "test/model" },
+    requestCompletion: async (request) => {
+      seen.push(request);
+      return { text: "Fine.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const tools = [
+    { type: "function", function: { name: "web_search", description: "search", parameters: { type: "object" } } },
+  ];
+  const result = await provider.generate({
+    task: "chat",
+    lane: "guest",
+    messages: [{ role: "user", content: "who are you" }],
+    tools,
+    maxTokens: 100,
+  });
+  assert.equal(result.text, "Fine.");
+  assert.equal(seen[0].tools.length, 1, "a guest keeps the read-only tools she was given");
+  await assert.rejects(
+    provider.generate({ task: "chat", lane: "untrusted", messages: [{ role: "user", content: "x" }], tools }),
+    /Tools are forbidden/,
+  );
 });
 
 test("in the group she answers a named member, and a blocked one gets the flat line and no model call", async () => {
