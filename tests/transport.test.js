@@ -181,6 +181,19 @@ test("another of his numbers reaches her, and groups need an invite plus a name"
     }),
     true,
   );
+  // The live LID shape: the chat is the sender's privacy id, the number is in the alt.
+  assert.equal(
+    await transport.handleIncoming({
+      key: {
+        id: "dm-lid",
+        fromMe: false,
+        remoteJid: "13490760749203@lid",
+        remoteJidAlt: "2348011112222@s.whatsapp.net",
+      },
+      message: { conversation: "from the other phone, addressed by lid" },
+    }),
+    true,
+  );
   // A stranger is still ignored.
   assert.equal(
     await transport.handleIncoming({
@@ -221,7 +234,7 @@ test("another of his numbers reaches her, and groups need an invite plus a name"
     }),
     false,
   );
-  assert.deepEqual(heard, ["from the other phone", "Spectra, say hi"]);
+  assert.deepEqual(heard, ["from the other phone", "from the other phone, addressed by lid", "Spectra, say hi"]);
 });
 
 test("owner self-chat is recognized when the chat is addressed by LID", async () => {

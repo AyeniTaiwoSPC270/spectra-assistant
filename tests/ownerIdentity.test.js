@@ -56,6 +56,67 @@ test("another of his numbers counts as the owner, a stranger never does", () => 
   assert.equal(isOwnerSender(sock, { key: { fromMe: false, remoteJid: "2349135302482@s.whatsapp.net" } }, env), false);
 });
 
+test("a LID-addressed chat still names the owner, using the phone form in the alt field", () => {
+  // The live shape: the chat is the sender's LID, the number is only in remoteJidAlt.
+  assert.equal(
+    isOwnerSender(
+      sock,
+      { key: { fromMe: false, remoteJid: "13490760749203@lid", remoteJidAlt: "2348011112222@s.whatsapp.net" } },
+      env,
+    ),
+    true,
+  );
+  assert.equal(
+    isOwnerSender(
+      sock,
+      { key: { fromMe: false, remoteJid: "13490760749204@lid", remoteJidAlt: "2349999999999@s.whatsapp.net" } },
+      env,
+    ),
+    false,
+  );
+  // A group names the sender as a LID participant, with the number beside it.
+  assert.equal(
+    isOwnerSender(
+      sock,
+      {
+        key: {
+          fromMe: false,
+          remoteJid: "120363@g.us",
+          participant: "13490760749203@lid",
+          participantAlt: "2348011112222@s.whatsapp.net",
+        },
+      },
+      env,
+    ),
+    true,
+  );
+  // Her own outgoing message is not an inbound owner turn, whoever the chat is with.
+  assert.equal(
+    isOwnerSender(
+      sock,
+      { key: { fromMe: true, remoteJid: "13490760749203@lid", remoteJidAlt: "2348011112222@s.whatsapp.net" } },
+      env,
+    ),
+    false,
+  );
+});
+
+test("a chat with an allowlisted number is not the self-chat", () => {
+  // The allowlist contains 2348011112222 even though nothing here reads it: only her
+  // own account may back the self-chat lane.
+  process.env.OWNER_WHATSAPP_NUMBERS = "2348011112222";
+  try {
+    assert.equal(
+      isOwnerSelfChat(sock, {
+        key: { fromMe: true, remoteJid: "13490760749203@lid", remoteJidAlt: "2348011112222@s.whatsapp.net" },
+      }),
+      false,
+    );
+  } finally {
+    delete process.env.OWNER_WHATSAPP_NUMBERS;
+  }
+});
+
 test("she is only addressed when named, mentioned or replied to", () => {
   const wrapper = (contextInfo, text) => ({ message: { extendedTextMessage: { text, contextInfo } } });
   assert.equal(addressedToHer(sock, wrapper({ mentionedJid: ["29584456204522@lid"] }, "look")), true);
