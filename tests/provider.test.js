@@ -373,3 +373,20 @@ test("a model that just failed is skipped on the next turn instead of costing th
   assert.equal(second.model, "up/model");
   assert.deepEqual(seen, ["up/model"]);
 });
+
+test("a model that answers with nothing is a failed attempt, not an empty reply", async () => {
+  const seen = [];
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "thinker/model,talker/model", PROVIDER_COOLDOWN_MS: "60000" },
+    requestCompletion: async (request) => {
+      seen.push(request.model);
+      // A reasoning model that spends its whole budget thinking and says nothing.
+      if (request.model === "thinker/model") return { text: "", toolCalls: [], model: request.model, usage: null };
+      return { text: "Here, properly.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const answer = await provider.generate({ task: "chat", messages: [{ role: "user", content: "hello" }] });
+  assert.equal(answer.text, "Here, properly.");
+  assert.equal(answer.model, "talker/model");
+  assert.deepEqual(seen, ["thinker/model", "talker/model"]);
+});
