@@ -157,6 +157,31 @@ test("owner self-chat recognizes phone and LID forms but never groups", async ()
   );
 });
 
+test("owner self-chat is recognized when the chat is addressed by LID", async () => {
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
+    signalRepository: { lidMapping: {} },
+  };
+  // The live form: remoteJid is the LID, the phone number is only in remoteJidAlt.
+  assert.equal(
+    await isOwnerSelfChat(sock, {
+      key: {
+        fromMe: true,
+        remoteJid: "29584456204522@lid",
+        remoteJidAlt: "2349135302482@s.whatsapp.net",
+        addressingMode: "lid",
+      },
+    }),
+    true,
+  );
+  assert.equal(await isOwnerSelfChat(sock, { key: { fromMe: true, remoteJid: "29584456204522@lid" } }), true);
+  // Someone else's LID is still someone else, whatever the mapping says.
+  assert.equal(
+    await isOwnerSelfChat(sock, { key: { fromMe: true, remoteJid: "111222333444555@lid" } }),
+    false,
+  );
+});
+
 test("Spectra runtime replies to owner self-chat and loop-guards its own reply", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-runtime-test-"));
   const db = openSpectraDb(path.join(dir, "spectra.db"));
