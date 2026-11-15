@@ -88,12 +88,53 @@ test("replying to somebody's message names them, so the owner never has to type 
     assert.match(blocked.confirmation, /Blocked .*2348033334444/);
     assert.equal(isGuestBlocked(db, GROUP, TUNDE), true);
 
-    const listed = await tools.execute("list_blocked_guests", {});
-    assert.equal(listed.blocked.length, 1);
+    const listed = await tools.execute("list_guests", {});
+    assert.equal(listed.guests.length, 1);
+    assert.equal(listed.guests[0].status, "blocked");
+    assert.equal(listed.guests[0].chatLabel, "Ayeni test group");
 
     const allowed = await tools.execute("unblock_guest", {});
     assert.equal(allowed.ok, true);
     assert.equal(isGuestBlocked(db, GROUP, TUNDE), false);
+  });
+});
+
+test("she can name the groups she is switched on in, and everyone he has decided about", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    db.prepare("INSERT INTO chat_access(jid, label, can_read, can_send, retention_days, updated_at) VALUES (?, ?, 1, 1, 30, ?)").run(
+      OTHER_GROUP,
+      "Quiet group",
+      1,
+    );
+    setGuestStatus(db, { chatJid: GROUP, jid: TUNDE, status: "blocked", label: "Tunde" }, 10);
+    setGuestStatus(db, { chatJid: GROUP, jid: "2348066667777@s.whatsapp.net", status: "allowed", label: "Ada" }, 11);
+    const tools = createGuestTools({ db });
+
+    const groups = await tools.execute("list_groups", {});
+    assert.equal(groups.ok, true);
+    assert.deepEqual(groups.groups.map((entry) => entry.label), ["Ayeni test group", "Quiet group"]);
+
+    const everyone = await tools.execute("list_guests", {});
+    assert.equal(everyone.guests.length, 2);
+    const blocked = await tools.execute("list_guests", { status: "blocked" });
+    assert.deepEqual(blocked.guests.map((entry) => entry.name), ["Tunde"]);
+    assert.match(blocked.text, /Tunde — blocked — Ayeni test group/);
+  });
+});
+
+test("a block made in a private chat can be lifted without naming a group", async () => {
+  await withDb(async (db) => {
+    const dm = "2348099999999@s.whatsapp.net";
+    openGuestRequest(db, { jid: dm, chatJid: dm, name: "Unknown", text: "are you a bot", draft: "Yes." });
+    const tools = createGuestTools({ db, sendText: async () => {} });
+    await tools.execute("answer_guest_request", { decision: "block" });
+
+    // He asks from his own chat, replies to nothing, and remembers no group name.
+    const lifted = await tools.execute("unblock_guest", { person: "2348099999999" });
+    assert.equal(lifted.ok, true);
+    assert.match(lifted.confirmation, /can talk to me in that private chat again/);
+    assert.equal(guestStatus(db, dm, dm), "allowed");
   });
 });
 
@@ -335,6 +376,7 @@ test("in the group she answers a named member, and a blocked one gets the flat l
     },
   };
   const lanes = [];
+  const prompts = [];
   const runtime = await initSpectra({
     sock,
     db,
@@ -343,6 +385,7 @@ test("in the group she answers a named member, and a blocked one gets the flat l
     provider: {
       async generate(request) {
         lanes.push(request.lane);
+        prompts.push(request.messages[0].content);
         return { text: "It's a test group. Nothing important.", toolCalls: [] };
       },
     },
@@ -361,6 +404,21 @@ test("in the group she answers a named member, and a blocked one gets the flat l
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, GROUP);
     assert.equal(sent[0].content.text, "It's a test group. Nothing important.");
+    // Her reply is part of the group's thread, not only a private log nobody reads.
+    const said = db.prepare("SELECT sender, text FROM chat_log WHERE jid = ? AND sender IS NULL").all(GROUP);
+    assert.deepEqual(said, [{ sender: null, text: "It's a test group. Nothing important." }]);
+    // The next turn is read with her own line in the thread.
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "guest-1b", fromMe: false, remoteJid: GROUP, participant: TUNDE },
+        pushName: "Tunde",
+        message: { extendedTextMessage: { text: "Spectra and who else is here", contextInfo: {} } },
+      }),
+      true,
+    );
+    assert.match(prompts[1], /It's a test group\. Nothing important\./, "she reads her own words back next turn");
+    sent.pop();
+    lanes.pop();
 
     setGuestStatus(db, { chatJid: GROUP, jid: TUNDE, status: "blocked", label: "Tunde" }, 5);
     assert.equal(
