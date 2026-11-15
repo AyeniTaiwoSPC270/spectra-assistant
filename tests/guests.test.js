@@ -138,6 +138,21 @@ test("a block made in a private chat can be lifted without naming a group", asyn
   });
 });
 
+test("\"unblock him\" lifts the only block on record, with no name and no group", async () => {
+  await withDb(async (db) => {
+    const dm = "2348088888888@s.whatsapp.net";
+    openGuestRequest(db, { jid: dm, chatJid: dm, name: "Unknown", text: "hi", draft: "Hello." });
+    const tools = createGuestTools({ db, sendText: async () => {} });
+    await tools.execute("answer_guest_request", { decision: "block" });
+
+    // How it actually arrived: a pronoun for the person, and the place mistaken for a group called "private".
+    const plainly = await tools.execute("unblock_guest", { group: "private", person: "him" });
+    assert.equal(plainly.ok, true);
+    assert.match(plainly.confirmation, /can talk to me in that private chat again/);
+    assert.equal(guestStatus(db, dm, dm), "allowed");
+  });
+});
+
 test("outside the group she asks which group rather than blocking an innocent one", async () => {
   await withDb(async (db) => {
     allowGroup(db, GROUP);
