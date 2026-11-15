@@ -633,7 +633,7 @@ test("his words go into the group he is speaking in, with no asking first", asyn
     const posted = await tools.execute("post_message", { text: "He's coming." });
     assert.equal(posted.ok, true);
     assert.equal(posted.quoted, false);
-    assert.match(posted.confirmation, /Ayeni test group/);
+    assert.match(posted.where, /Ayeni test group/);
     assert.deepEqual(sent, [{ jid: GROUP, body: "He's coming.", options: undefined }]);
     // What she posted is part of the thread she reads there, not a line only he saw.
     const line = db.prepare("SELECT sender, sender_name, text FROM chat_log WHERE jid = ? ORDER BY id DESC LIMIT 1").get(GROUP);
