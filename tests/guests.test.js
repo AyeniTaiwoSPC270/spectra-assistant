@@ -248,6 +248,40 @@ test("her guest lane has the small room: no owner tools, no owner history, its o
   });
 });
 
+test("she is told her privacy id and the group she is in, so she never denies being tagged", async () => {
+  await withDb(async (db) => {
+    const requests = [];
+    const provider = {
+      async generate(request) {
+        requests.push(request);
+        return { text: "I'm here.", toolCalls: [] };
+      },
+    };
+    await chat({
+      text: "@29584456204522 why didn't u respond",
+      transport: "whatsapp",
+      db,
+      provider,
+      channels: {
+        whatsapp: {
+          self: "2349135302482",
+          lid: "29584456204522",
+          owner: ["2348029061967"],
+          group: "Ayeni test group",
+        },
+      },
+    });
+    const system = requests[0].messages[0].content;
+    assert.match(system, /29584456204522 is still me|privacy id, 29584456204522/);
+    assert.match(system, /inside the WhatsApp group "Ayeni test group"/);
+    // The reminder sits next to the newest message, so it outranks an older denial.
+    const reminder = requests[0].messages.find((entry) => entry.role === "system" && /Capability check/.test(entry.content));
+    assert.ok(reminder, "a capability reminder must be present");
+    assert.match(reminder.content, /privacy id/);
+    assert.match(reminder.content, /Ayeni test group/);
+  });
+});
+
 test("the real provider runs her guest lane, tools and all, while untrusted still forbids them", async () => {
   const seen = [];
   const provider = createProvider({
