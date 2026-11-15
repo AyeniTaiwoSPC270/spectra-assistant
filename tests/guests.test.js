@@ -447,6 +447,56 @@ test("the real provider runs her guest lane, tools and all, while untrusted stil
   );
 });
 
+test("a guest may ask her to pass a message on, but gets no music and no control", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-guest-powers-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const dm = "2348099999999@s.whatsapp.net";
+  setGuestStatus(db, { chatJid: dm, jid: dm, status: "allowed", label: "Nobody" }, 1);
+  const requests = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage() {
+      return { key: { id: "out" } };
+    },
+  };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: {
+      async generate(request) {
+        requests.push(request);
+        return { text: "Fine.", toolCalls: [] };
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "guest-powers-1", fromMe: false, remoteJid: dm },
+        pushName: "Nobody",
+        message: { conversation: "Spectra make me a song" },
+      }),
+      true,
+    );
+    const names = (requests[0].tools || []).map((tool) => tool.function.name);
+    assert.ok(names.includes("post_message"), "a guest can have a message passed on");
+    assert.ok(!names.includes("compose_music"), "music is his alone");
+    assert.ok(!names.includes("send_audio"), "voice notes are his alone");
+    for (const denied of ["answer_guest_request", "list_guest_messages", "agenda", "mellow_command", "draft_message"])
+      assert.ok(!names.includes(denied), `${denied} stays with the owner`);
+    // His rule for how she treats them: rude on purpose, but a real answer when asked properly.
+    assert.match(requests[0].messages[0].content, /roast them/i);
+    assert.match(requests[0].messages[0].content, /Facts/);
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("in the group she answers a named member, and a blocked one gets the flat line and no model call", async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-guest-lane-test-"));
   const db = openSpectraDb(path.join(dir, "spectra.db"));
