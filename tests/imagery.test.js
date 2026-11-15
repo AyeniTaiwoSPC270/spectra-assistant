@@ -116,3 +116,23 @@ test("a generated picture is delivered by the same path as a searched one", asyn
   assert.equal(result.sent, true);
   assert.deepEqual(sent, ["https://files.catbox.moe/abc.png"]);
 });
+
+test("when catbox goes quiet the picture is hosted elsewhere instead of lost", async () => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    if (String(url).includes("/images"))
+      return new Response(JSON.stringify({ data: [{ b64_json: PNG.toString("base64"), media_type: "image/png" }] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    // Catbox's silent refusal: 200 with nothing in it.
+    if (String(url).includes("catbox")) return new Response("", { status: 200 });
+    return new Response("https://h.uguu.se/abc.png", { status: 200 });
+  };
+  const tools = createImageTools({ env: { OPENROUTER_API_KEY: "k" }, fetchImpl, now: () => 1 });
+  const result = await tools.execute("generate_image", { prompt: "a cat" });
+  assert.equal(result.ok, true);
+  assert.equal(result.imageUrl, "https://h.uguu.se/abc.png");
+  assert.ok(calls.some((url) => url.includes("uguu")));
+});
