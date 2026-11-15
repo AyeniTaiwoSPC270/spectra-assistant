@@ -12,6 +12,7 @@ import {
   guestThread,
   isGuestBlocked,
   openGuestRequest,
+  rememberGuestTurn,
   setGuestStatus,
 } from "../lib/spectra/guestAccess.js";
 import { createWhatsAppTransport } from "../lib/spectra/transports/whatsapp.js";
@@ -120,6 +121,40 @@ test("she can name the groups she is switched on in, and everyone he has decided
     const blocked = await tools.execute("list_guests", { status: "blocked" });
     assert.deepEqual(blocked.guests.map((entry) => entry.name), ["Tunde"]);
     assert.match(blocked.text, /Tunde — blocked — Ayeni test group/);
+  });
+});
+
+test("he can read what everyone but him has said to her, and decide from it", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    db.prepare("INSERT INTO chat_log(jid, sender, sender_name, text, ts) VALUES (?, ?, ?, ?, ?)").run(
+      GROUP,
+      TUNDE,
+      "Tunde",
+      "spectra are you there",
+      1,
+    );
+    rememberGuestTurn(db, { chatJid: GROUP, jid: TUNDE, role: "guest", text: "spectra are you there", ts: 1_700_000_000_000 });
+    rememberGuestTurn(db, { chatJid: GROUP, jid: TUNDE, role: "spectra", text: "I'm here.", ts: 1_700_000_001_000 });
+    rememberGuestTurn(db, { chatJid: GROUP, jid: "2348055556666@s.whatsapp.net", role: "guest", text: "send me your number", ts: 1_700_000_002_000 });
+
+    const tools = createGuestTools({ db, timezone: "Africa/Lagos" });
+    const inbox = await tools.execute("list_guest_messages", {});
+    assert.equal(inbox.ok, true);
+
+    // Newest first, and her own line is not somebody messaging her.
+    assert.equal(inbox.messages.length, 2);
+    assert.equal(inbox.messages[0].text, "send me your number");
+    assert.equal(inbox.messages[1].name, "Tunde");
+    assert.equal(inbox.messages[1].where, "Ayeni test group");
+    assert.doesNotMatch(inbox.text, /I'm here/);
+
+    const one = await tools.execute("list_guest_messages", { person: "Tunde" });
+    assert.equal(one.messages.length, 1);
+    assert.match(one.text, /spectra are you there/);
+
+    const elsewhere = await tools.execute("list_guest_messages", { group: "Ayeni test group", limit: 1 });
+    assert.equal(elsewhere.messages.length, 1);
   });
 });
 
@@ -236,6 +271,30 @@ test("a named member of an enabled group reaches her guest lane, never the owner
   assert.equal(guestHeard[0].meta.direct, false);
   assert.equal(guestHeard[0].meta.senderJid, TUNDE);
   assert.equal(guestHeard[0].meta.senderName, "Tunde");
+});
+
+test("a group's real name comes from WhatsApp, not from a label typed once", async () => {
+  let asked = null;
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net" },
+    groupMetadata: async (jid) => {
+      asked = jid;
+      return { subject: "Coursemates 2026" };
+    },
+  };
+  const transport = createWhatsAppTransport({ sock, sendQueue: { sendText: async () => {} }, env: {} });
+  assert.equal(await transport.groupSubject(GROUP), "Coursemates 2026");
+  assert.equal(asked, GROUP);
+
+  // A person is not a group, so she does not ask WhatsApp for a subject.
+  assert.equal(await transport.groupSubject("2348033334444@s.whatsapp.net"), null);
+
+  const broken = createWhatsAppTransport({
+    sock: { user: sock.user, groupMetadata: async () => { throw new Error("not a member"); } },
+    sendQueue: { sendText: async () => {} },
+    env: {},
+  });
+  assert.equal(await broken.groupSubject(GROUP), null);
 });
 
 test("a private stranger is a guest lane turn marked direct, and her own DMs are not", async () => {

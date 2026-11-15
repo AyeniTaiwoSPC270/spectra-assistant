@@ -74,6 +74,8 @@ async function startBot() {
         hasSent = true;
       }
       print("connection", "Connected to whatsapp");
+      // A group's name is whatever WhatsApp calls it now, not a label typed once.
+      void spectraRuntime?.refreshGroupLabels?.().catch(() => {});
     } else if (connection === "close") {
       spectraRuntime?.whatsapp.setConnected(false);
       spectraRuntime?.events.emit("event", { type: "status", ts: Date.now(), transport: "whatsapp", connected: false });
