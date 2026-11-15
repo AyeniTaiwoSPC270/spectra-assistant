@@ -155,6 +155,11 @@ test("\"unblock him\" lifts the only block on record, with no name and no group"
     await tools.execute("block_guest", { group: dm, person: dm });
     const byId = await tools.execute("unblock_guest", { group: dm, person: "him" });
     assert.equal(byId.ok, true);
+
+    // And by the name she has on record for him, which no message of his ever taught her.
+    await tools.execute("block_guest", { group: dm, person: dm });
+    const byName = await tools.execute("unblock_guest", { person: "coursemap" });
+    assert.equal(byName.ok, true);
     assert.match(plainly.confirmation, /can talk to me in that private chat again/);
     assert.equal(guestStatus(db, dm, dm), "allowed");
   });
