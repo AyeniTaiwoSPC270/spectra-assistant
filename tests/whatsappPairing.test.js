@@ -14,9 +14,12 @@ test("every other close is a real failure", () => {
   }
 });
 
-test("only a registered session is kept; an aborted attempt is cleared", () => {
+test("a linked session is kept; an aborted attempt is cleared", () => {
   assert.equal(existingSessionAction({ registered: true }), "stop");
+  // QR linking leaves registered false, so `me` is what proves the device is attached.
+  assert.equal(existingSessionAction({ registered: false, me: { id: "2349135302482:3@s.whatsapp.net" } }), "stop");
   assert.equal(existingSessionAction({ registered: false }), "clear");
+  assert.equal(existingSessionAction({ registered: false, me: {} }), "clear");
   assert.equal(existingSessionAction({}), "clear");
   assert.equal(existingSessionAction(null), "clear");
 });

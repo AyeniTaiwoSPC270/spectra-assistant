@@ -35,13 +35,13 @@ function say(line = "") {
 async function main() {
   const credsPath = path.join(SESSION_DIR, "creds.json");
   if (existsSync(credsPath)) {
-    let registered = false;
+    let existing = null;
     try {
-      registered = JSON.parse(readFileSync(credsPath, "utf8"))?.registered === true;
+      existing = JSON.parse(readFileSync(credsPath, "utf8"));
     } catch {
       // An unreadable half-written session is no more linked than an empty folder.
     }
-    if (existingSessionAction({ registered }) === "stop") {
+    if (existingSessionAction(existing) === "stop") {
       say(`A session already exists at ${SESSION_DIR}/.`);
       say("Linking again would replace it, so this script stops here.");
       say("To re-link deliberately: unlink the device in WhatsApp, delete the session folder, then run this again.");
