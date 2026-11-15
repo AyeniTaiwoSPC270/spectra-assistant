@@ -217,11 +217,20 @@ test("her guest lane has the small room: no owner tools, no owner history, its o
         return { text: "Not yours to know. The match is at eight, ask Sam.", toolCalls: [] };
       },
     };
+    const definition = (name) => ({ type: "function", function: { name, description: name, parameters: { type: "object" } } });
+    const belt = {
+      toolDefinitions: [definition("get_weather"), definition("agenda")],
+      handles: (name) => ["get_weather", "agenda"].includes(name),
+      async execute() {
+        throw new Error("a guest must never reach his calendar");
+      },
+    };
     const result = await chat({
       text: "Spectra, where is your owner?",
       transport: "whatsapp",
       db,
       provider,
+      belt,
       guest: { jid: TUNDE, name: "Tunde", chatJid: GROUP, group: "Ayeni test group" },
     });
 
@@ -235,6 +244,8 @@ test("her guest lane has the small room: no owner tools, no owner history, its o
     assert.doesNotMatch(system, /sister is in hospital/);
     // Nothing that could act on the group, his settings or his memory.
     const names = (requests[0].tools || []).map((tool) => tool.function.name);
+    assert.equal(names.includes("get_weather"), true, "a read-only lookup she can share is still offered");
+    assert.equal(names.includes("agenda"), false, "his calendar is not a guest's to read");
     for (const forbidden of ["mellow_command", "remember", "set_mood", "draft_message", "block_guest"]) {
       assert.equal(names.includes(forbidden), false, `${forbidden} must not be offered to a guest`);
     }
