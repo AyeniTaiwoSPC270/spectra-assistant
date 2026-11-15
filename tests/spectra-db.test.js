@@ -19,7 +19,7 @@ test("fresh database applies the initial migration and enables WAL", () => {
   withTempDb((dbPath) => {
     const db = openSpectraDb(dbPath);
     assert.equal(db.pragma("journal_mode", { simple: true }).toLowerCase(), "wal");
-    assert.equal(db.prepare("SELECT MAX(version) AS version FROM schema_version").get().version, 3);
+    assert.equal(db.prepare("SELECT MAX(version) AS version FROM schema_version").get().version, 4);
 
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -43,6 +43,7 @@ test("fresh database applies the initial migration and enables WAL", () => {
       "web_sessions",
       "provider_routes",
       "moods",
+      "instructions",
     ]) {
       assert.ok(tables.includes(table), `missing table ${table}`);
     }
@@ -57,7 +58,7 @@ test("reopening an existing database is idempotent", () => {
     first.close();
 
     const second = openSpectraDb(dbPath);
-    assert.equal(second.prepare("SELECT COUNT(*) AS count FROM schema_version").get().count, 3);
+    assert.equal(second.prepare("SELECT COUNT(*) AS count FROM schema_version").get().count, 4);
     assert.equal(second.prepare("SELECT content FROM memories").get().content, "test");
     second.close();
   });

@@ -251,3 +251,37 @@ test("an empty text body with no spoken words still gets the honest apology", as
     assert.equal(result.text, "I'm sorry, I couldn't prepare a reply.");
   });
 });
+
+test("a standing instruction reaches every prompt and is never treated as a memory", async () => {
+  await withDb(async (db) => {
+    const provider = actionProvider("set_instruction", { text: "reply with voice notes", voice: true }, "Understood.");
+    const first = await chat({
+      text: "reply with voice notes until I tell you to stop",
+      db,
+      provider,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.equal(first.actions[0].result.ok, true);
+
+    const later = {
+      requests: [],
+      async generate(request) {
+        this.requests.push(request);
+        return { text: "Later reply.", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+    await chat({
+      text: "what do you think of me",
+      db,
+      provider: later,
+      now: () => 1_800_000_060_000,
+      timezone: "Africa/Lagos",
+    });
+    const system = later.requests[0].messages[0].content;
+    assert.match(system, /reply with voice notes/);
+    assert.match(system, /stays in force every turn until he ends it/);
+    assert.match(system, /never store one as a memory/);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM memories").get().count, 0);
+  });
+});
