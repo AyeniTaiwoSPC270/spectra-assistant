@@ -112,3 +112,15 @@ test("her tools write the lesson and resolve the person she means", async () => 
     close();
   }
 });
+
+test("a correction is recognised so it can be written down before she answers", async () => {
+  const { looksLikeCorrection } = await import("../lib/spectra/lessons.js");
+  for (const said of [
+    "no spectra, when i say remove someone that means remove them",
+    "that's wrong, I said kick not block",
+    "from now on answer me in one line",
+    "stop blocking people when I ask you to remove them",
+  ])
+    assert.equal(looksLikeCorrection(said), true, said);
+  for (const said of ["good morning", "make me a song", "how far na"]) assert.equal(looksLikeCorrection(said), false, said);
+});
