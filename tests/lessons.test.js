@@ -4,11 +4,13 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
+import { chat } from "../lib/spectra/brain.js";
 import {
   createLessonTools,
   dropLesson,
   lessonsLayer,
   personFactsLayer,
+  readLessons,
   readPersonFacts,
   rememberLesson,
   rememberPersonFact,
@@ -126,4 +128,37 @@ test("a correction is recognised so it can be written down before she answers", 
   ])
     assert.equal(looksLikeCorrection(said), true, said);
   for (const said of ["good morning", "make me a song", "how far na"]) assert.equal(looksLikeCorrection(said), false, said);
+});
+
+test("a lesson she writes is routed to her learning tools, not refused as an unknown action", async () => {
+  const { db, close } = fresh();
+  try {
+    let round = 0;
+    const provider = {
+      async generate() {
+        round += 1;
+        if (round === 1)
+          return {
+            text: "",
+            toolCalls: [{ name: "remember_lesson", args: { kind: "correction", text: "Removals are kick, never block." } }],
+          };
+        return { text: "Written down.", toolCalls: [] };
+      },
+    };
+    const lessons = createLessonTools({ db });
+    const answer = await chat({
+      text: "no, when I say remove someone that means kick, not block",
+      transport: "whatsapp",
+      db,
+      provider,
+      timezone: "Africa/Lagos",
+      lessons,
+      channels: {},
+    });
+    assert.equal(answer.actions[0].name, "remember_lesson");
+    assert.equal(answer.actions[0].result.ok, true, JSON.stringify(answer.actions[0].result));
+    assert.equal(readLessons(db, { limit: 1 })[0].text, "Removals are kick, never block.");
+  } finally {
+    close();
+  }
 });
