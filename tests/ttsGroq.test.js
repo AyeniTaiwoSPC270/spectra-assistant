@@ -77,12 +77,58 @@ test("voice and model are configurable, and failures carry codes", async () => {
       audioRoot: dir,
     });
   await assert.rejects(() => bad(401).synthesize({ text: "x" }), { code: "TTS_UNAUTHORIZED" });
-  await assert.rejects(() => bad(429).synthesize({ text: "x" }), { code: "TTS_QUOTA" });
+  const limited = createGroqTts({
+    env: { GROQ_API_KEY: "k" },
+    fetchImpl: async () => new Response("no", { status: 429 }),
+    audioRoot: dir,
+    wait: async () => {},
+  });
+  await assert.rejects(() => limited.synthesize({ text: "x" }), { code: "TTS_QUOTA" });
   await assert.rejects(() => bad(500).synthesize({ text: "x" }), { code: "TTS_UPSTREAM_ERROR" });
   await assert.rejects(() => createGroqTts({ env: {}, audioRoot: dir }).synthesize({ text: "x" }), {
     code: "TTS_NOT_CONFIGURED",
   });
   await assert.rejects(() => ok.synthesize({ text: "" }), { code: "INVALID_TTS_TEXT" });
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("a rate limit is retried before the voice note is written off", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "spectra-tts-"));
+  const waits = [];
+  let calls = 0;
+  const tts = createGroqTts({
+    env: { GROQ_API_KEY: "k" },
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return new Response("slow down", { status: 429, headers: { "retry-after": "3" } });
+      return new Response(sampleWav(1), { status: 200 });
+    },
+    audioRoot: dir,
+    wait: async (ms) => waits.push(ms),
+  });
+  const result = await tts.synthesize({ text: "Hello again." });
+  assert.equal(calls, 2);
+  assert.deepEqual(waits, [3000], "the provider's retry-after is honoured");
+  assert.equal(result.durationMs, 1000);
+  await rm(dir, { recursive: true, force: true });
+});
+
+test("persistent rate limiting gives up after two retries with TTS_QUOTA", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "spectra-tts-"));
+  const waits = [];
+  let calls = 0;
+  const tts = createGroqTts({
+    env: { GROQ_API_KEY: "k" },
+    fetchImpl: async () => {
+      calls += 1;
+      return new Response("no", { status: 429 });
+    },
+    audioRoot: dir,
+    wait: async (ms) => waits.push(ms),
+  });
+  await assert.rejects(() => tts.synthesize({ text: "x" }), { code: "TTS_QUOTA" });
+  assert.equal(calls, 3, "one attempt plus two retries");
+  assert.deepEqual(waits, [2000, 4000]);
   await rm(dir, { recursive: true, force: true });
 });
 

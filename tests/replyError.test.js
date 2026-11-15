@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeReplyFailure } from "../lib/spectra/replyError.js";
+import { describeReplyFailure, describeVoiceFailure } from "../lib/spectra/replyError.js";
 
 test("a rate limit explains the daily cap instead of failing vaguely", () => {
   const message = describeReplyFailure({ code: "HTTP_429", status: 429 });
@@ -18,6 +18,16 @@ test("missing model, bad key and provider outage each get their own message", ()
   assert.match(describeReplyFailure({ code: "TIMEOUT" }), /took too long/);
   assert.match(describeReplyFailure({ code: "NETWORK_ERROR" }), /couldn't reach/);
   assert.match(describeReplyFailure({ status: 503, code: "HTTP_503" }), /provider is having trouble/);
+});
+
+test("a voice note that failed is reported as unsent, never as sent", () => {
+  assert.match(describeVoiceFailure("TTS_QUOTA"), /rate-limited/);
+  assert.match(describeVoiceFailure("TTS_QUOTA"), /The text above is my reply\./);
+  assert.match(describeVoiceFailure("TTS_TIMEOUT"), /didn't answer in time/);
+  assert.match(describeVoiceFailure("TTS_NOT_CONFIGURED"), /isn't set up correctly/);
+  const unknown = describeVoiceFailure("TTS_FAILED");
+  assert.match(unknown, /couldn't make the voice note/);
+  assert.doesNotMatch(unknown, /sent/i);
 });
 
 test("unknown failures keep the safe generic wording", () => {

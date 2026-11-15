@@ -218,3 +218,36 @@ test("she is told to choose the tool herself rather than asking him which one", 
     assert.equal(result.actions[0].result.ok, true);
   });
 });
+
+test("the words she spoke stand in for an empty text body", async () => {
+  await withDb(async (db) => {
+    const provider = actionProvider("speak_reply", { text: "Voice notes are on. Two out of three landed." }, "");
+    const result = await chat({
+      text: "send me a voice note",
+      db,
+      provider,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.equal(result.text, "Voice notes are on. Two out of three landed.");
+    assert.doesNotMatch(result.text, /couldn't prepare a reply/);
+  });
+});
+
+test("an empty text body with no spoken words still gets the honest apology", async () => {
+  await withDb(async (db) => {
+    const provider = {
+      async generate() {
+        return { text: "   ", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+    const result = await chat({
+      text: "hello",
+      db,
+      provider,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.equal(result.text, "I'm sorry, I couldn't prepare a reply.");
+  });
+});
