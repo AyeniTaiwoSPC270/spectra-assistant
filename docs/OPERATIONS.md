@@ -243,3 +243,12 @@ in a half-working state.
 
 Keep the second number non-critical: no bank, OTP, family contact or primary login
 depends on it, and Baileys is an unofficial client.
+
+If the terminal cannot be watched from the phone, pair with a code instead:
+
+```bash
+node scripts/whatsapp-pair.js --code 2348012345678   # international form, digits only
+```
+
+Enter the eight-character code under WhatsApp → Linked devices → Link with phone
+number. The code expires within a few minutes; rerun the command if it lapses.

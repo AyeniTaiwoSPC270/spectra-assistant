@@ -18,6 +18,14 @@ import qrcodeTerminal from "qrcode-terminal";
 const SESSION_DIR = process.env.WHATSAPP_SESSION_DIR || "session";
 const TIMEOUT_MS = Math.max(30_000, Number.parseInt(process.env.WHATSAPP_PAIR_TIMEOUT_MS || "180000", 10) || 180_000);
 
+// `--code <number>` pairs with an eight-character code instead of a QR, which is
+// the only workable route when the screen showing the terminal is not the one
+// holding the phone. The number must be the international form, digits only.
+const argv = process.argv.slice(2);
+const codeFlag = argv.indexOf("--code");
+const phoneDigits = codeFlag >= 0 ? String(argv[codeFlag + 1] || "").replace(/[^0-9]/g, "") : "";
+const usePairingCode = codeFlag >= 0;
+
 function say(line = "") {
   process.stdout.write(`${line}\n`);
 }
@@ -44,6 +52,14 @@ async function main() {
     markOnlineOnConnect: false,
   });
 
+  if (usePairingCode) {
+    if (phoneDigits.length < 8 || phoneDigits.length > 15) {
+      say("Give the number in international form, digits only, e.g. --code 2348012345678");
+      process.exit(1);
+    }
+    say(`Pairing the number ending ${phoneDigits.slice(-4)} with a code instead of a QR.`);
+  }
+
   let finished = false;
   const finish = (code) => {
     if (finished) return;
@@ -65,8 +81,26 @@ async function main() {
   }, TIMEOUT_MS);
 
   sock.ev.on("creds.update", saveCreds);
-  sock.ev.on("connection.update", ({ connection, qr, lastDisconnect }) => {
-    if (qr) {
+  let codeRequested = false;
+  sock.ev.on("connection.update", async ({ connection, qr, lastDisconnect }) => {
+    if (qr && usePairingCode && !codeRequested) {
+      // The socket is ready at the first QR; that is when a code can be asked for.
+      codeRequested = true;
+      try {
+        const code = await sock.requestPairingCode(phoneDigits);
+        say("");
+        say(`Pairing code: ${code}`);
+        say("On the second number: WhatsApp → Settings → Linked devices → Link with phone number.");
+        say("Enter the code there. It expires in a few minutes; run this again if it lapses.");
+        say("");
+      } catch (error) {
+        say("");
+        say(`WhatsApp refused the pairing code: ${error?.message || "unknown error"}.`);
+        say("Check the number is in international form, digits only.");
+        finish(1);
+      }
+    }
+    if (qr && !usePairingCode) {
       say("");
       say("Scan this with WhatsApp on the second number:");
       say("  WhatsApp → Settings → Linked devices → Link a device");
