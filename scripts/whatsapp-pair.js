@@ -9,13 +9,13 @@
  * It never touches the Spectra database, never sends a message, and never prints
  * credentials — only the linked number's JID, which is not secret.
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { useMultiFileAuthState, makeWASocket, Browsers } from "@whiskeysockets/baileys";
 import pino from "pino";
 import qrcodeTerminal from "qrcode-terminal";
 import { resolveWaWebVersion, versionOption } from "../lib/spectra/waWebVersion.js";
-import { pairAfterClose } from "../lib/spectra/whatsappPairing.js";
+import { existingSessionAction, pairAfterClose } from "../lib/spectra/whatsappPairing.js";
 
 const SESSION_DIR = process.env.WHATSAPP_SESSION_DIR || "session";
 const TIMEOUT_MS = Math.max(30_000, Number.parseInt(process.env.WHATSAPP_PAIR_TIMEOUT_MS || "180000", 10) || 180_000);
@@ -41,13 +41,14 @@ async function main() {
     } catch {
       // An unreadable half-written session is no more linked than an empty folder.
     }
-    if (registered) {
+    if (existingSessionAction({ registered }) === "stop") {
       say(`A session already exists at ${SESSION_DIR}/.`);
       say("Linking again would replace it, so this script stops here.");
       say("To re-link deliberately: unlink the device in WhatsApp, delete the session folder, then run this again.");
       process.exit(0);
     }
-    say(`An unfinished attempt is already in ${SESSION_DIR}/; starting over rather than stopping.`);
+    rmSync(SESSION_DIR, { recursive: true, force: true });
+    say(`An unfinished attempt was left in ${SESSION_DIR}/; it was cleared, since WhatsApp refuses to resume one.`);
   }
 
   const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
