@@ -10,6 +10,7 @@ import {
   createProvider,
   NoModelConfiguredError,
   ProviderRequestError,
+  requestGroqCompletion,
   requestOpenRouterCompletion,
 } from "../lib/spectra/providers/index.js";
 
@@ -422,4 +423,36 @@ test("a dead groq model falls through to the next route", async () => {
   const answer = await provider.generate({ task: "chat", messages: [{ role: "user", content: "hi" }] });
   assert.equal(answer.text, "Second route.");
   assert.deepEqual(tried, ["groq", "last/resort"]);
+});
+
+test("Groq's over-limit 413 is a skip this model, not a dead turn", async () => {
+  await assert.rejects(
+    requestGroqCompletion({
+      model: "openai/gpt-oss-120b",
+      messages: [{ role: "user", content: "hi" }],
+      env: { GROQ_API_KEY: "test-key" },
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({ error: { message: "Request too large for model ... on tokens per minute (TPM): Limit 8000, Requested 15698" } }),
+          { status: 413, headers: { "Content-Type": "application/json" } },
+        ),
+    }),
+    (error) => {
+      assert.equal(error.code, "REQUEST_TOO_LARGE");
+      assert.equal(error.retryable, true);
+      return true;
+    },
+  );
+});
+
+test("a groq model over its limit hands the turn to the next route", async () => {
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b,backup/model" },
+    groqCompletion: async () => {
+      throw new ProviderRequestError("Groq returned HTTP 413", { code: "REQUEST_TOO_LARGE", status: 413, retryable: true });
+    },
+    requestCompletion: async (request) => ({ text: "Answered the backup way.", toolCalls: [], model: request.model, usage: null }),
+  });
+  const answer = await provider.generate({ task: "chat", messages: [{ role: "user", content: "hi" }] });
+  assert.equal(answer.text, "Answered the backup way.");
 });
