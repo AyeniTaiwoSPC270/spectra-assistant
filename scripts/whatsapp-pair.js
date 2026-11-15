@@ -9,12 +9,13 @@
  * It never touches the Spectra database, never sends a message, and never prints
  * credentials — only the linked number's JID, which is not secret.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { useMultiFileAuthState, makeWASocket, Browsers } from "@whiskeysockets/baileys";
 import pino from "pino";
 import qrcodeTerminal from "qrcode-terminal";
 import { resolveWaWebVersion, versionOption } from "../lib/spectra/waWebVersion.js";
+import { pairAfterClose } from "../lib/spectra/whatsappPairing.js";
 
 const SESSION_DIR = process.env.WHATSAPP_SESSION_DIR || "session";
 const TIMEOUT_MS = Math.max(30_000, Number.parseInt(process.env.WHATSAPP_PAIR_TIMEOUT_MS || "180000", 10) || 180_000);
@@ -34,10 +35,19 @@ function say(line = "") {
 async function main() {
   const credsPath = path.join(SESSION_DIR, "creds.json");
   if (existsSync(credsPath)) {
-    say(`A session already exists at ${SESSION_DIR}/.`);
-    say("Linking again would replace it, so this script stops here.");
-    say("To re-link deliberately: unlink the device in WhatsApp, delete the session folder, then run this again.");
-    process.exit(0);
+    let registered = false;
+    try {
+      registered = JSON.parse(readFileSync(credsPath, "utf8"))?.registered === true;
+    } catch {
+      // An unreadable half-written session is no more linked than an empty folder.
+    }
+    if (registered) {
+      say(`A session already exists at ${SESSION_DIR}/.`);
+      say("Linking again would replace it, so this script stops here.");
+      say("To re-link deliberately: unlink the device in WhatsApp, delete the session folder, then run this again.");
+      process.exit(0);
+    }
+    say(`An unfinished attempt is already in ${SESSION_DIR}/; starting over rather than stopping.`);
   }
 
   const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
@@ -46,18 +56,6 @@ async function main() {
   // refuse the link, so the current one is fetched instead of trusting the default.
   const { version, source } = await resolveWaWebVersion();
   if (source === "bundled") say("Could not reach WhatsApp for its current web version; using the bundled one.");
-  const sock = makeWASocket({
-    auth: state,
-    creds: state.creds,
-    logger,
-    ...versionOption(version),
-    syncFullHistory: false,
-    shouldSyncHistoryMessage: () => false,
-    printQRInTerminal: false,
-    browser: Browsers.android("Mellow"),
-    markOnlineOnConnect: false,
-  });
-
   if (usePairingCode) {
     if (phoneDigits.length < 8 || phoneDigits.length > 15) {
       say("Give the number in international form, digits only, e.g. --code 2348012345678");
@@ -66,6 +64,9 @@ async function main() {
     say(`Pairing the number ending ${phoneDigits.slice(-4)} with a code instead of a QR.`);
   }
 
+  let sock;
+  let reconnects = 0;
+  let codeRequested = false;
   let finished = false;
   const finish = (code) => {
     if (finished) return;
@@ -86,9 +87,23 @@ async function main() {
     finish(1);
   }, TIMEOUT_MS);
 
-  sock.ev.on("creds.update", saveCreds);
-  let codeRequested = false;
-  sock.ev.on("connection.update", async ({ connection, qr, lastDisconnect }) => {
+  function connect() {
+    sock = makeWASocket({
+      auth: state,
+      creds: state.creds,
+      logger,
+      ...versionOption(version),
+      syncFullHistory: false,
+      shouldSyncHistoryMessage: () => false,
+      printQRInTerminal: false,
+      browser: Browsers.android("Mellow"),
+      markOnlineOnConnect: false,
+    });
+    sock.ev.on("creds.update", saveCreds);
+    sock.ev.on("connection.update", onUpdate);
+  }
+
+  async function onUpdate({ connection, qr, lastDisconnect }) {
     if (qr && usePairingCode && !codeRequested) {
       // The socket is ready at the first QR; that is when a code can be asked for.
       codeRequested = true;
@@ -125,13 +140,24 @@ async function main() {
       finish(0);
     }
     if (connection === "close" && !finished) {
-      const code = lastDisconnect?.error?.output?.statusCode;
+      const status = lastDisconnect?.error?.output?.statusCode;
+      if (pairAfterClose(status, { reconnects }) === "reconnect") {
+        reconnects += 1;
+        say("");
+        say(`WhatsApp linked the device and asked for a reconnect to finish (515); reconnecting, attempt ${reconnects}.`);
+        // A fresh code is only needed while the pairing has not completed yet.
+        if (!state.creds.registered) codeRequested = false;
+        setTimeout(connect, 1000 * reconnects);
+        return;
+      }
       say("");
-      say(`The socket closed before pairing finished${code ? ` (status ${code})` : ""}.`);
+      say(`The socket closed before pairing finished${status ? ` (status ${status})` : ""}.`);
       say("Nothing was linked. Run this again when the phone is in reach.");
       finish(1);
     }
-  });
+  }
+
+  connect();
 }
 
 main().catch((error) => {

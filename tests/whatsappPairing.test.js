@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { pairAfterClose } from "../lib/spectra/whatsappPairing.js";
+
+test("515 means the link happened, so the script reconnects instead of giving up", () => {
+  assert.equal(pairAfterClose(515), "reconnect");
+  assert.equal(pairAfterClose(515, { reconnects: 4 }), "reconnect");
+  assert.equal(pairAfterClose(515, { reconnects: 5 }), "give-up");
+});
+
+test("every other close is a real failure", () => {
+  for (const status of [401, 403, 408, 428, 500, undefined]) {
+    assert.equal(pairAfterClose(status), "give-up");
+  }
+});
