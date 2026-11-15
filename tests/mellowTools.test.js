@@ -209,3 +209,133 @@ test("a plugin that throws is reported honestly instead of crashing the turn", a
   assert.equal(result.code, "COMMAND_FAILED");
   assert.match(result.message, /network is down/);
 });
+
+// The group commands read their target from a tag, and his own tag of her name is the
+// one that used to win: "you can't kick yourself" while the person he named stayed put.
+const GROUP = "120363420315946213@g.us";
+const BOT_LID = "29584456204522@lid";
+const OWNER_LID = "13490760749203@lid";
+const OWNER_PHONE = "2348029061967@s.whatsapp.net";
+
+function groupSock() {
+  const removed = [];
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
+    async groupMetadata(jid) {
+      assert.equal(jid, GROUP);
+      return {
+        participants: [
+          { id: BOT_LID, admin: "admin" },
+          { id: OWNER_PHONE, admin: "admin" },
+          { id: "265747225956355@lid", name: "Chizzy" },
+          { id: "187342681858110@lid", notify: "Freddy🪖" },
+        ],
+      };
+    },
+    async groupParticipantsUpdate(jid, jids, action) {
+      removed.push({ jid, jids, action });
+    },
+    async groupLeave(jid) {
+      removed.push({ left: jid });
+    },
+    async sendMessage() {
+      return {};
+    },
+  };
+  return { sock, removed };
+}
+
+test("a kick goes to the person he named, not to her own name in his message", async () => {
+  const { sock, removed } = groupSock();
+  const captured = [];
+  const plugin = {
+    execute: async (proxy, _message, _args, mellow) => {
+      const target = mellow.ctxInfo?.participant || mellow.ctxInfo?.mentionedJid?.[0];
+      if (!target) return proxy.sendMessage(mellow.chatID, { text: "Reply to a user or mention them." });
+      if (target === mellow.botID) return proxy.sendMessage(mellow.chatID, { text: "You can't kick yourself" });
+      // The real plugin checks the sender against the group's own addresses.
+      assert.equal(mellow.senderID, OWNER_PHONE);
+      await sock.groupParticipantsUpdate(mellow.chatID, [target], "remove");
+      await proxy.sendMessage(mellow.chatID, { text: "Removed." });
+    },
+  };
+  const tools = createMellowTools({
+    sock,
+    whatsapp: { captureSends: async (fn) => (await fn(), captured) },
+    commandHandler: {
+      getCommand: (name) => (name === "kick" ? { command: plugin, file: "kick.js" } : null),
+      getCommands: () => [{ name: "kick", description: "Remove a user", usage: "kick" }],
+    },
+    ownerJid: OWNER_PHONE,
+    currentTurn: () => ({
+      message: {
+        key: { remoteJid: GROUP, participant: OWNER_LID, participantAlt: OWNER_PHONE },
+        message: {
+          extendedTextMessage: { text: "@29584456204522 remove chizzy", contextInfo: { mentionedJid: [BOT_LID] } },
+        },
+      },
+    }),
+  });
+
+  const result = await tools.execute("mellow_command", { command: "kick", person: "chizzy" });
+  assert.equal(result.ok, true);
+  assert.deepEqual(removed, [{ jid: GROUP, jids: ["265747225956355@lid"], action: "remove" }]);
+  assert.match(result.output, /Removed\./);
+  assert.doesNotMatch(result.output, /kick yourself/);
+});
+
+test("a kick with only her own tag runs nothing and asks who he means", async () => {
+  const { sock, removed } = groupSock();
+  const tools = createMellowTools({
+    sock,
+    whatsapp: { captureSends: async (fn) => ((await fn()), []) },
+    commandHandler: {
+      getCommand: (name) => (name === "kick" ? { command: { execute: async () => assert.fail("must not run") } } : null),
+      getCommands: () => [],
+    },
+    ownerJid: OWNER_PHONE,
+    currentTurn: () => ({
+      message: {
+        key: { remoteJid: GROUP, participant: OWNER_LID, participantAlt: OWNER_PHONE },
+        message: {
+          extendedTextMessage: { text: "@29584456204522 remove him", contextInfo: { mentionedJid: [BOT_LID] } },
+        },
+      },
+    }),
+  });
+  const result = await tools.execute("mellow_command", { command: "kick" });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "TARGET_REQUIRED");
+  assert.equal(removed.length, 0);
+});
+
+test("a leave says one line in the group before she goes", async () => {
+  const { sock, removed } = groupSock();
+  const order = [];
+  const plugin = {
+    execute: async (_proxy, _message, _args, mellow) => {
+      order.push("leave");
+      await sock.groupLeave(mellow.chatID);
+    },
+  };
+  const tools = createMellowTools({
+    sock,
+    whatsapp: {
+      captureSends: async (fn) => ((await fn()), []),
+      sendText: async (to, text) => order.push(`said:${to}:${text}`),
+    },
+    commandHandler: {
+      getCommand: (name) => (name === "leave" ? { command: plugin, file: "leave.js" } : null),
+      getCommands: () => [],
+    },
+    ownerJid: OWNER_PHONE,
+    currentTurn: () => ({
+      message: { key: { remoteJid: GROUP, participant: OWNER_LID }, message: { conversation: "leave this group" } },
+    }),
+  });
+  const result = await tools.execute("mellow_command", { command: "leave" });
+  assert.equal(result.ok, true);
+  assert.equal(result.left, true);
+  assert.deepEqual(order, [`said:${GROUP}:Alright — leaving as you asked.`, "leave"]);
+  assert.deepEqual(removed, [{ left: GROUP }]);
+});
