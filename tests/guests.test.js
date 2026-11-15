@@ -16,7 +16,7 @@ import {
   setGuestStatus,
 } from "../lib/spectra/guestAccess.js";
 import { createWhatsAppTransport } from "../lib/spectra/transports/whatsapp.js";
-import { initSpectra, onWhatsAppMessage } from "../lib/spectra/index.js";
+import { initSpectra, onWhatsAppCall, onWhatsAppMessage } from "../lib/spectra/index.js";
 import { BLOCKED_REFUSAL, pendingGuestRequests } from "../lib/spectra/guestAccess.js";
 import { createProvider } from "../lib/spectra/providers/index.js";
 
@@ -954,6 +954,81 @@ test("allowing a stranger keeps what they said in her record", async () => {
     assert.match(inbox.text, /allowed/);
     assert.doesNotMatch(inbox.text, /Yeah\?/);
   });
+});
+
+test("a call is declined and answered by text, and nobody he blocked hears from her", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-call-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const rejected = [];
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `out-${sent.length}` } };
+    },
+    async rejectCall(id, from) {
+      rejected.push({ id, from });
+    },
+  };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: {
+      async generate() {
+        throw new Error("a call must not cost a model turn");
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    const friend = "187342681858110";
+    // His decision was recorded against a LID chat, while the call may arrive either way.
+    setGuestStatus(db, { chatJid: `${friend}@lid`, jid: `${friend}@s.whatsapp.net`, status: "allowed", label: "Freddy" }, 1);
+    assert.equal(
+      await onWhatsAppCall(sock, [{ id: "call-1", chatId: `${friend}@lid`, from: `${friend}@lid`, status: "offer" }]),
+      true,
+    );
+    assert.deepEqual(rejected, [{ id: "call-1", from: `${friend}@lid` }]);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].to, `${friend}@lid`);
+    assert.match(sent[0].content.text, /can't take calls/);
+
+    // Blocked: the call is still declined, and he gets no words from her at all.
+    setGuestStatus(db, { chatJid: `${friend}@lid`, jid: `${friend}@s.whatsapp.net`, status: "blocked", label: "Freddy" }, 2);
+    await onWhatsAppCall(sock, [{ id: "call-2", chatId: `${friend}@lid`, from: `${friend}@lid`, status: "offer" }]);
+    assert.equal(rejected.length, 2);
+    assert.equal(sent.length, 1);
+
+    // The owner's own call is declined without a lecture.
+    await onWhatsAppCall(sock, [
+      { id: "call-3", chatId: "2348029061967@s.whatsapp.net", from: "2348029061967@s.whatsapp.net", status: "offer" },
+    ]);
+    assert.equal(rejected.length, 3);
+    assert.equal(sent.length, 1);
+
+    // A stranger: he is told, they are not answered before he decides.
+    await onWhatsAppCall(sock, [
+      { id: "call-4", chatId: "2348011122233@s.whatsapp.net", from: "2348011122233@s.whatsapp.net", status: "offer" },
+    ]);
+    assert.equal(rejected.length, 4);
+    assert.equal(sent.length, 2);
+    assert.notEqual(sent[1].to, "2348011122233@s.whatsapp.net");
+    assert.match(sent[1].content.text, /called my line/);
+
+    // A call ending or being missed is not a new call.
+    await onWhatsAppCall(sock, [{ id: "call-4", chatId: "2348011122233@s.whatsapp.net", status: "terminate" }]);
+    assert.equal(rejected.length, 4);
+    assert.equal(sent.length, 2);
+    const audited = db.prepare("SELECT detail FROM audit_log WHERE event = 'call_rejected'").all();
+    assert.equal(audited.length, 4);
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("a privacy id is never read back as a phone number", async () => {

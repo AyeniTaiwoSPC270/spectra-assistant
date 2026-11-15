@@ -10,7 +10,7 @@ import { handleGroupUpdate, handleMessage } from "./lib/handlers.js";
 import store from "./lib/store.js";
 import { explicitLog } from "./lib/log.js";
 import messagem from "./lib/message.js";
-import { initSpectra } from "./lib/spectra/index.js";
+import { initSpectra, onWhatsAppCall } from "./lib/spectra/index.js";
 import { createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spectra/reconnect.js";
 import { openSpectraDb } from "./lib/spectra/db.js";
 import { loadMellowFeatureOverrides } from "./lib/spectra/mellow-settings.js";
@@ -110,6 +110,15 @@ async function startBot() {
       await handleMessage(sock, message);
     } catch (error) {
       console.error("Error in message handler:", error);
+    }
+  });
+
+  // A call can never reach her, so it is declined and answered by text instead.
+  sock.ev.on("call", async (calls) => {
+    try {
+      await onWhatsAppCall(sock, calls);
+    } catch (error) {
+      print("error", "Error in call handler: " + error.message);
     }
   });
 
