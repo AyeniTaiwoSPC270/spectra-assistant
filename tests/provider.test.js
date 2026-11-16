@@ -481,6 +481,32 @@ test("a groq route drops only the oldest history so the request fits its ceiling
   assert.ok(tokens <= 7200, `request was ${tokens} tokens`);
 });
 
+test("a request that is still too big after trimming fits by cutting the tool result, not his words", async () => {
+  let seen = null;
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b" },
+    groqCompletion: async (request) => {
+      seen = request;
+      return { text: "Fits now.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const hugeResult = "search result paragraph ".repeat(1500); // ~7.5k tokens on its own
+  const call = { id: "call_1", type: "function", function: { name: "web_search", arguments: "{}" } };
+  const messages = [
+    { role: "system", content: "Her rules stay." },
+    { role: "user", content: "search for me" },
+    { role: "assistant", content: null, tool_calls: [call] },
+    { role: "tool", tool_call_id: "call_1", content: hugeResult },
+  ];
+  await provider.generate({ task: "chat", messages, tools: [] });
+  assert.equal(seen.messages[0].content, "Her rules stay.");
+  assert.equal(seen.messages[1].content, "search for me");
+  const result = seen.messages.find((message) => message.role === "tool");
+  assert.match(result.content, /\[trimmed\]$/);
+  const tokens = seen.messages.reduce((total, message) => total + Math.ceil(String(message.content).length / 4), 0);
+  assert.ok(tokens <= 7200, `request was ${tokens} tokens`);
+});
+
 test("a groq trim never leaves a tool result without the call that asked for it", async () => {
   let seen = null;
   const provider = createProvider({
