@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchImageBytes } from "../lib/spectra/imageBytes.js";
+import sharp from "sharp";
+import { fetchImageBytes, toWhatsAppImage } from "../lib/spectra/imageBytes.js";
 import { createSendQueue } from "../lib/spectra/sendQueue.js";
 import { createWhatsAppTransport } from "../lib/spectra/transports/whatsapp.js";
 
@@ -17,6 +18,23 @@ test("an image link becomes bytes with the type it actually is", async () => {
   const { buffer, mimetype } = await fetchImageBytes("https://example.test/pic.png", { fetchImpl });
   assert.deepEqual(buffer, PNG);
   assert.equal(mimetype, "image/png");
+});
+
+test("a jpeg or png goes to whatsapp untouched", async () => {
+  const same = await toWhatsAppImage(PNG, "image/png");
+  assert.equal(same.buffer, PNG);
+  assert.equal(same.mimetype, "image/png");
+});
+
+test("a webp is re-encoded for whatsapp, which cannot draw one", async () => {
+  const webp = await sharp({ create: { width: 4, height: 4, channels: 3, background: "#3366ff" } })
+    .webp()
+    .toBuffer();
+  const picture = await toWhatsAppImage(webp, "image/webp");
+  assert.equal(picture.mimetype, "image/jpeg");
+  assert.notEqual(picture.buffer, webp);
+  const meta = await sharp(picture.buffer).metadata();
+  assert.equal(meta.format, "jpeg");
 });
 
 test("a link that is not a picture is refused instead of attached", async () => {

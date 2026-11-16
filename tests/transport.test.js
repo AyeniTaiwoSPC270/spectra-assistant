@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createLoopGuard } from "../lib/spectra/loopGuard.js";
@@ -456,8 +456,10 @@ test("ElevenLabs TTS result emits one emotion event and reaches WhatsApp as a vo
         assert.equal(text, "Hello in voice.");
         assert.equal(emotion.label, "happy");
         assert.equal(emotion.intensity, 0.8);
+        const audioPath = path.join(dir, "voice.mp3");
+        writeFileSync(audioPath, "fake mp3 bytes");
         return {
-          audioPath: path.join(dir, "voice.mp3"),
+          audioPath,
           fileName: "123e4567-e89b-42d3-a456-426614174000.mp3",
           durationMs: 1400,
           mimetype: "audio/mpeg",
@@ -483,7 +485,10 @@ test("ElevenLabs TTS result emits one emotion event and reaches WhatsApp as a vo
     assert.equal(events[0].audio_url, "/api/audio/123e4567-e89b-42d3-a456-426614174000.mp3");
     assert.equal(sent.length, 2);
     assert.equal(sent[0].content.text, "Hello in voice.");
-    assert.equal(sent[1].content.audio, path.join(dir, "voice.mp3"));
+    // WhatsApp is handed the file's bytes: a path is read as a URL by the socket
+    // and the voice note silently never arrives.
+    assert.ok(Buffer.isBuffer(sent[1].content.audio), "the audio is sent as bytes, not a path");
+    assert.equal(sent[1].content.audio.length, readFileSync(path.join(dir, "voice.mp3")).length);
     assert.equal(sent[1].content.ptt, false, "without a converter it is a plain audio file, not a broken bubble");
     const degraded = db.prepare("SELECT detail FROM audit_log WHERE event = 'voice_note_degraded'").all();
     assert.equal(degraded.length, 1);
