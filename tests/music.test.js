@@ -231,3 +231,44 @@ test("an empty answer is retried once, and only then called a failure", async ()
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("a failure inside the stream is named and retried, not reported as empty audio", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "spectra-music-"));
+  const db = openSpectraDb(":memory:");
+  try {
+    let calls = 0;
+    const flaky = createMusicTools({
+      env: { OPENROUTER_API_KEY: "or_test" },
+      db,
+      audioRoot: dir,
+      fetchImpl: async () => {
+        calls += 1;
+        return new Response(
+          calls === 1
+            ? sse([{ error: { message: "Provider returned error", code: 503 } }])
+            : streamBody([mp3.toString("base64")]),
+          { status: 200 },
+        );
+      },
+    });
+    const saved = await flaky.execute("compose_music", { prompt: "a beat" });
+    assert.equal(saved.ok, true);
+    assert.equal(calls, 2);
+
+    const dead = createMusicTools({
+      env: { OPENROUTER_API_KEY: "or_test" },
+      db,
+      audioRoot: dir,
+      fetchImpl: async () => new Response(sse([{ error: { message: "Provider returned error" } }]), { status: 200 }),
+    });
+    const failed = await dead.execute("compose_music", { prompt: "a beat" });
+    assert.equal(failed.ok, false);
+    assert.equal(failed.code, "MUSIC_PROVIDER_ERROR");
+    const last = db.prepare("SELECT detail FROM audit_log WHERE event = 'music_failed' ORDER BY id DESC").get();
+    assert.match(String(last.detail), /MUSIC_PROVIDER_ERROR/);
+    assert.match(String(last.detail), /Provider returned error/);
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
