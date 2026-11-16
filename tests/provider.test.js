@@ -480,3 +480,33 @@ test("a groq route drops only the oldest history so the request fits its ceiling
   const tokens = seen.messages.reduce((total, message) => total + Math.ceil(message.content.length / 4), 0);
   assert.ok(tokens <= 7200, `request was ${tokens} tokens`);
 });
+
+test("a groq trim never leaves a tool result without the call that asked for it", async () => {
+  let seen = null;
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b" },
+    groqCompletion: async (request) => {
+      seen = request;
+      return { text: "Fits now.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const big = "his long history paragraph ".repeat(300);
+  const call = { id: "call_1", type: "function", function: { name: "generate_image", arguments: "{}" } };
+  const messages = [
+    { role: "system", content: "Her rules stay." },
+    { role: "user", content: big },
+    { role: "assistant", content: null, tool_calls: [call] },
+    { role: "tool", tool_call_id: "call_1", content: big },
+    ...Array.from({ length: 4 }, () => ({ role: "user", content: big })),
+    { role: "user", content: "The newest message." },
+  ];
+  await provider.generate({ task: "chat", messages, tools: [] });
+  // Groq answers 400 to an orphaned tool result, which ends her whole turn.
+  assert.notEqual(seen.messages[1]?.role, "tool");
+  const toolIds = new Set(
+    seen.messages.flatMap((message) => (message.tool_calls || []).map((entry) => entry.id)),
+  );
+  for (const message of seen.messages.filter((entry) => entry.role === "tool"))
+    assert.ok(toolIds.has(message.tool_call_id), "a tool result must keep its assistant call");
+  assert.equal(seen.messages.at(-1).content, "The newest message.");
+});
