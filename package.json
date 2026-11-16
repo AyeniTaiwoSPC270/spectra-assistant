@@ -30,6 +30,7 @@
     "lint": "yarn eslint ."
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@whiskeysockets/baileys": "^7.0.0-rc14",
     "axios": "^1.13.5",
     "better-sqlite3": "^12.10.1",
