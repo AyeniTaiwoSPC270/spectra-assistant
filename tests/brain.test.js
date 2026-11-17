@@ -442,6 +442,34 @@ test("she knows which app he is writing from right now", async () => {
   });
 });
 
+test("she is told the line was down, so an empty memory is not proof nothing was sent", async () => {
+  await withDb(async (db) => {
+    const systems = [];
+    const provider = {
+      async generate(request) {
+        systems.push(request.messages[0].content);
+        return { text: "Okay.", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+    const base = { self: "2349135302482", owner: ["2348029061967"] };
+    for (const gap of [null, { since: 1_800_000_000_000, status: 401, needsRelink: true, sinceText: "16 Nov, 22:34" }]) {
+      await chat({
+        text: "did anyone message me last night",
+        transport: "whatsapp",
+        db,
+        provider,
+        channels: { whatsapp: gap ? { ...base, gap } : base },
+        now: () => 1_800_000_000_000,
+        timezone: "Africa/Lagos",
+      });
+    }
+
+    assert.doesNotMatch(systems[0], /line is down since/);
+    assert.match(systems[1], /line is down since 16 Nov, 22:34 \(status 401\)/);
+    assert.match(systems[1], /never reached me/);
+  });
+});
+
 test("with no linked WhatsApp line she is not told she has one", async () => {
   await withDb(async (db) => {
     const requests = [];
