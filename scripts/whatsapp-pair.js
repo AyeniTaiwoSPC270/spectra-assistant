@@ -6,6 +6,10 @@
  * separate deliberate step: this script starts its own socket, prints the code,
  * writes `session/`, and exits. The bot itself never shows a QR.
  *
+ * `--qr` is the same flow with the payload printed as `QR payload: <data>` so a
+ * parent process can draw it as an image and send it to a chat; without it the
+ * payload is only drawn here, for a human at the terminal.
+ *
  * It never touches the Spectra database, never sends a message, and never prints
  * credentials — only the linked number's JID, which is not secret.
  */
@@ -27,6 +31,8 @@ const argv = process.argv.slice(2);
 const codeFlag = argv.indexOf("--code");
 const phoneDigits = codeFlag >= 0 ? String(argv[codeFlag + 1] || "").replace(/[^0-9]/g, "") : "";
 const usePairingCode = codeFlag >= 0;
+// The payload is otherwise only drawn in the terminal; a chat window needs it as data.
+const emitPayload = argv.includes("--qr");
 
 function say(line = "") {
   process.stdout.write(`${line}\n`);
@@ -83,7 +89,7 @@ async function main() {
 
   const timer = setTimeout(() => {
     say("");
-    say(`No pairing code was scanned within ${Math.round(TIMEOUT_MS / 1000)} seconds.`);
+    say(`Nothing was scanned within ${Math.round(TIMEOUT_MS / 1000)} seconds.`);
     say("Nothing was linked. Run this again when the phone is in reach.");
     finish(1);
   }, TIMEOUT_MS);
@@ -123,6 +129,8 @@ async function main() {
       }
     }
     if (qr && !usePairingCode) {
+      // One machine-readable line per refresh; WhatsApp rotates the code every ~20s.
+      if (emitPayload) say(`QR payload: ${qr}`);
       say("");
       say("Scan this with WhatsApp on the second number:");
       say("  WhatsApp → Settings → Linked devices → Link a device");
@@ -145,7 +153,9 @@ async function main() {
       if (pairAfterClose(status, { reconnects }) === "reconnect") {
         reconnects += 1;
         say("");
-        say(`WhatsApp linked the device and asked for a reconnect to finish (515); reconnecting, attempt ${reconnects}.`);
+        say(
+          `WhatsApp linked the device and asked for a reconnect to finish (515); reconnecting, attempt ${reconnects}.`,
+        );
         // A fresh code is only needed while the pairing has not completed yet.
         if (!state.creds.registered) codeRequested = false;
         setTimeout(connect, 1000 * reconnects);

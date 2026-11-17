@@ -5,11 +5,7 @@ import { PassThrough } from "node:stream";
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import {
-  archiveDeadSession,
-  normalizePhoneDigits,
-  startWhatsAppPairing,
-} from "../lib/spectra/whatsappLink.js";
+import { archiveDeadSession, normalizePhoneDigits, startWhatsAppPairing } from "../lib/spectra/whatsappLink.js";
 
 function fakeChild() {
   const child = new EventEmitter();
@@ -70,6 +66,69 @@ test("a refused pairing reports WhatsApp's own words instead of an exit code", a
   child.emit("close", 1);
   await assert.rejects(attempt.code, /bad request/);
   assert.deepEqual(await attempt.done, { ok: false, message: "WhatsApp refused the pairing code: bad request." });
+});
+
+test("QR mode asks the script for the payload and hands every rotation to the caller", async () => {
+  const child = fakeChild();
+  const spawnArgs = [];
+  const seen = [];
+  const attempt = startWhatsAppPairing({
+    mode: "qr",
+    sessionDir: "session",
+    cwd: tmpdir(),
+    spawnImpl: (command, args) => {
+      spawnArgs.push(...args);
+      return child;
+    },
+    env: {},
+    codeTimeoutMs: 5_000,
+    onQr: async (payload) => seen.push(payload),
+  });
+  assert.ok(spawnArgs.includes("--qr"), "the script is asked for a machine-readable payload");
+  assert.equal(spawnArgs.includes("--code"), false, "QR mode must not ask for a pairing code");
+
+  child.stdout.write("Scan this with WhatsApp on the second number:\n");
+  child.stdout.write("QR payload: 2@FirstRef\n");
+  assert.equal(await attempt.code, "2@FirstRef");
+  // WhatsApp rotates the code; the caller needs every refresh, not just the first.
+  child.stdout.write("QR payload: 2@SecondRef\n");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(seen, ["2@FirstRef", "2@SecondRef"]);
+  child.emit("close", 0);
+  assert.deepEqual(await attempt.done, { ok: true, message: "Linked." });
+});
+
+test("QR mode that never receives a payload says so in its own words", async () => {
+  const child = fakeChild();
+  const attempt = startWhatsAppPairing({
+    mode: "qr",
+    sessionDir: "session",
+    cwd: tmpdir(),
+    spawnImpl: () => child,
+    env: {},
+    codeTimeoutMs: 20,
+  });
+  await assert.rejects(attempt.code, /did not offer a QR code/);
+});
+
+test("a failing QR sender does not break the attempt", async () => {
+  const child = fakeChild();
+  const attempt = startWhatsAppPairing({
+    mode: "qr",
+    sessionDir: "session",
+    cwd: tmpdir(),
+    spawnImpl: () => child,
+    env: {},
+    codeTimeoutMs: 5_000,
+    onQr: async () => {
+      throw new Error("telegram said no");
+    },
+  });
+  child.stdout.write("QR payload: 2@Ref\n");
+  assert.equal(await attempt.code, "2@Ref");
+  await new Promise((resolve) => setImmediate(resolve));
+  child.emit("close", 0);
+  assert.deepEqual(await attempt.done, { ok: true, message: "Linked." });
 });
 
 test("a script that never offers a code fails instead of waiting forever", async () => {
