@@ -286,12 +286,14 @@ async function startBot() {
       // A group's name is whatever WhatsApp calls it now, not a label typed once.
       void spectraRuntime?.refreshGroupLabels?.().catch(() => {});
     } else if (connection === "close") {
-      spectraRuntime?.whatsapp.setConnected(false);
       spectraRuntime?.events.emit("event", { type: "status", ts: Date.now(), transport: "whatsapp", connected: false });
       if (connectedStabilityTimer) clearTimeout(connectedStabilityTimer);
       connectedStabilityTimer = null;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
       const needsManualRelink = requiresManualWhatsAppRelink(statusCode);
+      // The reason travels with the status, so the hole she was absent for is on the
+      // record with what caused it, not just "disconnected".
+      spectraRuntime?.whatsapp.setConnected(false, { status: statusCode || null, needsRelink: needsManualRelink });
       whatsappState.connected = false;
       whatsappState.jid = null;
       whatsappState.lastClose = { status: statusCode || null, at: Date.now(), needsManualRelink };
