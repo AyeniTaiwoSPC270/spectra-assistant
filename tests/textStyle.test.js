@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { stripMarkdown } from "../lib/spectra/textStyle.js";
+import { stripMarkdown, stripStamps } from "../lib/spectra/textStyle.js";
 
 test("bold and italic markers are removed and the words kept", () => {
   assert.equal(stripMarkdown("that was **bold** of you"), "that was bold of you");
@@ -40,4 +40,22 @@ test("emoji never reach the chat, and the gap they leave closes behind them", ()
   assert.equal(stripMarkdown("Fair point. 😂"), "Fair point.");
   assert.equal(stripMarkdown("Real talk 🔥🔥 no cap"), "Real talk no cap");
   assert.equal(stripMarkdown("ok ✅"), "ok");
+});
+
+test("the hour a line was said never leaks into her reply", () => {
+  // What the server actually built: the stamps compound every turn.
+  assert.equal(stripStamps("[17 Nov 10:05] Yes, that works."), "Yes, that works.");
+  assert.equal(
+    stripStamps("[17 Nov 10:07] [17 Nov 10:07] [17 Nov 10:07] That combination doesn't exist."),
+    "That combination doesn't exist.",
+  );
+  assert.equal(stripStamps("So, [17 Nov 10:04] like I said, [17 Nov 10:04] it holds."), "So, like I said, it holds.");
+  assert.equal(stripStamps("line one\n[17 Nov 10:05] line two"), "line one\nline two");
+});
+
+test("a time she says on purpose is still allowed", () => {
+  assert.equal(stripStamps("I replied at 10:04."), "I replied at 10:04.");
+  assert.equal(stripStamps("On 17 Nov, at 10:04, I sent it."), "On 17 Nov, at 10:04, I sent it.");
+  assert.equal(stripStamps(""), "");
+  assert.equal(stripStamps(null), "");
 });

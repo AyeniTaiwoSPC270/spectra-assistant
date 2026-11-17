@@ -481,6 +481,37 @@ test("every earlier line carries the time it was said, in his timezone", async (
   });
 });
 
+test("a reply that copies the stamps from her history is sent without them", async () => {
+  await withDb(async (db) => {
+    const provider = {
+      async generate() {
+        // The model mirrors the shape of its context, which is how one stamp became fourteen.
+        return {
+          text: "[17 Nov 10:05] [17 Nov 10:05] [17 Nov 10:05] Generation is not editing.",
+          toolCalls: [],
+          model: "mock/model",
+          usage: null,
+        };
+      },
+    };
+    const result = await chat({
+      text: "can it edit my track",
+      transport: "whatsapp",
+      db,
+      provider,
+      channels: { whatsapp: { self: "2349135302482", owner: ["2348029061967"] } },
+      now: () => Date.parse("2026-11-17T09:05:00Z"),
+      timezone: "Africa/Lagos",
+    });
+
+    assert.equal(result.text, "Generation is not editing.");
+    const stored = db
+      .prepare("SELECT text FROM conversations WHERE role = 'assistant' ORDER BY ts DESC, id DESC LIMIT 1")
+      .get();
+    assert.equal(stored.text, "Generation is not editing.");
+  });
+});
+
 test("the voice notes that went out are on her record, with when", async () => {
   await withDb(async (db) => {
     const systems = [];
