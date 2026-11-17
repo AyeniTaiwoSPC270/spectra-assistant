@@ -16,6 +16,7 @@ import { openSpectraDb } from "./lib/spectra/db.js";
 import { loadMellowFeatureOverrides } from "./lib/spectra/mellow-settings.js";
 import { hasWhatsAppSession, whatsappCredsPath, whatsappSessionDir } from "./lib/spectra/whatsappSession.js";
 import { archiveDeadSession, normalizePhoneDigits, startWhatsAppPairing } from "./lib/spectra/whatsappLink.js";
+import { renderQrPng } from "./lib/spectra/whatsappQr.js";
 import { resolveWaWebVersion, versionOption } from "./lib/spectra/waWebVersion.js";
 print("info", "Automatic updates are disabled. Update this bot manually from a trusted repository.");
 let hasSent = false;
@@ -28,6 +29,9 @@ let whatsappManualRelinkNotified = false;
 // What the owner can be told from Telegram when WhatsApp is the broken side.
 const whatsappState = { connected: false, jid: null, lastClose: null };
 let pendingWhatsAppLink = null;
+let pendingWhatsAppQr = null;
+// WhatsApp rotates the code every ~20s; sending each one is useful, sending fifty is noise.
+const MAX_QR_IMAGES = 8;
 
 function whatsappLinkDisabled() {
   return process.env.WHATSAPP_ENABLED === "false";
@@ -55,8 +59,12 @@ function whatsappStatusText() {
     lines.push(
       `Pairing code waiting: ${pendingWhatsAppLink.code} — WhatsApp → Settings → Linked devices → Link with phone number.`,
     );
+  } else if (pendingWhatsAppQr) {
+    lines.push(
+      `QR pairing in progress: scan the newest QR image I sent (${pendingWhatsAppQr.sent} sent) — WhatsApp → Settings → Linked devices → Link a device.`,
+    );
   } else if (!whatsappState.connected) {
-    lines.push("To link this number again: /whatsapp link <number in international form, digits only>.");
+    lines.push("To link this number again: /whatsapp qr (scan with the phone), or /whatsapp link <number> (type a code instead).");
   }
   return lines.join("\n");
 }
@@ -78,6 +86,7 @@ async function linkWhatsApp(number, { notify = async () => {} } = {}) {
   if (pendingWhatsAppLink) {
     return `A pairing code is already waiting: ${pendingWhatsAppLink.code}. Enter that one, or try again after it lapses.`;
   }
+  if (pendingWhatsAppQr) return "A QR pairing is already running. Scan the newest QR image I sent, or wait for it to lapse.";
   const sessionDir = whatsappSessionDir(process.env);
   let archived;
   try {
@@ -119,10 +128,91 @@ async function linkWhatsApp(number, { notify = async () => {} } = {}) {
   return lines.join("\n");
 }
 
+/**
+ * Links a device by QR instead of a typed code.
+ *
+ * This is the flow WhatsApp puts in front of a human: the phone that holds the
+ * account points its camera at the screen. It matters here because the pairing
+ * code is the part that keeps failing — WhatsApp accepts it and then refuses the
+ * device. Every rotation is drawn on this host and sent as an image, so the last
+ * QR in the chat is always the live one.
+ */
+async function linkWhatsAppQr({ notify = async () => {}, sendQr = async () => {} } = {}) {
+  if (whatsappLinkDisabled()) return whatsappStatusText();
+  if (whatsappState.connected) {
+    return "WhatsApp is connected right now, so nothing needs linking. If it drops, /whatsapp reconnect retries it.";
+  }
+  if (pendingWhatsAppLink) {
+    return `A pairing code is already waiting: ${pendingWhatsAppLink.code}. Enter that one, or wait for it to lapse.`;
+  }
+  if (pendingWhatsAppQr) return "A QR pairing is already running. Scan the newest QR image I sent, or wait for it to lapse.";
+
+  const sessionDir = whatsappSessionDir(process.env);
+  let archived;
+  try {
+    archived = archiveDeadSession({ sessionDir });
+  } catch (error) {
+    return `I could not move the dead session aside (${error?.message || "unknown error"}), so pairing cannot start safely.`;
+  }
+
+  // Set before spawning: the child can emit its first code on the next tick.
+  pendingWhatsAppQr = { sent: 0, at: Date.now() };
+  let attempt;
+  try {
+    attempt = startWhatsAppPairing({
+      mode: "qr",
+      sessionDir,
+      cwd: process.cwd(),
+      onQr: async (payload) => {
+        const pending = pendingWhatsAppQr;
+        if (!pending || pending.sent >= MAX_QR_IMAGES) return;
+        pending.sent += 1;
+        await sendQr(await renderQrPng(payload));
+      },
+    });
+  } catch (error) {
+    pendingWhatsAppQr = null;
+    return `QR pairing could not start: ${error?.message || "unknown error"}.`;
+  }
+
+  try {
+    await attempt.code;
+  } catch (error) {
+    pendingWhatsAppQr = null;
+    attempt.stop();
+    return `QR pairing could not start: ${error?.message || "unknown error"}.`;
+  }
+
+  void attempt.done.then(async (result) => {
+    pendingWhatsAppQr = null;
+    if (!result.ok) {
+      await notify(`WhatsApp QR pairing failed: ${result.message}`).catch(() => {});
+      return;
+    }
+    await notify("WhatsApp linked. Bringing the socket back up now.").catch(() => {});
+    try {
+      await startBot();
+    } catch {
+      await notify("WhatsApp is linked but the socket did not come up. /whatsapp reconnect will try again.").catch(
+        () => {},
+      );
+    }
+  });
+
+  const lines = [
+    "Here is the QR code — the newest image I send is the one that works; WhatsApp rotates it every 20 seconds.",
+    "On the phone: WhatsApp → Settings → Linked devices → Link a device, then scan it.",
+    "/whatsapp shows whether the link landed.",
+  ];
+  if (archived) lines.push(`The dead session was archived to ${archived}/, not deleted.`);
+  return lines.join("\n");
+}
+
 async function reconnectWhatsApp() {
   if (whatsappLinkDisabled()) return whatsappStatusText();
   if (whatsappState.connected) return "WhatsApp is connected already.";
   if (pendingWhatsAppLink) return `Pairing is in progress: enter code ${pendingWhatsAppLink.code} on the phone.`;
+  if (pendingWhatsAppQr) return "A QR pairing is in progress: scan the newest QR image I sent.";
   if (!hasWhatsAppSession()) {
     return "No linked session is saved on this host, so there is nothing to reconnect. Use /whatsapp link <number>.";
   }
@@ -137,6 +227,7 @@ async function reconnectWhatsApp() {
 const whatsappControl = {
   status: whatsappStatusText,
   link: linkWhatsApp,
+  qr: linkWhatsAppQr,
   reconnect: reconnectWhatsApp,
 };
 
@@ -204,6 +295,13 @@ async function startBot() {
       whatsappState.connected = false;
       whatsappState.jid = null;
       whatsappState.lastClose = { status: statusCode || null, at: Date.now(), needsManualRelink };
+      // The status code is the only evidence of *why* a session dropped, so it is
+      // always logged: 401/403/500 mean logged out, 440 means another device took
+      // the session, 408/428 are ordinary network drops that reconnect fine.
+      print(
+        "connection",
+        `WhatsApp closed${statusCode ? ` (status ${statusCode})` : ""}${needsManualRelink ? "; needs a fresh link" : "; reconnecting"}.`,
+      );
       if (needsManualRelink) {
         if (reconnectTimer) clearTimeout(reconnectTimer);
         reconnectTimer = null;
