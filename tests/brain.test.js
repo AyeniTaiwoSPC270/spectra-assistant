@@ -468,7 +468,16 @@ test("every earlier line carries the time it was said, in his timezone", async (
     const messages = requests[0].messages;
     assert.equal(messages[1].content, "[16 Nov 22:34] send me a voice note");
     assert.equal(messages[2].content, "[16 Nov 22:35] Here it is.");
+    // Every line is stamped, his newest included, because that is when it was said.
+    // The stamp is context for her to read; the rule below keeps it out of her words.
+    assert.equal(messages.at(-1).content, "[16 Nov 22:36] what time did you send that");
     assert.match(messages[0].content, /stamped with the time it was said/);
+    assert.match(messages[0].content, /never put a time, a date or a stamp into my own reply/);
+    assert.match(messages[0].content, /a time only appears in my words when he asks me for one/);
+    const stored = db
+      .prepare("SELECT text FROM conversations WHERE role = 'assistant' ORDER BY ts DESC, id DESC LIMIT 1")
+      .get();
+    assert.equal(stored.text, "Just now.");
   });
 });
 
