@@ -512,6 +512,33 @@ test("a reply that copies the stamps from her history is sent without them", asy
   });
 });
 
+test("she is told she can see what he sends, and that she translates on request", async () => {
+  await withDb(async (db) => {
+    const systems = [];
+    const provider = {
+      async generate(request) {
+        systems.push(request.messages[0].content);
+        return { text: "Okay.", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+    await chat({
+      text: "look at this",
+      transport: "whatsapp",
+      db,
+      provider,
+      channels: { whatsapp: { self: "2349135302482", owner: ["2348029061967"] } },
+      now: () => Date.parse("2026-11-17T09:30:00Z"),
+      timezone: "Africa/Lagos",
+    });
+
+    const system = systems[0];
+    assert.match(system, /given what is in it in words before I answer/);
+    assert.match(system, /never say I can\??'?t see pictures|never say I can't see pictures/);
+    assert.match(system, /one still frame described when the clip is too big/);
+    assert.match(system, /I translate whenever he asks/);
+  });
+});
+
 test("the voice notes that went out are on her record, with when", async () => {
   await withDb(async (db) => {
     const systems = [];
