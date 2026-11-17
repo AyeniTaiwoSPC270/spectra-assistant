@@ -750,6 +750,91 @@ test("a number he names is written to, and a failed quote still sends the words"
   });
 });
 
+test("a message sent to a stranger is on the record even though she does not read that chat", async () => {
+  await withDb(async (db) => {
+    // No chat_access row: she may not remember his side of this chat. That is no
+    // reason for her own words to vanish, which is how she came to deny a send.
+    const sent = [];
+    const tools = createGuestTools({
+      db,
+      sendText: async (jid, body) => {
+        sent.push({ jid, body });
+        return { key: { id: "SENT-1" } };
+      },
+      now: () => 1000,
+    });
+    const posted = await tools.execute("post_message", { text: "Octopuses have three hearts.", person: "+234 901 853 5677" });
+    assert.equal(posted.ok, true);
+    assert.equal(posted.sent, "Octopuses have three hearts.");
+    assert.equal(posted.msg_id, "SENT-1");
+    const turn = db
+      .prepare("SELECT role, text FROM guest_log WHERE jid = ? ORDER BY id DESC LIMIT 1")
+      .get("2349018535677@s.whatsapp.net");
+    assert.deepEqual({ ...turn }, { role: "spectra", text: "Octopuses have three hearts." });
+    const row = db
+      .prepare("SELECT event, detail FROM audit_log WHERE event = 'message_sent' ORDER BY id DESC LIMIT 1")
+      .get();
+    assert.equal(row.event, "message_sent");
+    const detail = JSON.parse(row.detail);
+    assert.equal(detail.chat_jid, "2349018535677@s.whatsapp.net");
+    assert.equal(detail.msg_id, "SENT-1");
+  });
+});
+
+test("the same words to the same person are not sent twice in a row", async () => {
+  await withDb(async (db) => {
+    const sent = [];
+    let clock = 5_000;
+    const tools = createGuestTools({
+      db,
+      sendText: async (jid, body) => sent.push({ jid, body }),
+      now: () => clock,
+    });
+    const first = await tools.execute("post_message", { text: "Octopuses have three hearts.", person: "2349018535677" });
+    clock += 30_000;
+    const second = await tools.execute("post_message", { text: "Octopuses have three hearts.", person: "2349018535677" });
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, true);
+    assert.equal(sent.length, 1, "one request, one message");
+    assert.ok(second.duplicate_of);
+    assert.match(second.message, /already sent/i);
+    // Later the same words are a new message, not a mistake.
+    clock += 10 * 60_000;
+    await tools.execute("post_message", { text: "Octopuses have three hearts.", person: "2349018535677" });
+    assert.equal(sent.length, 2);
+  });
+});
+
+test("she can read back what she sent him, in both directions", async () => {
+  await withDb(async (db) => {
+    const tools = createGuestTools({ db, sendText: async () => ({ key: { id: "S1" } }), now: () => 2_000 });
+    await tools.execute("post_message", { text: "Octopuses have three hearts.", person: "2349018535677" });
+    rememberGuestTurn(db, {
+      chatJid: "2349018535677@s.whatsapp.net",
+      jid: "2349018535677@s.whatsapp.net",
+      role: "guest",
+      text: "You ad your boss are fools",
+      ts: 3_000,
+    });
+    const thread = await tools.execute("guest_thread", { person: "2349018535677" });
+    assert.equal(thread.ok, true);
+    assert.deepEqual(
+      thread.messages.map(({ from, text }) => ({ from, text })),
+      [
+        { from: "me", text: "Octopuses have three hearts." },
+        { from: "them", text: "You ad your boss are fools" },
+      ],
+    );
+    assert.match(thread.text, /I sent/);
+    assert.match(thread.text, /they wrote/);
+    // A person nobody has ever spoken to is an empty thread, not an invented one.
+    const empty = await tools.execute("guest_thread", { person: "2347000000000" });
+    assert.equal(empty.ok, true);
+    assert.deepEqual(empty.messages, []);
+    assert.match(empty.text, /Nothing has been said/i);
+  });
+});
+
 test("speaking for him needs a place, and an unnamed person is a question, not a guess", async () => {
   await withDb(async (db) => {
     const sent = [];

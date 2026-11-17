@@ -76,6 +76,27 @@ test("send queue retries transient WhatsApp send errors with bounded exponential
   assert.equal(guard.consume("eventually-sent"), true);
 });
 
+test("a send that timed out is not tried again, because it may already be in the chat", async () => {
+  let attempts = 0;
+  const queue = createSendQueue({
+    sendMessage: async () => {
+      attempts += 1;
+      throw new Error("Timed Out");
+    },
+    loopGuard: createLoopGuard(),
+    globalIntervalMs: 0,
+    perChatIntervalMs: 0,
+    minRandomDelayMs: 0,
+    maxRandomDelayMs: 0,
+    maxRetries: 2,
+    retryBaseMs: 25,
+    now: () => 10,
+    wait: async () => {},
+  });
+  await assert.rejects(() => queue.sendText("self", "hello"), /Timed Out/);
+  assert.equal(attempts, 1, "one attempt, so one message at most");
+});
+
 test("WhatsApp transport handles only owner self-chat free text and requires a connected socket to send", async () => {
   const sent = [];
   const guard = createLoopGuard();
