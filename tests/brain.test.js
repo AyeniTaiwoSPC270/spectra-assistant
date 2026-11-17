@@ -442,6 +442,68 @@ test("she knows which app he is writing from right now", async () => {
   });
 });
 
+test("every earlier line carries the time it was said, in his timezone", async () => {
+  await withDb(async (db) => {
+    const insert = db.prepare("INSERT INTO conversations(role, text, transport, ts) VALUES (?, ?, 'whatsapp', ?)");
+    insert.run("user", "send me a voice note", Date.parse("2026-11-16T21:34:57Z"));
+    insert.run("assistant", "Here it is.", Date.parse("2026-11-16T21:35:04Z"));
+    const requests = [];
+    const provider = {
+      async generate(request) {
+        requests.push(request);
+        return { text: "Just now.", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+
+    await chat({
+      text: "what time did you send that",
+      transport: "whatsapp",
+      db,
+      provider,
+      channels: { whatsapp: { self: "2349135302482", owner: ["2348029061967"] } },
+      now: () => Date.parse("2026-11-16T21:36:00Z"),
+      timezone: "Africa/Lagos",
+    });
+
+    const messages = requests[0].messages;
+    assert.equal(messages[1].content, "[16 Nov 22:34] send me a voice note");
+    assert.equal(messages[2].content, "[16 Nov 22:35] Here it is.");
+    assert.match(messages[0].content, /stamped with the time it was said/);
+  });
+});
+
+test("the voice notes that went out are on her record, with when", async () => {
+  await withDb(async (db) => {
+    const systems = [];
+    const provider = {
+      async generate(request) {
+        systems.push(request.messages[0].content);
+        return { text: "Okay.", toolCalls: [], model: "mock/model", usage: null };
+      },
+    };
+    const run = () =>
+      chat({
+        text: "did you send me a voice note",
+        transport: "whatsapp",
+        db,
+        provider,
+        channels: { whatsapp: { self: "2349135302482", owner: ["2348029061967"] } },
+        now: () => Date.parse("2026-11-17T08:20:00Z"),
+        timezone: "Africa/Lagos",
+      });
+
+    await run();
+    assert.doesNotMatch(systems[0], /Voice notes have gone out/);
+
+    db.prepare("INSERT INTO audit_log(ts, actor, event, detail) VALUES (?, 'system', 'voice_note_sent', '{}')").run(
+      Date.parse("2026-11-17T07:19:46Z"),
+    );
+    await run();
+    assert.match(systems[1], /Voice notes have gone out from my number at: 17 Nov 08:19/);
+    assert.match(systems[1], /never say I have sent no voice notes/);
+  });
+});
+
 test("she is told the line was down, so an empty memory is not proof nothing was sent", async () => {
   await withDb(async (db) => {
     const systems = [];

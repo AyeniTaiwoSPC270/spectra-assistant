@@ -282,7 +282,8 @@ test("a stale denial in her history is outranked by a reminder before the newest
     assert.equal(messages.at(-2).role, "system");
     assert.match(messages.at(-2).content, /out of date and wrong/);
     assert.ok(
-      messages.some((message) => message.content === "No. Still can't. That hasn't changed."),
+      // The words are kept as they were; only the time they were said is added.
+      messages.some((message) => /^\[[^\]]+\] No\. Still can't\. That hasn't changed\.$/.test(message.content)),
       "history is kept as it happened, not rewritten",
     );
   });
