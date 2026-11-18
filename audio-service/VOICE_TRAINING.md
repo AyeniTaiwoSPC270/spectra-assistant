@@ -73,8 +73,27 @@ zip to upload holds 44.1 kHz mono 16-bit WAV instead:
 
 On Kaggle: **Datasets → New Dataset**, drop the zip in, name the dataset
 `spectra`, create it. Note the slug in the URL (`/datasets/<user>/spectra`) — the
-last segment is what goes into `DATASET` below. Do not unzip it by hand; the
-notebook unzips it.
+slug is what goes into `DATASET` below.
+
+**Point `DATASET` at the folder, not the zip.** Kaggle unpacks an uploaded zip
+when the dataset is created, so `/kaggle/input/spectra/spectra-dataset.zip` does
+not exist — only `spectra-voice.wav` does. Handing the notebook that zip path
+fails at the very first training cell with:
+
+```
+FileNotFoundError: [Errno 2] No such file or directory: '/kaggle/input/spectra/spectra-dataset.zip'
+```
+
+That is not a broken upload. The prepare cell's non-zip branch copies a folder
+across, so `/kaggle/input/spectra` is the value to use. To see what actually
+arrived, without guessing:
+
+```python
+!find /kaggle/input/spectra -maxdepth 2
+```
+
+If it lists a subfolder rather than `spectra-voice.wav`, use that path instead —
+the wav has to sit at the top level of whatever you name.
 
 ### 2. The notebook
 
@@ -97,8 +116,7 @@ voice needs.
 
 | Cell (`# @title`) | Value |
 | --- | --- |
-| *准备数据集 / Prepare the dataset* | `DATASET = "/kaggle/input/spectra/spectra-dataset.zip"` — must be the `/kaggle/input/...` path |
-
+| *准备数据集 / Prepare the dataset* | `DATASET = "/kaggle/input/spectra"` — the folder, not a `.zip` (see above) |
 the rest are correct as shipped:
 
 | Cell | Already set | Why it is right |
@@ -115,6 +133,9 @@ the preprocess, extract, index, train and backup cells alike, so leave it alone
 The index cell runs `train/train_index.py` and writes
 `added_IVF*_Flat_nprobe_*_lulu_v2.index` into both `logs/lulu` and
 `assets/indices/`. Leave its defaults alone.
+
+First run, so skip *恢复备份的模型 / Restore a backed-up model* too — it copies a
+model you do not have yet and stops with a missing file.
 
 Skip the *转换音频 / Convert* cell (its `INPUT` points at a Drive path that does
 not exist on Kaggle) and run *备份模型 / Back up*: `/kaggle/temp` is not saved,
