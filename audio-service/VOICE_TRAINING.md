@@ -4,7 +4,7 @@ The service needs exactly two files before it will accept a cover job:
 
 | File | What it is |
 | --- | --- |
-| `spectra.pth` | the trained RVC model — `assets/weights/<model>.pth` from the run, **not** the `G_*.pth` checkpoint |
+| `spectra.pth` | the trained RVC model — `assets/weights/<model>.pth` from the run (ships as `lulu.pth`), **not** the `G_*.pth` checkpoint |
 | `spectra.index` | the retrieval index built from the same run (`added_IVF*_Flat_nprobe_*_<model>_v2.index`) |
 
 They are referenced as `AUDIO_VOICE_MODEL` and `AUDIO_VOICE_INDEX`. Until both
@@ -92,34 +92,47 @@ On the Kaggle page:
 
 ### 3. The cell values
 
-Only three cells need editing; the rest are run as shipped.
+Only one cell needs editing. Every training default already matches what this
+voice needs.
 
-| Cell | Set | Why |
+| Cell (`# @title`) | Value |
+| --- | --- |
+| *准备数据集 / Prepare the dataset* | `DATASET = "/kaggle/input/spectra/spectra-dataset.zip"` — must be the `/kaggle/input/...` path |
+
+the rest are correct as shipped:
+
+| Cell | Already set | Why it is right |
 | --- | --- | --- |
-| *prepare dataset* | `DATASET = "/kaggle/input/spectra/spectra-dataset.zip"`, `EXP_NAME = "spectra"` | must be the `/kaggle/input/...` path, not `/kaggle/working` |
-| *preprocess + extract* | `SR = "40k"`, `VERSION = "v2"`, `F0METHOD = "rmvpe_gpu"` | 40k matches the Space's output; `rmvpe_gpu` is the quality pitch tracker and needs the GPU |
-| *train* | `BATCHSIZE = 8`, `MODELEPOCH = 200`, `EPOCHSAVE = 10`, `ONLYLATEST = True`, `SAVEWEIGHTS = True` | 200 epochs is the notebook default and right for 12 min of audio; `SAVEWEIGHTS` is what produces the small `.pth` you actually use |
+| *音频预处理 / Preprocess* | `SAMPLERATE = "40k"` | matches the Space's output; 48k buys nothing |
+| *提取音高与特征 / Extract* | `VERSION = "v2"`, `ALGO = "rmvpe_gpu"` | `rmvpe_gpu` is the quality pitch tracker and needs the GPU |
+| *训练模型 / Train* | `BATCHSIZE = 8`, `MODELEPOCH = 200`, `EPOCHSAVE = 10`, `ONLYLATEST = True`, `SAVEWEIGHTS = True` | 200 epochs for 12 min of audio; `SAVEWEIGHTS` is what produces the small `.pth` the service loads |
+
+The model is named by `MODELNAME`, which ships as `lulu`. That name is used by
+the preprocess, extract, index, train and backup cells alike, so leave it alone
+— or change it in all of them. The output files are then `lulu.pth` and
+`added_IVF*_nprobe_*_lulu_v2.index`.
 
 The index cell runs `train/train_index.py` and writes
-`added_IVF*_Flat_nprobe_*_spectra_v2.index` into `logs/spectra` and
+`added_IVF*_Flat_nprobe_*_lulu_v2.index` into both `logs/lulu` and
 `assets/indices/`. Leave its defaults alone.
 
-Skip the *convert* cell (it is for one-off tests) and run the *backup* cell.
-`/kaggle/temp` is not saved, so nothing survives the session unless the backup
-cell copies it out: it writes to `/kaggle/working/RVC_backup` with
-`MODELEPOCH = 2333333`, which skips retraining and just exports the finished
-model, weights and index.
+Skip the *转换音频 / Convert* cell (its `INPUT` points at a Drive path that does
+not exist on Kaggle) and run *备份模型 / Back up*: `/kaggle/temp` is not saved,
+so nothing survives the session unless that cell copies it out. Its defaults
+write to `/kaggle/working/RVC_backup/lulu` with `MODELEPOCH = 2333333`, which
+skips retraining and just exports the finished model, weights and index.
 
 ### 4. Getting the files out
 
 Either **Save Version** (top right → *Save & Run All*) and download the output
-artefacts, or open the `/kaggle/working/RVC_backup` folder in the file browser
+artefacts, or open the `/kaggle/working/RVC_backup/lulu` folder in the file browser
 and download from there. You want two files:
 
 | File | Size |
-| --- | --- |
-| `assets/weights/spectra.pth` | ~55 MB — the inference model |
-| `assets/indices/spectra_added_*.index` | ~a few MB — keeps timbre from drifting between notes |
+| --- | --- | --- |
+| `lulu.pth` | ~55 MB — the inference model (copied from `assets/weights/`) |
+| `added_IVF*_Flat_nprobe_*_lulu_v2.index` | a few MB — keeps timbre from drifting between notes |
+| `G_2333333.pth`, `D_2333333.pth`, `config.json`, `total_*.npy` | large — not needed by the service; ignore them |
 
 Do not send `G_*.pth`: it is the multi-hundred-MB training checkpoint and the
 service will not load it.
