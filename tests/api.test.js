@@ -280,6 +280,8 @@ test("Mellow settings validate and persist feature, sudo, and group command chan
       assert.deepEqual((await initial.json()).settings.features, {
         reactions: false,
         alwaysOnline: false,
+        activePresence: false,
+        readReceipts: false,
         autoStatus: false,
       });
       const invalidCommand = await fetch(`${base}/api/mellow/settings`, {
@@ -288,7 +290,13 @@ test("Mellow settings validate and persist feature, sudo, and group command chan
         body: JSON.stringify({
           sudoUsers: [],
           groupPermissions: [{ jid: "1234567890-1234567890@g.us", commands: ["owner"] }],
-          features: { autoStatus: true, reactions: false, alwaysOnline: true },
+          features: {
+            autoStatus: true,
+            reactions: false,
+            alwaysOnline: true,
+            activePresence: true,
+            readReceipts: true,
+          },
         }),
       });
       assert.equal(invalidCommand.status, 400);
@@ -300,7 +308,13 @@ test("Mellow settings validate and persist feature, sudo, and group command chan
         body: JSON.stringify({
           sudoUsers: ["12345678901"],
           groupPermissions: [{ jid: "1234567890-1234567890@g.us", commands: ["help"] }],
-          features: { autoStatus: true, reactions: false, alwaysOnline: true },
+          features: {
+            autoStatus: true,
+            reactions: false,
+            alwaysOnline: true,
+            activePresence: true,
+            readReceipts: true,
+          },
         }),
       });
       assert.equal(response.status, 200);
@@ -309,7 +323,13 @@ test("Mellow settings validate and persist feature, sudo, and group command chan
       assert.equal(state.status.enabled, true);
       const saved = await fetch(`${base}/api/mellow/settings`, { headers: { Origin: ORIGIN, Cookie: cookie } });
       const body = await saved.json();
-      assert.deepEqual(body.settings.features, { reactions: false, alwaysOnline: true, autoStatus: true });
+      assert.deepEqual(body.settings.features, {
+        reactions: false,
+        alwaysOnline: true,
+        activePresence: true,
+        readReceipts: true,
+        autoStatus: true,
+      });
     },
     { env: {}, mellow },
   );

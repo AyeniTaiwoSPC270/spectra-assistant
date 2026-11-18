@@ -337,6 +337,115 @@ test("she shows typing while she works, and clears it before the reply", async (
   assert.deepEqual(presence.at(-1), { state: "paused", jid: "120363@g.us" });
 });
 
+test("she goes online while a message is handled and away again after a quiet spell", async () => {
+  const presence = [];
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
+    sendPresenceUpdate: async (state) => presence.push(state),
+  };
+  const transport = createWhatsAppTransport({
+    sock,
+    sendQueue: { sendText: async () => ({}) },
+    env: { OWNER_WHATSAPP_NUMBERS: "2348011112222", ACTIVE_PRESENCE: "true" },
+    presenceIdleMs: 20,
+  });
+  transport.onOwnerMessage(async () => {});
+  transport.setConnected(true);
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "p-1", fromMe: false, remoteJid: "2348011112222@s.whatsapp.net" },
+      message: { conversation: "you there?" },
+    }),
+    true,
+  );
+  assert.deepEqual(presence, ["available"]);
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(presence, ["available", "unavailable"]);
+
+  // A message that is not for her does not make the number look active.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "p-2", fromMe: false, remoteJid: "120363@g.us", participant: "2348011112222@s.whatsapp.net" },
+      message: { conversation: "just chatting" },
+    }),
+    false,
+  );
+  assert.deepEqual(presence, ["available", "unavailable"]);
+});
+
+test("active presence is off by default and steps aside for always-online", async () => {
+  const presence = [];
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
+    sendPresenceUpdate: async (state) => presence.push(state),
+  };
+  for (const env of [
+    { OWNER_WHATSAPP_NUMBERS: "2348011112222" },
+    { OWNER_WHATSAPP_NUMBERS: "2348011112222", ACTIVE_PRESENCE: "true", ALWAYS_ONLINE: "true" },
+  ]) {
+    const transport = createWhatsAppTransport({
+      sock,
+      sendQueue: { sendText: async () => ({}) },
+      env,
+      presenceIdleMs: 5,
+    });
+    transport.onOwnerMessage(async () => {});
+    transport.setConnected(true);
+    await transport.handleIncoming({
+      key: { id: "p-3", fromMe: false, remoteJid: "2348011112222@s.whatsapp.net" },
+      message: { conversation: "hello" },
+    });
+  }
+  assert.deepEqual(presence, []);
+});
+
+test("read receipts mark messages she sees, but never her own outgoing ones", async () => {
+  const reads = [];
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
+    readMessages: async (keys) => reads.push(...keys),
+  };
+  const transport = createWhatsAppTransport({
+    sock,
+    sendQueue: { sendText: async () => ({}) },
+    env: { OWNER_WHATSAPP_NUMBERS: "2348011112222", READ_RECEIPTS: "true" },
+  });
+  transport.onOwnerMessage(async () => {});
+  transport.setConnected(true);
+
+  const fromOtherPhone = { id: "r-1", fromMe: false, remoteJid: "2348011112222@s.whatsapp.net" };
+  assert.equal(
+    await transport.handleIncoming({ key: fromOtherPhone, message: { conversation: "seen this?" } }),
+    true,
+  );
+  assert.deepEqual(reads, [fromOtherPhone]);
+
+  const herOwn = { id: "r-2", fromMe: true, remoteJid: "2349135302482@s.whatsapp.net" };
+  assert.equal(await transport.handleIncoming({ key: herOwn, message: { conversation: "note to self" } }), true);
+  assert.deepEqual(reads, [fromOtherPhone]);
+
+  // A private stranger she does not answer yet gets no receipt.
+  await transport.handleIncoming({
+    key: { id: "r-4", fromMe: false, remoteJid: "2349999999999@s.whatsapp.net" },
+    message: { conversation: "who are you" },
+  });
+  assert.deepEqual(reads, [fromOtherPhone]);
+
+  // With the setting off nothing is marked read, even for a message she answers.
+  const off = createWhatsAppTransport({
+    sock,
+    sendQueue: { sendText: async () => ({}) },
+    env: { OWNER_WHATSAPP_NUMBERS: "2348011112222" },
+  });
+  off.onOwnerMessage(async () => {});
+  off.setConnected(true);
+  await off.handleIncoming({
+    key: { id: "r-3", fromMe: false, remoteJid: "2348011112222@s.whatsapp.net" },
+    message: { conversation: "hello" },
+  });
+  assert.deepEqual(reads, [fromOtherPhone]);
+});
+
 test("deleting a message is one revoke, and a refusal is reported as a refusal", async () => {
   const revoked = [];
   let refuse = false;

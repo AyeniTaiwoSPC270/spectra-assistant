@@ -1300,7 +1300,8 @@ export function BotPage() {
           <div className="eyebrow">AUTOMATIC FEATURES</div>
           <h3>Owner-controlled defaults</h3>
           <p className="muted-copy">
-            Turn off behavior you do not want. Always-online presence may take effect on the next WhatsApp reconnect.
+            Turn off behavior you do not want. Always-online presence may take effect on the next WhatsApp reconnect;
+            active presence and read receipts apply to the next message she handles.
           </p>
           {form && (
             <div className="feature-list">
@@ -1321,6 +1322,18 @@ export function BotPage() {
                 description="Keep the WhatsApp presence marked available."
                 checked={form.features.alwaysOnline}
                 onChange={(value) => setFeature("alwaysOnline", value)}
+              />
+              <FeatureToggle
+                label="Active presence"
+                description="Appear online while she is answering, then away again after a quiet spell."
+                checked={form.features.activePresence}
+                onChange={(value) => setFeature("activePresence", value)}
+              />
+              <FeatureToggle
+                label="Read receipts"
+                description="Mark messages as read (blue ticks) once she has seen them."
+                checked={form.features.readReceipts}
+                onChange={(value) => setFeature("readReceipts", value)}
               />
             </div>
           )}

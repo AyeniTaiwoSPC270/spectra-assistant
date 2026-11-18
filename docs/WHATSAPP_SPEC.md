@@ -106,6 +106,8 @@ Consequences that follow from the above, and are part of this spec:
 | `WHATSAPP_ENABLED` | `true` | only set once `session/` exists |
 | `SPECTRA_PRIMARY` | `telegram` | unchanged until the owner says otherwise |
 | `ALWAYS_ONLINE` | unchanged (empty) | she should not appear permanently online |
+| `ACTIVE_PRESENCE` | `false` | off by default; when on she reads as online while handling a message and away again after 90s quiet |
+| `READ_RECEIPTS` | `false` | off by default; when on, messages she answers are marked read (blue ticks); private strangers get none |
 
 The pairing script writes `session/`; the runtime only reads it. Enabling the
 transport without a session must fail loudly at boot, not half-start.
@@ -236,7 +238,7 @@ message 581) both arrive intact on WhatsApp, with `document_attachment_sent` and
 - Making WhatsApp the primary channel (a separate decision; decision 5 covers
   proactive routing only).
 - History sync from the phone.
-- Status, stickers, reactions, read receipts.
+- Status, stickers, reactions.
 
 ---
 
