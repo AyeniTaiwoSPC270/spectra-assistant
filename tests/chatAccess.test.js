@@ -121,3 +121,20 @@ test("summaries fail closed for chats without read permission", async () => {
     assert.equal(called, false);
   });
 });
+
+test("the same message is kept once, so a re-read thread is not doubled", async () => {
+  await withDb((db) => {
+    const jid = "120363000000000001@g.us";
+    allow(db, jid, true);
+    const message = {
+      key: { remoteJid: jid, participant: "2348000000001@s.whatsapp.net", id: "msg-dup", fromMe: false },
+      pushName: "Sam",
+      message: { conversation: "morning" },
+    };
+    assert.equal(recordAllowedChatMessage(db, message, 10), true);
+    // The transport records before a lane decides, and the lane's own recorder runs
+    // again; the second copy would read back as if he had said it twice.
+    assert.equal(recordAllowedChatMessage(db, message, 11), false);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM chat_log").get().count, 1);
+  });
+});

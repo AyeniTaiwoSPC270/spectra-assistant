@@ -1182,3 +1182,44 @@ test("a privacy id is never read back as a phone number", async () => {
     assert.deepEqual(sent.map((entry) => entry.jid), [lid]);
   });
 });
+
+test("read_chat gives back the whole thread, oldest first, whoever said it", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    const insert = db.prepare("INSERT INTO chat_log(jid, sender, sender_name, text, ts, msg_id) VALUES (?, ?, ?, ?, ?, ?)");
+    insert.run(GROUP, TUNDE, "Tunde", "who is coming?", 1000, "m1");
+    insert.run(GROUP, null, "Spectra", "I'll ask him.", 2000, null);
+    insert.run(GROUP, "2348077778888@s.whatsapp.net", "Sam", "I'm coming", 3000, "m3");
+    insert.run(OTHER_GROUP, TUNDE, "Tunde", "elsewhere", 4000, "m4");
+
+    const turn = { message: { key: { remoteJid: GROUP } } };
+    const tools = createGuestTools({ db, currentTurn: () => turn, timezone: "Africa/Lagos" });
+    const thread = await tools.execute("read_chat", {});
+    assert.equal(thread.ok, true);
+    assert.deepEqual(
+      thread.messages.map((entry) => `${entry.name}: ${entry.text}`),
+      ["Tunde: who is coming?", "Spectra: I'll ask him.", "Sam: I'm coming"],
+    );
+    // Newest at the bottom, so the last line she reads is what was just said.
+    assert.match(thread.text.trimEnd(), /Sam: "I'm coming"$/);
+
+    const capped = await tools.execute("read_chat", { limit: 2 });
+    assert.deepEqual(
+      capped.messages.map((entry) => entry.text),
+      ["I'll ask him.", "I'm coming"],
+    );
+
+    const other = await tools.execute("read_chat", { group: "Quiet group" });
+    assert.equal(other.ok, false);
+    assert.equal(other.code, "GROUP_UNKNOWN");
+  });
+});
+
+test("read_chat needs a chat when he asks from outside one", async () => {
+  await withDb(async (db) => {
+    const tools = createGuestTools({ db });
+    const result = await tools.execute("read_chat", {});
+    assert.equal(result.ok, false);
+    assert.equal(result.code, "CHAT_REQUIRED");
+  });
+});
