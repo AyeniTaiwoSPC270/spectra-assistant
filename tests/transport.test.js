@@ -265,7 +265,47 @@ test("another of his numbers reaches her, and groups need an invite plus a name"
     }),
     false,
   );
-  assert.deepEqual(heard, ["from the other phone", "from the other phone, addressed by lid", "Spectra, say hi"]);
+  // He tags somebody else's message and asks about it: that is for her, even with no
+  // name in it. Without this the message never reached her and she denied seeing it.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g-5", fromMe: false, remoteJid: "120363@g.us", participant: "2348011112222@s.whatsapp.net" },
+      message: {
+        extendedTextMessage: {
+          text: "What did it say",
+          contextInfo: {
+            stanzaId: "quoted-1",
+            participant: "2349999999999@s.whatsapp.net",
+            quotedMessage: { conversation: "lol" },
+          },
+        },
+      },
+    }),
+    true,
+  );
+  // A plain reply of his to somebody else stays out of her lane.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g-6", fromMe: false, remoteJid: "120363@g.us", participant: "2348011112222@s.whatsapp.net" },
+      message: {
+        extendedTextMessage: {
+          text: "No.",
+          contextInfo: {
+            stanzaId: "quoted-2",
+            participant: "2349999999999@s.whatsapp.net",
+            quotedMessage: { conversation: "lol" },
+          },
+        },
+      },
+    }),
+    false,
+  );
+  assert.deepEqual(heard, [
+    "from the other phone",
+    "from the other phone, addressed by lid",
+    "Spectra, say hi",
+    "What did it say",
+  ]);
 });
 
 test("owner self-chat is recognized when the chat is addressed by LID", async () => {

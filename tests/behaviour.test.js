@@ -12,6 +12,7 @@ import {
 } from "../lib/spectra/behaviour.js";
 import { executeAction } from "../lib/spectra/actions.js";
 import { chat } from "../lib/spectra/brain.js";
+import { guestThread } from "../lib/spectra/guestAccess.js";
 
 const NOW = Date.parse("2026-11-17T10:00:00+01:00");
 const TZ = "Africa/Lagos";
@@ -249,6 +250,37 @@ test("silence spends no model call at all", async () => {
     });
     assert.equal(response.text, "");
     assert.equal(response.suppressed, "silence");
+    // Not answering is not the same as not hearing: what they said during a silence
+    // stays in the thread she reads, so "what did he say" has an answer afterwards.
+    const kept = guestThread(db, { chatJid: "2348011111111@s.whatsapp.net", jid: NEXUS });
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].text, "are you there");
+    assert.equal(kept[0].role, "guest");
+  });
+});
+
+test("a message they tagged reaches her with the turn, and is not kept as their words", async () => {
+  await withDbInTurn(async (db) => {
+    const calls = [];
+    const response = await chat({
+      text: "What did this message say",
+      quoted: "Eat my ass",
+      db,
+      provider: answering("You called me a name. That is what it said.", calls),
+      now: () => NOW,
+      timezone: TZ,
+      guest: { jid: NEXUS, name: "Nexus", chatJid: "2348011111111@s.whatsapp.net", group: null },
+    });
+    const turn = calls[0].messages.at(-1).content;
+    assert.match(turn, /What did this message say/);
+    assert.match(turn, /They tagged this message:[\s\S]*Eat my ass/);
+    assert.equal(response.text, "You called me a name. That is what it said.");
+    // The thread keeps what was said, not the quote copied into it again.
+    const kept = guestThread(db, { chatJid: "2348011111111@s.whatsapp.net", jid: NEXUS });
+    assert.deepEqual(
+      kept.map((entry) => entry.text),
+      ["What did this message say", "You called me a name. That is what it said."],
+    );
   });
 });
 

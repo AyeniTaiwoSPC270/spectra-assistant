@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   addressedToHer,
+  asksAboutTaggedMessage,
   isOwnerSelfChat,
   isOwnerSender,
   ownerPhones,
@@ -125,4 +126,30 @@ test("she is only addressed when named, mentioned or replied to", () => {
   assert.equal(addressedToHer(sock, wrapper({}, "ask Specstar")), true);
   assert.equal(addressedToHer(sock, wrapper({ mentionedJid: ["2349999999999@s.whatsapp.net"] }, "hey you")), false);
   assert.equal(addressedToHer(sock, wrapper({}, "just talking amongst ourselves")), false);
+});
+
+test("a question about the message he tagged is aimed at her, without her name in it", () => {
+  const tagged = {
+    message: {
+      extendedTextMessage: {
+        text: "What did it say",
+        contextInfo: { stanzaId: "A1", participant: "2349999999999@s.whatsapp.net", quotedMessage: { conversation: "lol" } },
+      },
+    },
+  };
+  assert.equal(asksAboutTaggedMessage(tagged, "What did it say"), true);
+  assert.equal(asksAboutTaggedMessage({ ...tagged, message: { extendedTextMessage: { ...tagged.message.extendedTextMessage, text: "Wetin be this" } } }, "Wetin be this"), true);
+  assert.equal(asksAboutTaggedMessage({ ...tagged, message: { extendedTextMessage: { ...tagged.message.extendedTextMessage, text: "What does this mean" } } }, "What does this mean"), true);
+  // A reply of his to somebody else, with nothing asked, is still a conversation she is not in.
+  assert.equal(asksAboutTaggedMessage({ ...tagged, message: { extendedTextMessage: { ...tagged.message.extendedTextMessage, text: "No." } } }, "No."), false);
+  // Nothing tagged at all.
+  assert.equal(asksAboutTaggedMessage({ message: { extendedTextMessage: { text: "What did it say" } } }, "What did it say"), false);
+  // A tagged picture is still a tagged message.
+  assert.equal(
+    asksAboutTaggedMessage(
+      { message: { imageMessage: { contextInfo: { stanzaId: "A2", quotedMessage: { imageMessage: {} } } } } },
+      "what is this",
+    ),
+    true,
+  );
 });
