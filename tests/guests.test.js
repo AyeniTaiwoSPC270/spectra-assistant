@@ -544,6 +544,8 @@ test("in the group she answers a named member, and a blocked one gets the flat l
     assert.equal(sent.length, 1);
     assert.equal(sent[0].to, GROUP);
     assert.equal(sent[0].content.text, "It's a test group. Nothing important.");
+    // Nothing was tagged, so the answer is not hung under anything.
+    assert.equal(sent[0].options, undefined);
     // Her reply is part of the group's thread, not only a private log nobody reads.
     const said = db.prepare("SELECT sender, text FROM chat_log WHERE jid = ? AND sender IS NULL").all(GROUP);
     assert.deepEqual(said, [{ sender: null, text: "It's a test group. Nothing important." }]);
@@ -572,6 +574,65 @@ test("in the group she answers a named member, and a blocked one gets the flat l
     assert.equal(sent.length, 2);
     assert.equal(sent[1].content.text, BLOCKED_REFUSAL);
     assert.deepEqual(lanes, ["guest"], "a refused person must not cost a model call");
+    sent.pop();
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a guest who tags her own message gets the answer under it", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-guest-quote-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  allowGroup(db, GROUP);
+  db.prepare("UPDATE chat_access SET can_read = 1, can_send = 1 WHERE jid = ?").run(GROUP);
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage(to, content, options) {
+      sent.push({ to, content, options });
+      return { key: { id: `out-${sent.length}` } };
+    },
+  };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: {
+      async generate() {
+        return { text: "Because it was a test.", toolCalls: [] };
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "guest-quote-1", fromMe: false, remoteJid: GROUP, participant: TUNDE },
+        pushName: "Tunde",
+        message: {
+          extendedTextMessage: {
+            text: "Spectra why did you say that",
+            contextInfo: {
+              stanzaId: "HER-LINE-1",
+              participant: "2349135302482@s.whatsapp.net",
+              quotedMessage: { conversation: "It's a test group." },
+            },
+          },
+        },
+      }),
+      true,
+    );
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].content.text, "Because it was a test.");
+    assert.deepEqual(sent[0].options, {
+      quoted: {
+        key: { remoteJid: GROUP, fromMe: true, id: "HER-LINE-1", participant: "2349135302482@s.whatsapp.net" },
+        message: { conversation: "It's a test group." },
+      },
+    });
   } finally {
     await runtime.stop();
     db.close();

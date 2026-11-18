@@ -1489,6 +1489,7 @@ Knowing these prevents most "why didn't it work" moments.
 - **Duplicate window** for `post_message`: the same text to the same person within 120 seconds is not resent.
 - **`post_message` fan-out**: up to 10 people per call.
 - **Draft text** up to 4,000 characters; guest replies up to 2,000.
+- **Replies to her own messages**: when a guest tags one of her messages, her answer is sent as a reply under that message rather than as a loose line; a tag on anybody else's message is answered plainly.
 - **Typing indicator**: on WhatsApp she shows "typing…" in the chat while she is actually composing, refreshed every few seconds and cleared the moment the reply lands — in DMs and in the groups you enabled.
 - **Pictures per request**: up to 10, each sent as its own image.
 - **Approval shortcut**: `yes <id>`, `no <id>`, `edit <id> <text>`; guests: `allow <id>`, `block <id>`.
