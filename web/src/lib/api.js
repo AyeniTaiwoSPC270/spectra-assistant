@@ -1,6 +1,20 @@
 import { useAuthStore } from "../store/useAppStore.js";
 
+export const UNAUTHORIZED_EVENT = "spectra:unauthorized";
+
 let csrfToken = null;
+
+function notifyUnauthorized() {
+  csrfToken = null;
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+}
+
+function requestError(payload, status) {
+  const error = new Error(payload?.error?.message || "The request could not be completed.");
+  error.status = status;
+  error.code = payload?.error?.code || "REQUEST_FAILED";
+  return error;
+}
 
 async function request(path, options = {}) {
   const method = (options.method || "GET").toUpperCase();
@@ -17,14 +31,10 @@ async function request(path, options = {}) {
     headers,
     credentials: "include",
   });
+  if (response.status === 401 && path !== "/api/login") notifyUnauthorized();
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(payload?.error?.message || "The request could not be completed.");
-    error.status = response.status;
-    error.code = payload?.error?.code || "REQUEST_FAILED";
-    throw error;
-  }
+  if (!response.ok) throw requestError(payload, response.status);
   return payload;
 }
 
@@ -51,6 +61,17 @@ export async function logout() {
 
 export async function apiRequest(path, options) {
   return request(path, options);
+}
+
+/** Downloads an authenticated file without losing the shared 401 handling. */
+export async function requestBlob(path) {
+  const response = await fetch(path, { credentials: "include" });
+  if (response.status === 401) notifyUnauthorized();
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw requestError(payload, response.status);
+  }
+  return response.blob();
 }
 
 export function clearCsrfToken() {

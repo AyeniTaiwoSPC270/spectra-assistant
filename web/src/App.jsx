@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { getSession, login, logout } from "./lib/api.js";
+import { apiRequest, getSession, login, logout, UNAUTHORIZED_EVENT } from "./lib/api.js";
 import { useAppStore, useAuthStore } from "./store/useAppStore.js";
 import { Icon } from "./components/Icons.jsx";
 import { Badge, Button } from "./components/ui/Primitives.jsx";
@@ -37,6 +37,12 @@ function AuthGate({ children }) {
   const setAuthError = useAuthStore((store) => store.setAuthError);
   const setChecking = useAuthStore((store) => store.setChecking);
   const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const handleUnauthorized = () => setUnauthenticated();
+    window.addEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, handleUnauthorized);
+  }, [setUnauthenticated]);
 
   useEffect(() => {
     let alive = true;
@@ -175,7 +181,7 @@ function Brand() {
   );
 }
 
-function SidebarNav({ onNavigate }) {
+function SidebarNav({ onNavigate, pendingCount = 0 }) {
   const location = useLocation();
   return ["Workspace", "Manage"].map((section) => (
     <div className="nav-section" key={section}>
@@ -194,7 +200,9 @@ function SidebarNav({ onNavigate }) {
             >
               <Icon name={item.icon} size={18} />
               <span>{item.label}</span>
-              {item.to === "/approvals" && <span className="nav-count">0</span>}
+              {item.to === "/approvals" && pendingCount > 0 && (
+                <span className="nav-count">{pendingCount > 99 ? "99+" : pendingCount}</span>
+              )}
             </Link>
           );
         })}
@@ -265,7 +273,7 @@ function Topbar() {
   );
 }
 
-function BottomNav() {
+function BottomNav({ pendingCount = 0 }) {
   const location = useLocation();
   return (
     <nav className="bottom-nav" aria-label="Primary navigation">
@@ -279,6 +287,9 @@ function BottomNav() {
             aria-label={item.label}
           >
             <Icon name={item.icon} size={19} />
+            {item.to === "/approvals" && pendingCount > 0 && (
+              <span className="bottom-nav-count">{pendingCount > 9 ? "9+" : pendingCount}</span>
+            )}
             <span>
               {item.label === "Companion"
                 ? "Home"
@@ -294,9 +305,46 @@ function BottomNav() {
   );
 }
 
+function usePendingApprovals(demo) {
+  const authenticated = useAuthStore((store) => store.state === "authenticated");
+  const [count, setCount] = useState(0);
+
+  useEffect(() => {
+    if (demo || !authenticated) {
+      setCount(0);
+      return undefined;
+    }
+    let alive = true;
+    const load = () => {
+      apiRequest("/api/pending-actions")
+        .then((result) => {
+          if (!alive) return;
+          const now = Date.now();
+          setCount((result?.items || []).filter((item) => item.status === "pending" && item.expires_at > now).length);
+        })
+        .catch(() => {
+          /* The badge is advisory; a failed poll must not disturb the shell. */
+        });
+    };
+    load();
+    const refresh = (event) => {
+      const type = event.detail?.type;
+      if (!type || type === "pending_action" || type === "ready") load();
+    };
+    window.addEventListener("spectra:update", refresh);
+    return () => {
+      alive = false;
+      window.removeEventListener("spectra:update", refresh);
+    };
+  }, [authenticated, demo]);
+
+  return count;
+}
+
 function AppShell() {
   const location = useLocation();
   const demo = useAuthStore((store) => store.demo);
+  const pendingCount = usePendingApprovals(demo);
 
   useEffect(() => {
     if (demo || useAuthStore.getState().state !== "authenticated") return undefined;
@@ -326,6 +374,10 @@ function AppShell() {
           detail = JSON.parse(event.data || "{}");
         } catch {
           /* Ignore malformed event payloads. */
+        }
+        if (type === "auth" && detail.authenticated === false) {
+          useAuthStore.getState().clearSession();
+          return;
         }
         window.dispatchEvent(new CustomEvent("spectra:update", { detail: { ...detail, type } }));
       };
@@ -366,7 +418,7 @@ function AppShell() {
           </button>
         </div>
         <div className="sidebar-scroll">
-          <SidebarNav onNavigate={() => setSidebarOpen(false)} />
+          <SidebarNav onNavigate={() => setSidebarOpen(false)} pendingCount={pendingCount} />
         </div>
         <SidebarFooter onLogout={signOut} />
       </aside>
@@ -389,7 +441,7 @@ function AppShell() {
           </AnimatePresence>
         </main>
       </div>
-      <BottomNav />
+      <BottomNav pendingCount={pendingCount} />
     </div>
   );
 }

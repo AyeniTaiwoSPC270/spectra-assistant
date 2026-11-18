@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
-import { apiRequest } from "../lib/api.js";
+import { apiRequest, requestBlob } from "../lib/api.js";
 import { useApiResource } from "../lib/useApiResource.js";
 import { useAuthStore } from "../store/useAppStore.js";
 import { Badge, Button, Card, EmptyState } from "../components/ui/Primitives.jsx";
@@ -299,6 +299,10 @@ export function LifePage() {
     if (await goalSave.run(`/api/goals/${item.id}`, { method: "PATCH", body: JSON.stringify({ status: statusValue }) }))
       goals.reload();
   };
+  const removeGoal = async (item) => {
+    if (!window.confirm(`Drop "${item.title}"? It stays in the database as dropped.`)) return;
+    await updateGoal(item, "dropped");
+  };
   const removeReminder = async (item) => {
     if (await reminderSave.run(`/api/reminders/${item.id}`, { method: "DELETE" })) reminders.reload();
   };
@@ -349,9 +353,14 @@ export function LifePage() {
                   <small>{item.status === "done" ? "Completed" : "Open"}</small>
                 </div>
                 {item.status === "open" && (
-                  <Button variant="ghost" onClick={() => updateGoal(item, "done")} disabled={demo || goalSave.busy}>
-                    Mark done
-                  </Button>
+                  <div className="row-actions">
+                    <Button variant="ghost" onClick={() => updateGoal(item, "done")} disabled={demo || goalSave.busy}>
+                      Mark done
+                    </Button>
+                    <Button variant="ghost" onClick={() => removeGoal(item)} disabled={demo || goalSave.busy}>
+                      Drop
+                    </Button>
+                  </div>
                 )}
               </div>
             )}
@@ -795,20 +804,30 @@ export function MoodPage() {
         <DataNotice demo={demo} loading={mood.loading} error={mood.error} onRetry={mood.reload} />
         {entries.length ? (
           <div className="data-list mood-list">
-            {entries.map((item) => (
-              <div className="data-row" key={item.id}>
-                <div>
-                  <strong>{item.label}</strong>
-                  <small>
-                    {localDate(item.ts, true)} · {item.source === "reply" ? "Conversation" : "Owner check-in"}
-                  </small>
+            {entries.map((item) => {
+              const intensity = Number(item.intensity);
+              const percent = Number.isFinite(intensity) ? Math.round(intensity * 100) : null;
+              return (
+                <div className="data-row" key={item.id}>
+                  <div>
+                    <strong>{item.label}</strong>
+                    <small>
+                      {localDate(item.ts, true)} · {item.source === "reply" ? "Conversation" : "Owner check-in"}
+                    </small>
+                  </div>
+                  {percent !== null ? (
+                    <>
+                      <div className="intensity-meter" aria-label={`Intensity ${percent} percent`}>
+                        <i style={{ width: `${percent}%` }} />
+                      </div>
+                      <span>{percent}%</span>
+                    </>
+                  ) : (
+                    <span>—</span>
+                  )}
                 </div>
-                <div className="intensity-meter" aria-label={`Intensity ${Math.round(item.intensity * 100)} percent`}>
-                  <i style={{ width: `${Math.round(item.intensity * 100)}%` }} />
-                </div>
-                <span>{Math.round(item.intensity * 100)}%</span>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : (
           <EmptyState
@@ -836,12 +855,22 @@ export function ApprovalsPage() {
       "provider_routes",
       "chat_access",
       "mellow_settings",
+      "document",
+      "status",
+      "mood",
     ],
   });
   const save = useSaveAction();
   const [editingId, setEditingId] = useState(null);
   const [editedText, setEditedText] = useState("");
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
   const items = actions.data?.items || [];
+  const isExpired = (item) => item.status === "pending" && item.expires_at <= now;
+  const pendingCount = items.filter((item) => item.status === "pending" && !isExpired(item)).length;
   const decide = async (item, decision) => {
     if (await save.run(`/api/pending-actions/${item.id}/${decision}`, { method: "POST", body: JSON.stringify({}) })) {
       actions.reload();
@@ -878,7 +907,7 @@ export function ApprovalsPage() {
             <div className="eyebrow">PENDING ACTIONS</div>
             <h3>Review queue</h3>
           </div>
-          <Badge tone="violet">{items.filter((item) => item.status === "pending").length} pending</Badge>
+          <Badge tone="violet">{pendingCount} pending</Badge>
         </div>
         <ErrorText>{save.error}</ErrorText>
         <ItemList
@@ -889,16 +918,32 @@ export function ApprovalsPage() {
               <div className="approval-copy">
                 <div className="approval-title">
                   <strong>{item.kind.replaceAll("_", " ")}</strong>
-                  <Badge tone={item.status === "pending" ? "violet" : item.status === "approved" ? "green" : "neutral"}>
-                    {item.status}
+                  <Badge
+                    tone={
+                      item.status !== "pending"
+                        ? item.status === "approved"
+                          ? "green"
+                          : "neutral"
+                        : isExpired(item)
+                          ? "neutral"
+                          : "violet"
+                    }
+                  >
+                    {isExpired(item) ? "expired" : item.status}
                   </Badge>
                 </div>
                 <p>{item.payload?.text || item.payload?.summary || "Draft details are not available."}</p>
                 <small>
-                  Created {localDate(item.created_at, true)} · Expires {localDate(item.expires_at, true)}
+                  {item.payload?.recipient ? `To ${item.payload.recipient} · ` : ""}
+                  Created {localDate(item.created_at, true)} ·{" "}
+                  {item.status === "pending" && !isExpired(item)
+                    ? `Expires ${localDate(item.expires_at, true)}`
+                    : item.decided_at
+                      ? `Decided ${localDate(item.decided_at, true)}${item.decided_via ? ` via ${item.decided_via}` : ""}`
+                      : `Expired ${localDate(item.expires_at, true)}`}
                 </small>
               </div>
-              {item.status === "pending" && (
+              {item.status === "pending" && !isExpired(item) && (
                 <div className="approval-actions">
                   {editingId === item.id ? (
                     <form className="approval-edit-form" onSubmit={(event) => edit(event, item)}>
@@ -1019,15 +1064,9 @@ export function DocsPage() {
     const key = `${id}-${version}-${selectedFormat}`;
     setDownloading(key);
     try {
-      const response = await fetch(
+      const blob = await requestBlob(
         `/api/docs/${id}/versions/${version}/download?format=${encodeURIComponent(selectedFormat)}`,
-        { credentials: "include" },
       );
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null);
-        throw new Error(payload?.error?.message || "This document version could not be downloaded.");
-      }
-      const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -1045,7 +1084,7 @@ export function DocsPage() {
       <Header
         eyebrow="DOCS · VERSIONS"
         title="Documents, with a clear history"
-        description="Create Markdown-first documents, revise them safely, and export versioned Markdown or DOCX files."
+        description="Create Markdown-first documents, revise them safely, and export versioned Markdown, DOCX, or PDF files."
       />
       <DataNotice demo={demo} loading={docs.loading} error={docs.error} onRetry={docs.reload} />
       <Card className="docs-card">

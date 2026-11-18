@@ -268,7 +268,8 @@ a { color: inherit; text-decoration: none; }
   .mood-chart { height: 195px; }
   .mood-legend { flex-wrap: wrap; gap: 10px 17px; }
   .bottom-nav { position: fixed; z-index: 20; right: 0; bottom: 0; left: 0; display: flex; align-items: stretch; justify-content: space-around; min-height: 64px; padding: 8px 7px max(8px, env(safe-area-inset-bottom)); background: rgba(17,15,36,0.96); border-top: 1px solid rgba(199,190,255,0.11); backdrop-filter: blur(20px); }
-  .bottom-nav a { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #77728c; border-radius: 9px; font-size: 8px; }
+  .bottom-nav a { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #77728c; border-radius: 9px; font-size: 8px; }
+  .bottom-nav-count { position: absolute; top: 2px; left: calc(50% + 4px); display: grid; place-items: center; min-width: 14px; height: 14px; padding: 0 3px; color: #fff; background: #7c3aed; border-radius: 7px; font-size: 8px; line-height: 1; }
   .bottom-nav a.active { color: #c5b4ff; }
   .bottom-nav a.active svg { filter: drop-shadow(0 0 7px rgba(167,139,250,0.5)); }
   .login-panel { padding: 27px 23px; }

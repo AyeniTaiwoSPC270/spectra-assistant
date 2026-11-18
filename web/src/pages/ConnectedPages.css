@@ -246,6 +246,11 @@
 .data-row > div {
   min-width: 0;
 }
+.row-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
 .data-row small {
   margin-top: 4px;
 }
