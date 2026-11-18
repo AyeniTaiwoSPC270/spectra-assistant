@@ -138,3 +138,37 @@ test("the same message is kept once, so a re-read thread is not doubled", async 
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM chat_log").get().count, 1);
   });
 });
+
+test("a private chat he allowed is readable, and one he blocked or never decided is not", async () => {
+  await withDb((db) => {
+    const allowed = "2348011112222@s.whatsapp.net";
+    const pending = "2348033334444@s.whatsapp.net";
+    const blocked = "2348055556666@s.whatsapp.net";
+    const say = (jid, id) => ({
+      key: { remoteJid: jid, id, fromMe: false },
+      pushName: "Someone",
+      message: { conversation: "hello" },
+    });
+    db.prepare("INSERT INTO guest_access(jid, chat_jid, status, created_at, updated_at) VALUES (?, ?, 'allowed', 1, 1)").run(
+      allowed,
+      allowed,
+    );
+    db.prepare("INSERT INTO guest_access(jid, chat_jid, status, created_at, updated_at) VALUES (?, ?, 'pending', 1, 1)").run(
+      pending,
+      pending,
+    );
+    db.prepare("INSERT INTO guest_access(jid, chat_jid, status, created_at, updated_at) VALUES (?, ?, 'blocked', 1, 1)").run(
+      blocked,
+      blocked,
+    );
+    assert.equal(recordAllowedChatMessage(db, say(allowed, "dm-1")), true);
+    assert.equal(recordAllowedChatMessage(db, say(pending, "dm-2")), false);
+    assert.equal(recordAllowedChatMessage(db, say(blocked, "dm-3")), false);
+    // A group he never enabled is still unread, even with an allowed person in it.
+    assert.equal(recordAllowedChatMessage(db, say("120363000000000009@g.us", "g-1")), false);
+    assert.deepEqual(
+      db.prepare("SELECT jid FROM chat_log").all().map((row) => row.jid),
+      [allowed],
+    );
+  });
+});
