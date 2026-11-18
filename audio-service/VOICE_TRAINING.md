@@ -75,25 +75,40 @@ On Kaggle: **Datasets → New Dataset**, drop the zip in, name the dataset
 `spectra`, create it. Note the slug in the URL (`/datasets/<user>/spectra`) — the
 slug is what goes into `DATASET` below.
 
-**Point `DATASET` at the folder, not the zip.** Kaggle unpacks an uploaded zip
-when the dataset is created, so `/kaggle/input/spectra/spectra-dataset.zip` does
-not exist — only `spectra-voice.wav` does. Handing the notebook that zip path
-fails at the very first training cell with:
+**Point `DATASET` at the folder, not the zip, and copy the path Kaggle prints.**
+Two things bite here, both of them this guide's fault the first time round:
 
-```
-FileNotFoundError: [Errno 2] No such file or directory: '/kaggle/input/spectra/spectra-dataset.zip'
-```
+1. Kaggle unpacks an uploaded zip when the dataset is created, so a
+   `spectra-dataset.zip` never appears under `/kaggle/input` — only
+   `spectra-voice.wav` does. The prepare cell's `if DATASET.endswith(".zip")`
+   branch is then dead, and the folder path is what works.
+2. The mount root is **not** `/kaggle/input/<slug>`. Newer accounts use
+   `/kaggle/input/datasets/<owner>/<slug>/`, so a path built from the dataset
+   name alone fails with
+   `FileNotFoundError: [Errno 2] No such file or directory: '/kaggle/input/spectra'`.
 
-That is not a broken upload. The prepare cell's non-zip branch copies a folder
-across, so `/kaggle/input/spectra` is the value to use. To see what actually
-arrived, without guessing:
+Never guess it. Run this once and copy the folder that directly holds the wav:
 
 ```python
-!find /kaggle/input/spectra -maxdepth 2
+import os
+for root, dirs, files in os.walk("/kaggle/input"):
+    if files:
+        print(root, files[:5])
 ```
 
-If it lists a subfolder rather than `spectra-voice.wav`, use that path instead —
-the wav has to sit at the top level of whatever you name.
+which prints, for this dataset:
+
+```
+/kaggle/input/datasets/ayenitaiwo/spectra ['spectra-voice.wav']
+```
+
+So `DATASET = "/kaggle/input/datasets/ayenitaiwo/spectra"`. The wav has to sit at
+the top level of whatever folder you name — no `DATA_DIR/dataset/…` nesting, or
+preprocessing chunks nothing useful.
+
+Add Input is per-session: after a restart the dataset can come back unmounted and
+`os.listdir("/kaggle/input")` returns `[]`. Re-add it from the sidebar and re-run;
+`/kaggle/temp` (venv, models) survives, so nothing earlier needs repeating.
 
 ### 2. The notebook
 
@@ -116,7 +131,7 @@ voice needs.
 
 | Cell (`# @title`) | Value |
 | --- | --- |
-| *准备数据集 / Prepare the dataset* | `DATASET = "/kaggle/input/spectra"` — the folder, not a `.zip` (see above) |
+| *准备数据集 / Prepare the dataset* | `DATASET = "/kaggle/input/datasets/ayenitaiwo/spectra"` — the folder the `os.walk` listing prints, never a `.zip` (see above) |
 the rest are correct as shipped:
 
 | Cell | Already set | Why it is right |
