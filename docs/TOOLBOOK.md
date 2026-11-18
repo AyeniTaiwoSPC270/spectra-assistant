@@ -356,6 +356,49 @@ All times are local to `TIMEZONE` and must be written as `YYYY-MM-DDTHH:mm`. She
 **You get back** — A dated list, or "Nothing scheduled."
 **Can fail when** — `INVALID_TOOL_ARGS`; database failure returns `TOOL_FAILED`.
 
+### 2b. Scheduled and long tasks
+
+This is how she works while you are not watching. Every task lives in the database, so it survives a restart or a reboot: a run missed while she was offline happens once, then the clock moves on — a week offline does not replay seven dailies into your chat.
+
+A task is a **rule** (when it runs), an **instruction** (what she does each time, written so a version of her with no memory of the conversation could carry it out) and an **output** (who sees the result). One run can take many steps: each step is one model turn with her ordinary working tools, and every finished step is written down before the next one starts, which is what makes a long job resumable.
+
+#### `schedule_task` — Give her recurring or long work
+**What it does** — Creates a task and schedules its first run.
+**Say it like** — "Every morning at 8, summarise what my team group said overnight and send it to me." · "Check this page every 30 minutes and tell me when the price changes." · "Look into this properly, take as long as you need, and report back when you're done." · "Post a reminder in the family group every Friday at 7pm."
+**Takes**
+- `title` (1–120) and `instruction` (1–4,000).
+- `timing`: `daily` (needs `at`, `HH:MM`), `weekly` (needs `at` and `days`, 0 = Sunday), `interval` (needs `minutes`, 1–10,080), or `once` (needs `when_local`, `YYYY-MM-DDTHH:mm`).
+- `output`: `owner` (only you — the default), `chat` (posts in `target`), or `silent` (stored, says nothing).
+- `target` — a chat you already allow sending to; required when `output` is `chat`.
+- `ask_first` — prepare the result, then ask you before it goes anywhere.
+- `max_minutes` (default 60, max 720) and `max_steps` (default 12, max 40) — hard stops for one run.
+- `run_now` — start a run immediately instead of waiting for the first scheduled time.
+**You get back** — The task id, its timing in words, and when it next runs.
+**Can fail when**
+- `TASK_INCOMPLETE` — no title or no instruction.
+- `TASK_TIME_INVALID` — a time that is not `HH:MM` / `YYYY-MM-DDTHH:mm`, or a weekly task with no weekday.
+- `TASK_TARGET_REQUIRED` — `output: chat` without a `target`.
+- `TASK_TARGET_NOT_ALLOWED` / `TASK_TARGET_AMBIGUOUS` — the target is not a chat you allow sending to, or more than one matches.
+**Notes** — The result is only ever sent where the task says. A scheduled run cannot message people on its own: her messaging tools are not part of a task step, so `ask_first` is a real gate, not a suggestion.
+
+#### `list_tasks` — What she is working on
+**What it does** — Reads back every active or paused task: its timing in words, when it next runs, how many times it has run, whether a result is waiting on your approval, and the last thing it got done.
+**Say it like** — "What are you working on?" · "Why didn't the morning summary come?" · "What's still running?"
+**Takes** — Nothing.
+**You get back** — A list, or "Nothing is scheduled right now."
+
+#### `manage_task` — Cancel, pause, resume or re-run
+**What it does** — Changes one task by id.
+**Say it like** — "Stop the price watch." · "Pause that until Monday." · "Do the summary again now."
+**Takes** — `id`, and `action`: `cancel` (ends it for good), `pause` (stops the clock, keeps the task), `resume`, or `run_now` (makes it due on the next check — this is also how "do that again" works).
+**Can fail when** — `TASK_UNKNOWN` (no such id), `TASK_CLOSED` (already finished), `TASK_NOT_ACTIVE` / `TASK_NOT_PAUSED` for the mismatched action.
+
+#### `send_task_result` — Release a result that was held
+**What it does** — Sends the result a task prepared when it was set to `ask_first`, to the task's target chat (or to you, if it has none), then clears it from the queue.
+**Say it like** — "Send it." · "Go ahead, post the weekly note."
+**Takes** — `id`.
+**Can fail when** — `TASK_UNKNOWN`; `NOTHING_TO_SEND` when the result was already sent or the task has not finished — sending twice is refused rather than repeating it in a group.
+
 ---
 
 ## Part III — Tools by category (continued)
@@ -1454,7 +1497,16 @@ Knowing these prevents most "why didn't it work" moments.
 
 `/usage` shows all three with live spend.
 
-### 7.5 WhatsApp itself
+### 7.5 Scheduled tasks
+
+- **One run at a time.** Runs are sequential on purpose: this is a one-core box, and a long job that starves her replies is worse than a job that waits.
+- **Step limit** 12 by default (`max_steps`, at most 40); **time limit** 60 minutes by default (`max_minutes`, at most 720). Either one stops the run and still delivers what it managed.
+- **Milestone updates** every 25 minutes (`TASK_MILESTONE_MIN`) during a long run — silent until then, and one message when it finishes.
+- **Catch-up is once.** A repeating task that fell behind runs once on the next check and then reschedules from the present. A `once` task missed by more than 6 hours (`TASK_CATCHUP_MIN`) is let go, and you are told it was missed.
+- **Resume after a restart.** A run that was cut off is marked `interrupted`; the next run continues at the step after the last one written down, rather than starting over.
+- **No messaging from inside a task step.** `ask_first` results wait until `send_task_result`; a task with `output: chat` posts only to the target you named.
+
+### 7.6 WhatsApp itself
 
 - **8 QR images per pairing attempt**; after that, restart the pairing flow.
 - **Sessions are archived, never deleted** — re-pairing does not wipe your history.
@@ -1470,6 +1522,9 @@ Use this when you know what you want but not what it is called.
 
 ### "I want to remember / be reminded"
 `remember` · `remember_person_fact` · `remember_lesson` · `/memories` · `/forget` · `add_reminder` · `cancel_reminder` · `add_event` · `agenda` · `/reminders` · `/events`
+
+### "I want something done on a schedule, or a long job run for me"
+`schedule_task` · `list_tasks` · `manage_task` · `send_task_result`
 
 ### "I want to get something done"
 `add_goal` · `complete_goal` · `drop_goal` · `add_win` · `/goals` · `/wins` · `/done` · `agenda`
