@@ -434,6 +434,17 @@ This is the most sensitive area, so it has two doors: **drafting** (approval req
 - Partial failure — some targets receive it and others do not; the result lists `failed`.
 **Notes** — Only you can trigger this; a guest request can never reach it. A quote only carries over when there is exactly one target.
 
+#### `delete_message` — Take a message down
+**What it does** — Deletes a message for everyone in the chat. With a message tagged it is that one; with nothing tagged it is the last message she sent there. She can delete anything she sent, anywhere, and anybody's message in a group where she is an admin.
+**Say it like** — "Delete this." (tagging it) · "Take that back." · "Remove the last thing you said."
+**Takes** — optional `group` label, when you are not asking from inside the chat.
+**You get back** — What was deleted, and where. A refusal says what WhatsApp said instead of pretending it worked.
+**Can fail when**
+- `NOT_ALLOWED` — the tagged message is not hers and she is not an admin there: "I can only take down my own messages here."
+- `NOTHING_TO_DELETE` — nothing tagged and nothing of hers in that chat.
+- `DELETE_FAILED` / `NOT_CONNECTED` — WhatsApp did not take the revoke.
+**Notes** — Deliberately narrow: she never deletes your messages in a group where she is not an admin, and never claims a deletion she did not get.
+
 #### `block_guest` — Refuse one person, in one chat
 **What it does** — Stops her answering a specific person in a specific group. They get one flat line: "Not answering you."
 **Say it like** — "Don't answer Chizzy anymore." · "Cut that number off in the family group."
@@ -546,13 +557,13 @@ Documents are real files, versioned on disk. When she creates or revises one in 
 
 #### `search_images` — Find real photographs
 **Say it like** — "Show me pictures of the new Lagos rail line."
-**Takes** — `query`, `count` (1–8, default 3).
-**You get back** — Image results, delivered as actual images in chat when possible.
+**Takes** — `query`, `count` (1–10, default 3).
+**You get back** — Image results, delivered as actual images in chat when possible. Every picture the search brought back is sent, up to ten — ask for a number ("send me five") and she passes it through.
 **Can fail when**
 - `NO_IMAGES` — nothing usable was found.
 - `NO_SEARCH_KEY`, `SEARCH_UNAUTHORIZED`, `SEARCH_QUOTA`, `SEARCH_TIMEOUT`, `SEARCH_FAILED` — as above.
 - Delivery can fail even when the search succeeds; the text answer still arrives.
-**Notes** — These are found photographs, not generated ones.
+**Notes** — These are found photographs, not generated ones. On WhatsApp each picture arrives as its own image; if one cannot be fetched the rest still go.
 
 ---
 
@@ -1477,6 +1488,8 @@ Knowing these prevents most "why didn't it work" moments.
 - **Duplicate window** for `post_message`: the same text to the same person within 120 seconds is not resent.
 - **`post_message` fan-out**: up to 10 people per call.
 - **Draft text** up to 4,000 characters; guest replies up to 2,000.
+- **Typing indicator**: on WhatsApp she shows "typing…" in the chat while she is actually composing, refreshed every few seconds and cleared the moment the reply lands — in DMs and in the groups you enabled.
+- **Pictures per request**: up to 10, each sent as its own image.
 - **Approval shortcut**: `yes <id>`, `no <id>`, `edit <id> <text>`; guests: `allow <id>`, `block <id>`.
 
 ### 7.3 Behaviour and personality
@@ -1530,7 +1543,7 @@ Use this when you know what you want but not what it is called.
 `add_goal` · `complete_goal` · `drop_goal` · `add_win` · `/goals` · `/wins` · `/done` · `agenda`
 
 ### "I want to say something to someone"
-`draft_message` + `/approve` · `post_message` · `answer_guest_request` · `guest_thread` · `list_guest_messages` · `block_guest` · `unblock_guest` · `list_guests` · `list_groups` · `summarize`
+`draft_message` + `/approve` · `post_message` · `delete_message` · `answer_guest_request` · `guest_thread` · `list_guest_messages` · `block_guest` · `unblock_guest` · `list_guests` · `list_groups` · `summarize`
 
 ### "I want a file"
 `write_document` · `revise_document` · `/docs` · `read_pdf` · `send_toolbook`

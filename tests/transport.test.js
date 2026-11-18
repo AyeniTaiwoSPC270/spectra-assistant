@@ -308,6 +308,57 @@ test("another of his numbers reaches her, and groups need an invite plus a name"
   ]);
 });
 
+test("she shows typing while she works, and clears it before the reply", async () => {
+  const presence = [];
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
+    sendPresenceUpdate: async (state, jid) => presence.push({ state, jid }),
+    sendMessage: async () => ({ key: { id: "x" } }),
+  };
+  const queue = { sendText: async () => ({ key: { id: "out-1" } }) };
+  const transport = createWhatsAppTransport({ sock, sendQueue: queue });
+  transport.setConnected(true);
+
+  const order = [];
+  const result = await transport.withTyping("120363@g.us", async () => {
+    order.push("worked");
+    assert.deepEqual(presence, [{ state: "composing", jid: "120363@g.us" }]);
+    return "done";
+  });
+  assert.equal(result, "done");
+  assert.deepEqual(order, ["worked"]);
+  assert.deepEqual(presence.at(-1), { state: "paused", jid: "120363@g.us" });
+  // A turn that throws still clears the state: no chat is left looking at "typing…".
+  await assert.rejects(() =>
+    transport.withTyping("120363@g.us", async () => {
+      throw new Error("model down");
+    }),
+  );
+  assert.deepEqual(presence.at(-1), { state: "paused", jid: "120363@g.us" });
+});
+
+test("deleting a message is one revoke, and a refusal is reported as a refusal", async () => {
+  const revoked = [];
+  let refuse = false;
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
+    sendMessage: async (jid, content) => {
+      if (refuse) throw new Error("not allowed");
+      revoked.push({ jid, content });
+      return { key: { id: "revoke-1" } };
+    },
+  };
+  const transport = createWhatsAppTransport({ sock, sendQueue: { sendText: async () => ({}) } });
+  transport.setConnected(true);
+  const key = { remoteJid: "120363@g.us", id: "MSG1", fromMe: true };
+  assert.deepEqual(await transport.deleteMessage("120363@g.us", key), { ok: true, id: "MSG1" });
+  assert.deepEqual(revoked[0], { jid: "120363@g.us", content: { delete: key } });
+  refuse = true;
+  const failed = await transport.deleteMessage("120363@g.us", key);
+  assert.equal(failed.ok, false);
+  assert.equal(typeof failed.code, "string");
+});
+
 test("owner self-chat is recognized when the chat is addressed by LID", async () => {
   const sock = {
     user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },

@@ -15,6 +15,7 @@ import {
   rememberGuestTurn,
   setGuestStatus,
 } from "../lib/spectra/guestAccess.js";
+import { recordOwnMessage } from "../lib/spectra/chatAccess.js";
 import { createWhatsAppTransport } from "../lib/spectra/transports/whatsapp.js";
 import { initSpectra, onWhatsAppCall, onWhatsAppMessage } from "../lib/spectra/index.js";
 import { BLOCKED_REFUSAL, pendingGuestRequests } from "../lib/spectra/guestAccess.js";
@@ -691,6 +692,87 @@ test("his words go into the group he is speaking in, with no asking first", asyn
     // What she posted is part of the thread she reads there, not a line only he saw.
     const line = db.prepare("SELECT sender, sender_name, text FROM chat_log WHERE jid = ? ORDER BY id DESC LIMIT 1").get(GROUP);
     assert.deepEqual({ ...line }, { sender: null, sender_name: "Spectra", text: "He's coming." });
+  });
+});
+
+test("she takes down the message he tagged, and only what WhatsApp lets her take down", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    const turn = (contextInfo) => ({
+      message: {
+        key: { remoteJid: GROUP, participant: "2348029061967@s.whatsapp.net" },
+        message: { extendedTextMessage: { text: "delete this", contextInfo } },
+      },
+    });
+    const deleted = [];
+    const tools = (overrides = {}) =>
+      createGuestTools({
+        db,
+        currentTurn: () => turn({ stanzaId: "Q1", participant: TUNDE }),
+        deleteMessage: async (jid, key) => {
+          deleted.push({ jid, key });
+          return { ok: true, id: key.id };
+        },
+        isOwnJid: (jid) => jid === "2349029061967@s.whatsapp.net",
+        ...overrides,
+      });
+
+    // Somebody else's message, and she is not an admin: WhatsApp refuses, she says so.
+    const refused = await tools({ isGroupAdmin: async () => false }).execute("delete_message", {});
+    assert.equal(refused.ok, false);
+    assert.equal(refused.code, "NOT_ALLOWED");
+    assert.deepEqual(deleted, []);
+
+    // An admin in the group may take anybody's message down.
+    const asAdmin = await tools({ isGroupAdmin: async () => true }).execute("delete_message", {});
+    assert.equal(asAdmin.ok, true);
+    assert.deepEqual(deleted[0], {
+      jid: GROUP,
+      key: { remoteJid: GROUP, id: "Q1", fromMe: false, participant: TUNDE },
+    });
+
+    // Her own message needs no admin.
+    const own = createGuestTools({
+      db,
+      currentTurn: () => turn({ stanzaId: "Q2", participant: "2349029061967@s.whatsapp.net" }),
+      deleteMessage: async (jid, key) => {
+        deleted.push({ jid, key });
+        return { ok: true, id: key.id };
+      },
+      isOwnJid: (jid) => jid === "2349029061967@s.whatsapp.net",
+    });
+    const mine = await own.execute("delete_message", {});
+    assert.equal(mine.ok, true);
+    assert.deepEqual(deleted[1].key, { remoteJid: GROUP, id: "Q2", fromMe: true });
+  });
+});
+
+test("with nothing tagged she takes down her last message, and says so when there is none", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    const turn = {
+      message: {
+        key: { remoteJid: GROUP, participant: "2348029061967@s.whatsapp.net" },
+        message: { conversation: "delete what you just said" },
+      },
+    };
+    const deleted = [];
+    const tools = createGuestTools({
+      db,
+      currentTurn: () => turn,
+      deleteMessage: async (jid, key) => {
+        deleted.push({ jid, key });
+        return { ok: true, id: key.id };
+      },
+    });
+    const empty = await tools.execute("delete_message", {});
+    assert.equal(empty.code, "NOTHING_TO_DELETE");
+
+    recordOwnMessage(db, { chatJid: GROUP, msgId: "OWN1", text: "He's coming." }, 10);
+    const gone = await tools.execute("delete_message", {});
+    assert.equal(gone.ok, true);
+    assert.deepEqual(deleted[0], { jid: GROUP, key: { remoteJid: GROUP, id: "OWN1", fromMe: true } });
+    assert.match(gone.deleted, /He's coming/);
   });
 });
 

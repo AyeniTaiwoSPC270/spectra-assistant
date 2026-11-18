@@ -110,6 +110,35 @@ test("a found image is sent as a photo", async () => {
   assert.equal(result.sent, true);
 });
 
+test("every picture he asked for is sent, not just the first", async () => {
+  const sent = [];
+  const images = Array.from({ length: 5 }, (_, index) => ({ imageUrl: `https://img.example.com/${index}.jpg` }));
+  const result = await deliverSearchImages({
+    actions: [{ name: "search_images", result: { ok: true, images } }],
+    sendPhoto: async (url) => {
+      sent.push(url);
+    },
+    sendText: async () => assert.fail("no text fallback expected"),
+  });
+  assert.equal(sent.length, 5);
+  assert.equal(result.sent, true);
+  assert.equal(result.count, 5);
+  // Ten is the ceiling, however many came back.
+  const many = [];
+  const capped = await deliverSearchImages({
+    actions: [
+      {
+        name: "search_images",
+        result: { ok: true, images: Array.from({ length: 14 }, (_, index) => ({ imageUrl: `https://x.test/${index}.jpg` })) },
+      },
+    ],
+    sendPhoto: async (url) => many.push(url),
+    sendText: async () => {},
+  });
+  assert.equal(many.length, 10);
+  assert.equal(capped.count, 10);
+});
+
 test("when telegram refuses the image the owner still gets links and a reason", async () => {
   const texts = [];
   const result = await deliverSearchImages({
