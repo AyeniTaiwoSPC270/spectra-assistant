@@ -10,4 +10,9 @@ export default defineConfig([
     extends: ["js/recommended"],
     languageOptions: { globals: { ...globals.node } },
   },
+  {
+    // The dashboard client is browser code; it may use window and friends.
+    files: ["web/src/**/*.js"],
+    languageOptions: { globals: { ...globals.browser } },
+  },
 ]);
