@@ -773,6 +773,76 @@ test("with nothing tagged she takes down her last message, and says so when ther
     assert.equal(gone.ok, true);
     assert.deepEqual(deleted[0], { jid: GROUP, key: { remoteJid: GROUP, id: "OWN1", fromMe: true } });
     assert.match(gone.deleted, /He's coming/);
+    // A deletion that happened has a sentence the turn falls back on, so a model
+    // that keeps going cannot turn it into "I couldn't safely finish that request".
+    assert.match(gone.confirmation, /Deleted/);
+    assert.match(gone.confirmation, /Ayeni test group/);
+    // The message is gone, and so is the pointer: the same request twice is not a
+    // second revoke that quietly does nothing.
+    const again = await tools.execute("delete_message", {});
+    assert.equal(again.ok, false);
+    assert.equal(again.code, "NOTHING_TO_DELETE");
+    assert.equal(deleted.length, 1);
+  });
+});
+
+test("a group he names loosely is found through decorated WhatsApp labels", async () => {
+  await withDb(async (db) => {
+    db.prepare("INSERT INTO chat_access(jid, label, can_read, can_send, retention_days, updated_at) VALUES (?, ?, 1, 1, 30, 1)").run(
+      GROUP,
+      "⛩️𝕋𝕙𝕖 𝔸𝕟𝕚𝕞𝕖 ℍ𝕒𝕧𝕖𝕟 ⛩️ ⟪𝕌ℕ𝕀𝕃𝔸𝔾⟫",
+    );
+    db.prepare("INSERT INTO chat_access(jid, label, can_read, can_send, retention_days, updated_at) VALUES (?, ?, 1, 1, 30, 1)").run(
+      OTHER_GROUP,
+      "Spectra bot",
+    );
+    const turn = { message: { key: { remoteJid: "2348029061967@s.whatsapp.net" }, message: { conversation: "delete the last one" } } };
+    const deleted = [];
+    const tools = createGuestTools({
+      db,
+      currentTurn: () => turn,
+      deleteMessage: async (jid, key) => {
+        deleted.push({ jid, key });
+        return { ok: true, id: key.id };
+      },
+    });
+    recordOwnMessage(db, { chatJid: GROUP, msgId: "INV1", text: "Good." }, 10);
+    const found = await tools.execute("delete_message", { group: "the anime group" });
+    assert.equal(found.ok, true);
+    assert.deepEqual(deleted[0], { jid: GROUP, key: { remoteJid: GROUP, id: "INV1", fromMe: true } });
+    const unknown = await tools.execute("delete_message", { group: "the football group" });
+    assert.equal(unknown.code, "GROUP_UNKNOWN");
+  });
+});
+
+test("a tag from one chat is not revoked in another, however the group is named", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    const turn = {
+      message: {
+        key: { remoteJid: "2348029061967@s.whatsapp.net", participant: "2348029061967@s.whatsapp.net" },
+        message: {
+          extendedTextMessage: {
+            text: "delete this",
+            contextInfo: { stanzaId: "HERE1", participant: "2349029061967@s.whatsapp.net" },
+          },
+        },
+      },
+    };
+    const deleted = [];
+    const tools = createGuestTools({
+      db,
+      currentTurn: () => turn,
+      deleteMessage: async (jid, key) => {
+        deleted.push({ jid, key });
+        return { ok: true, id: key.id };
+      },
+      isOwnJid: () => true,
+    });
+    const wrong = await tools.execute("delete_message", { group: "Ayeni test group" });
+    assert.equal(wrong.ok, false);
+    assert.equal(wrong.code, "TAG_ELSEWHERE");
+    assert.deepEqual(deleted, []);
   });
 });
 

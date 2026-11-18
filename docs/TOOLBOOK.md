@@ -437,11 +437,12 @@ This is the most sensitive area, so it has two doors: **drafting** (approval req
 #### `delete_message` — Take a message down
 **What it does** — Deletes a message for everyone in the chat. With a message tagged it is that one; with nothing tagged it is the last message she sent there. She can delete anything she sent, anywhere, and anybody's message in a group where she is an admin.
 **Say it like** — "Delete this." (tagging it) · "Take that back." · "Remove the last thing you said."
-**Takes** — optional `group` label, when you are not asking from inside the chat.
+**Takes** — optional `group` label, when you are not asking from inside the chat. A group named loosely ("the anime group") is matched through decorated labels, and two groups that both fit make her ask which one.
 **You get back** — What was deleted, and where. A refusal says what WhatsApp said instead of pretending it worked.
 **Can fail when**
 - `NOT_ALLOWED` — the tagged message is not hers and she is not an admin there: "I can only take down my own messages here."
-- `NOTHING_TO_DELETE` — nothing tagged and nothing of hers in that chat.
+- `NOTHING_TO_DELETE` — nothing tagged and nothing of hers in that chat; a second "delete that" after it already worked says the same thing rather than revoking again.
+- `TAG_ELSEWHERE` — the tagged message is in the chat you are typing in, not in the group you named.
 - `DELETE_FAILED` / `NOT_CONNECTED` — WhatsApp did not take the revoke.
 **Notes** — Deliberately narrow: she never deletes your messages in a group where she is not an admin, and never claims a deletion she did not get.
 
