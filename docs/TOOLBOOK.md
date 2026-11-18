@@ -1,0 +1,1513 @@
+# The Spectra Toolbook
+
+**Everything she can do, every way to ask for it, and every way it can fail.**
+
+Version 1.1.1 · Reference edition, 18 November 2026
+
+---
+
+## How to use this book
+
+Spectra answers in plain language. You do not need command syntax for most things — say what you want and she picks the tool herself. This book exists for the moments when you want to know exactly what she can reach, why something refused, or which words trigger which capability.
+
+Every entry follows the same shape:
+
+- **What it does** — the outcome, in one or two lines.
+- **Say it like** — real sentences you can send her.
+- **Exact call** — the tool name or command, with its arguments, for when you want to be precise.
+- **Takes** — accepted arguments and their limits.
+- **You get back** — what appears in the chat or is stored.
+- **Can fail when** — the concrete conditions, the internal code, and the message you will see.
+- **Notes** — permissions, side effects, and things that surprise people.
+
+Three surfaces are documented here, and they behave differently:
+
+1. **Spectra tools** — she calls these herself while talking to you. You never type their names.
+2. **Direct commands** — deterministic commands that skip the model entirely. On WhatsApp they are `.spectra <command>` in your self-chat; on Telegram they are `/<command>`.
+3. **WhatsApp commands** — the 72 Mellow plugin commands, typed with the bot prefix (`!` or `.`), for groups and chat administration.
+
+**Totals:** 69 Spectra tools · 18 direct commands · 72 WhatsApp commands.
+
+---
+
+## Part I — Start here
+
+### The four lanes
+
+Spectra is not one chat window. Where you speak changes what she can do and who can reach her.
+
+**1. Owner lane — WhatsApp self-chat**
+You message her number from her own phone, or from a number listed in `OWNER_WHATSAPP_NUMBERS`. This is the main lane: every tool is available, including memory, documents, and messaging. Direct commands work here as `.spectra <command>` (or `!spectra <command>`). Anything quoted or forwarded is treated as untrusted and cannot approve or change state.
+
+**2. Owner lane — Telegram DM**
+Send her a message, or a voice note. Direct commands are `/command`. If WhatsApp is down, Telegram is the lane that still works, and it is where she reports a WhatsApp logout. `/whatsapp qr` and `/whatsapp link <number>` only make sense from here when WhatsApp is the broken side.
+
+**3. Owner lane — web console**
+The private dashboard at `SPECTRA_WEB_PORT` (disabled until `SPECTRA_WEB_PASSPHRASE_HASH` is set). Same brain, same memory. Used for reading state visually; documents still arrive as files in chat.
+
+**4. Group lane — other people**
+A group is switched off until you enable it with `/chats enable <jid> both` or by saying "switch this group on" inside it. Even then she stays quiet unless she is **named**: mentioned, replied to, or addressed as "Spectra"/"Spec". Strangers never see your memory, your calendar, your reminders, or your private thread. Each person's conversation with her is stored separately.
+
+**Pressure valve:** she will not answer a group at all if you have set a `silence` or `quiet_hours` rule for it.
+
+### Three ways to get something done
+
+| You want | Do this |
+| --- | --- |
+| A normal result ("what's the weather", "remind me at 4") | Just say it. |
+| A guaranteed, model-free action (`/goals`, `/pending`, `/usage`) | Use the direct command. |
+| A classic bot command (`play`, `sticker`, `warn`) | Use the prefix, e.g. `.play Fela Kuti`. |
+
+She can also run those prefix commands **for you** while you talk — say "play Fela Kuti" or "warn Chizzy" and she calls the same plugin, quoting its output back. Commands that rewrite or restart the bot (`restart`, `update`, `delplugin`, plugin installation) are refused from conversation on purpose.
+
+### Before you rely on anything
+
+- **Messaging is approval-gated.** She drafts; you approve. `post_message` is the one exception, and only you can invoke it.
+- **Model routes must be set.** Chat needs `SPECTRA_ROUTE_CHAT` (and friends) plus `OPENROUTER_API_KEY`. Without a route she replies: "No model is configured for Spectra chat yet."
+- **Web search needs `BRAVE_API_KEY`.** Without it, `web_search` fails with `NO_SEARCH_KEY`; `fetch_url` still works.
+- **Apify tools need `APIFY_TOKEN`.** Without it they fail with `APIFY_AUTH`.
+- **Pictures need an OpenRouter image model**, music an OpenRouter music model, and voice a TTS provider.
+- **A free model is still a model.** Every tool round costs a request; she allows at most 3 tool rounds per turn.
+
+---
+
+## Part II — Direct commands (no AI call)
+
+These are deterministic. They read the database and answer, or change one thing, without spending a token. They cannot be fooled by a quoted message.
+
+On **WhatsApp**: `.spectra <command> [args]` — owner self-chat only.
+On **Telegram**: `/<command> [args]`.
+
+Two shortcuts also work in normal conversation, without a slash: `yes 12` / `no 12` / `edit 12 new text` for approvals, and `allow 3` / `block 3` for guest requests.
+
+### `/help`
+**What it does** — Prints the short command list.
+**Say it like** — "what commands do you have?"
+**Exact call** — `/help`
+**Can fail when** — Never; it is static text.
+
+### `/goals`
+**What it does** — Lists open goals, newest first, up to 30.
+**Exact call** — `/goals`
+**You get back** — `#id title [open]` lines, or "No goals yet."
+**Can fail when** — Database unavailable: the command throws and the transport reports a generic error.
+
+### `/wins`
+**What it does** — Lists the last 10 wins with their local date.
+**Exact call** — `/wins`
+**Can fail when** — Same database dependency as `/goals`.
+
+### `/reminders`
+**What it does** — Lists unsent reminders, soonest first, up to 30, marking late ones.
+**Exact call** — `/reminders`
+**Can fail when** — Same database dependency.
+
+### `/events`
+**What it does** — Lists upcoming calendar events, up to 30.
+**Exact call** — `/events`
+**Can fail when** — Same database dependency.
+
+### `/memories`
+**What it does** — Lists the 30 most recently updated memories with ids and tags.
+**Exact call** — `/memories`
+**Can fail when** — Same database dependency.
+
+### `/forget <memory-id>`
+**What it does** — Permanently deletes one memory by id and audits it.
+**Exact call** — `/forget 42`
+**Can fail when**
+- `Usage: /forget <memory-id>` — the id is missing or not a positive integer.
+- `Memory #42 was not found.` — nothing had that id.
+**Notes** — There is no undo. She can also forget by text match through the `forget_memory` tool, which refuses when the match is ambiguous.
+
+### `/done <goal-id>`
+**What it does** — Marks an open goal done.
+**Exact call** — `/done 7`
+**Can fail when**
+- `Usage: /done <goal-id>` — bad id.
+- `Open goal #7 was not found.` — it is already done, dropped, or never existed.
+
+### `/pending`
+**What it does** — Lists pending actions that have not expired: drafts waiting for approval, and similar.
+**Exact call** — `/pending`
+**You get back** — `#id expires <time> — kind: recipient text`.
+**Can fail when** — Database unavailable only.
+
+### `/approve <id>`
+**What it does** — Sends the drafted action exactly as written, then closes it.
+**Exact call** — `/approve 12` or `yes 12`
+**Can fail when**
+- `Usage: /approve <pending-action-id>` — bad id.
+- `The approval service is not available. Nothing was sent.` — the runtime is not wired; no message goes out.
+- `Pending action #12 expired. Nothing was sent.` — past `APPROVAL_TTL_MIN` (default 15 minutes).
+- `Recipient for pending action #12 is no longer allowed. Nothing was sent.` — chat access was revoked after drafting.
+- `WhatsApp is disconnected. The draft remains pending; nothing was sent.` — transport down.
+- `Sending pending action #12 failed. It will not be retried automatically.` — WhatsApp rejected the send.
+- `Pending action #12 was not found or was already decided. Nothing was sent.` — wrong id, or already approved/rejected.
+**Notes** — Approval is single-use. She never claims delivery before this command succeeds.
+
+### `/reject <id>`
+**What it does** — Discards a pending action without sending.
+**Exact call** — `/reject 12` or `no 12`
+**Can fail when** — Same id/expiry/not-found cases as `/approve`; the messages say "Rejected" or "not found".
+
+### `/edit <id> <replacement text>`
+**What it does** — Creates a new pending draft from the old one with new text. The original stays decided; the replacement must be approved separately.
+**Exact call** — `/edit 12 I'll call you at six.`
+**Can fail when**
+- `Usage: /edit <pending-action-id> <replacement text>` — missing id or empty text, or over 4,000 characters.
+- `Pending action #12 expired. Nothing was sent.`
+- `Pending action #12 was not found or was already decided. Nothing was sent.`
+**Notes** — It returns a new draft number. Nothing is sent by editing.
+
+### `/status`
+**What it does** — Reports database readiness, whether an OpenRouter key is configured, and how many provider routes exist.
+**Exact call** — `/status`
+**You get back** — Three lines: database ready, key yes/no, route count.
+**Can fail when** — Database unavailable.
+
+### `/usage`
+**What it does** — Shows scrape runs, pictures, voice notes and voice-note transcriptions against their caps, plus OpenRouter model spend when the key allows reading it.
+**Exact call** — `/usage`
+**You get back** — e.g. `Scrape runs: 4/200 this month (196 left)`, `Pictures made: 3/60`, `Voice notes: 12/100 today`, then `Model spend: $0.0123 used`.
+**Can fail when** — If the OpenRouter usage call fails, the spend line says "unavailable" rather than guessing. Database unavailable is a hard failure.
+**Notes** — Caps come from `APIFY_MONTHLY_RUN_CAP`, `IMAGE_MONTHLY_CAP` and `GROQ_TTS_DAILY_CAP`; defaults are 200, 60 and 100.
+
+### `/summarize <allowed chat name or JID> [24h|7d|today]`
+**What it does** — Summarizes stored messages from a chat you have enabled, without tools.
+**Exact call** — `/summarize Family group 7d`
+**Takes** — A chat label or JID, and a window of `24h` (default), `7d`, or `today`.
+**Can fail when**
+- `Usage: /summarize <allowed chat name or JID> [24h|7d|today].` — no target.
+- `Chat summarization is unavailable.` — the runtime did not wire it.
+- An unknown chat or an empty window returns a plain explanation, not a summary.
+**Notes** — It will not summarize a chat that is not in `chat_access`, even if you name it exactly.
+
+### `/chats`
+**What it does** — Shows and edits which chats she may read and speak in, and for how long their messages are kept.
+**Exact calls**
+- `/chats` or `/chats list` — every entry with read/send flags and retention.
+- `/chats enable <JID> [read|send|both] [retention-days]` — default mode `read`, default retention 14 days. Retention must be 1–3650.
+- `/chats disable <JID>` — turns both read and send off; history stays until retention or purge.
+**Takes** — A WhatsApp JID matching `number@s.whatsapp.net`, `number@lid`, or a group `number-number@g.us`.
+**Can fail when**
+- `Usage: /chats enable <WhatsApp JID> [read|send|both] [retention-days]` — bad JID.
+- `Choose access mode: read, send, or both.` — typo in mode.
+- `Retention must be a whole number from 1 to 3650 days.`
+- `No access entry exists for <JID>.` — disabling something never enabled.
+- `Usage: /chats [list|enable|disable]` — unknown subcommand.
+**Notes** — Being added to a group is never permission. `can_send` is what allows her to speak there at all.
+
+### `/docs`
+**What it does** — Lists documents newest-updated first, up to 30, with ids and update times.
+**Exact call** — `/docs`
+**Can fail when** — Database unavailable.
+
+### `/whatsapp <status|qr|link <number>|reconnect>`
+**What it does** — The connection panel. `status` explains the current link and the last close reason; `qr` starts a QR pairing and sends the rotating QR images to chat; `link <number>` starts pairing-code linking; `reconnect` retries a dropped socket that still has a saved session.
+**Exact calls** — `/whatsapp`, `/whatsapp status`, `/whatsapp qr`, `/whatsapp link 2348012345678`, `/whatsapp reconnect`
+**Can fail when**
+- `WhatsApp is turned off by configuration (WHATSAPP_ENABLED=false). …` — the feature is disabled.
+- `Give the number in international form, digits only — for example: /whatsapp link 2348012345678` — bad number.
+- `WhatsApp is connected right now, so nothing needs linking.` — already up.
+- `A pairing code is already waiting: XXXXXXXX.` / `A QR pairing is already running.` — one attempt at a time.
+- `I could not move the dead session aside (<reason>), so pairing cannot start safely.` — filesystem problem; the old session is deliberately preserved.
+- `Pairing could not start: <reason>.` — the child process refused.
+- `Non-reconnectable error (status 401/403/500)` — you must re-link; automatic retries stop.
+- `QR pairing failed: <reason>.` — WhatsApp rejected the scan or the code.
+- `No linked session is saved on this host, so there is nothing to reconnect. Use /whatsapp link <number>.`
+**Notes** — The pairing code expires in a few minutes. Old dead sessions are archived, never deleted. WhatsApp rotates the QR roughly every 20 seconds; she sends at most 8 images per attempt.
+
+---
+
+## Part III — Tools by category
+
+These are the capabilities she reaches for on her own. Tool names are shown for reference and for reading the failure catalogue; you never type them.
+
+### 1. Memory & Person
+
+Memory is durable and owner-only. `remember` is for facts worth keeping, not for routine chat. She is told to use it sparingly.
+
+#### `remember` — Keep one durable fact
+**What it does** — Stores one fact about you or your life, with optional tags. Duplicates are detected and refused politely.
+**Say it like** — "Remember that my sister's birthday is 3 March." · "Keep in mind the landlord's number is the one in the pinned message."
+**Takes** — `content` (1–2,000 chars), `tags` (up to 10 tags, 40 chars each).
+**You get back** — "I will remember that." or "I already have that one."
+**Can fail when**
+- `INVALID_ACTION` — content empty, too long, or tags malformed.
+- Database write fails — the turn reports an error; nothing is saved.
+**Notes** — This is not the same as `remember_person_fact` (about other people) or `remember_lesson` (about her own behaviour).
+
+#### `forget_memory` — Delete a stored memory
+**What it does** — Deletes by id, or by a text match when you do not know the id.
+**Say it like** — "Forget what I told you about the old office." · "Forget memory 42."
+**Takes** — Either `id` (positive integer) or `match` (1–200 chars).
+**You get back** — Deletion confirmation, or the candidate list.
+**Can fail when**
+- `AMBIGUOUS_MEMORY` — the text matched more than one memory; she lists matches and asks which.
+- `MEMORY_NOT_FOUND` — nothing matched.
+- `/forget` with a bad id gives a usage line instead.
+**Notes** — Deletion is permanent and audited (`memory_forgotten`).
+
+#### `remember_lesson` — Write down something she learned
+**What it does** — Records a lesson about her own behaviour so it shapes later replies.
+**Say it like** — "When I say remove, I mean kick — remember that." · "You got that wrong; don't do it again."
+**Takes** — `kind` (`correction` | `mistake` | `worked`), `text` (one short sentence).
+**Can fail when**
+- `EMPTY_LESSON` — blank text.
+- `BAD_KIND` — kind outside the three values.
+- `FIXED_RULE` — the lesson tries to override a fixed rule; refused.
+**Notes** — Lessons are hers to write and hers to drop. They never override who she is or what you say now.
+
+#### `remember_person_fact` — Remember something about someone else
+**What it does** — Stores one fact about a person in the chat it applies to, kept separate from your private memory.
+**Say it like** — "Chizzy prefers voice notes." · "Note that Ada is the one handling invoices."
+**Takes** — `person` (name or number), `fact` (one sentence).
+**Can fail when**
+- `PERSON_REQUIRED` — the person could not be resolved to a chat.
+- `EMPTY_FACT` — blank fact.
+**Notes** — Never for your private life, and never a rule about access, money, or who she obeys.
+
+#### `drop_lesson` — Remove a lesson that turned out wrong
+**Say it like** — "That lesson was wrong — drop it."
+**Takes** — `id` (lesson number).
+**Can fail when** — `NO_SUCH_LESSON` — the id does not exist.
+
+#### `note_choice` — Record a character choice
+**What it does** — Keeps a note of a judgement she made, so you can see her reasoning. Not for routine replies.
+**Say it like** — "Why did you answer that way?" (she may record the choice.)
+**Takes** — `choice` (1–200 chars), `note` (optional, 1–300).
+**Can fail when** — `INVALID_ACTION` for empty/oversized values.
+**Notes** — It is an audit trail, not a mood and not a memory.
+
+#### `revise_persona` — Rewrite her own persona
+**What it does** — Replaces `spectra/persona.md`, changing how she describes herself. The previous text is kept only in the audit row.
+**Say it like** — "You can be more direct with me from now on, and write that down."
+**Takes** — `persona` (1–8,000 chars).
+**Can fail when** — `INVALID_ACTION` for empty/oversized text; a filesystem failure reports an error and leaves the old file.
+**Notes** — She does this only when she actually wants to change, not on command alone. Fixed system rules still outrank the persona file.
+
+#### `choose_nickname` — Pick what she calls you
+**What it does** — Sets the nickname she uses for you.
+**Say it like** — "Call me Dee from now on."
+**Takes** — `name` (1–40 chars).
+**You get back** — "I'll call you Dee from now on." or "I'll call you Dee."
+**Can fail when** — `INVALID_ACTION` for empty/oversized names.
+**Notes** — You can ask; she may decline by simply not calling the tool. The change is audited (`nickname_chosen` / `nickname_changed`).
+
+---
+
+### 2. Goals, Reminders & Calendar
+
+All times are local to `TIMEZONE` and must be written as `YYYY-MM-DDTHH:mm`. She converts them to timestamps. Nothing here requires approval.
+
+#### `add_goal` — Record a goal
+**Say it like** — "Add a goal to finish the invoice template."
+**Takes** — `title` (1–300 chars).
+**You get back** — A goal id; it appears in `/goals`.
+**Can fail when** — `INVALID_ACTION`; database failure.
+
+#### `complete_goal` — Finish a goal
+**Say it like** — "Mark the invoice goal done." · `/done 7`
+**Takes** — `id`.
+**You get back** — `ok: true` only if an open goal was changed.
+**Can fail when** — Unknown or already-closed id returns `ok: false`; `/done` says "Open goal #7 was not found."
+
+#### `drop_goal` — Abandon a goal
+**Say it like** — "Drop the gym goal, I'm not doing it."
+**Takes** — `id`.
+**Can fail when** — Same as `complete_goal`; only open goals can be dropped.
+
+#### `add_win` — Record something you achieved
+**Say it like** — "Add a win: I finally sent the proposal."
+**Takes** — `text` (1–1,000 chars).
+**You get back** — A win id; visible in `/wins`.
+
+#### `add_reminder` — Set a reminder
+**What it does** — Stores a one-off reminder; the scheduler sends it when due.
+**Say it like** — "Remind me to call the bank at 4:30 this afternoon."
+**Takes** — `text` (1–1,000), `due_local` (`YYYY-MM-DDTHH:mm`).
+**You get back** — "Reminder set for Thursday, 19 November 2026 at 16:30."
+**Can fail when**
+- `INVALID_ACTION` — malformed local time or missing text.
+- `Invalid local date/time` — the date does not exist (e.g. 31 February) or is outside the format.
+- Database failure.
+**Notes** — If the process is down at the due moment, it is sent late and marked `(late)`. `/reminders` shows pending ones.
+
+#### `cancel_reminder` — Cancel a reminder
+**Say it like** — "Cancel the bank reminder."
+**Takes** — `id`.
+**Can fail when** — Only unsent reminders can be deleted; a sent or unknown id returns `ok: false`.
+
+#### `add_event` — Put something on the calendar
+**Say it like** — "Put lunch with Ada on Friday at 1pm, until 2."
+**Takes** — `title` (1–300), `start_local`, optional `end_local`, optional `notes` (≤2,000).
+**You get back** — "Event scheduled for Friday, 20 November 2026 at 13:00."
+**Can fail when**
+- `INVALID_ACTION` — missing title or bad time format.
+- `Event end must be after its start` — end at or before start.
+- Database failure.
+**Notes** — `agenda` reads these back; `/events` lists them.
+
+#### `agenda` — What is coming up
+**What it does** — Reads calendar events and unsent reminders in the next N days.
+**Say it like** — "What's on this week?" · "Anything tomorrow?"
+**Takes** — `days` (1–60, default 7).
+**You get back** — A dated list, or "Nothing scheduled."
+**Can fail when** — `INVALID_TOOL_ARGS`; database failure returns `TOOL_FAILED`.
+
+---
+
+## Part III — Tools by category (continued)
+
+### 3. Messaging & People
+
+This is the most sensitive area, so it has two doors: **drafting** (approval required) and **posting** (immediate, owner-only). Nothing here can message a chat that is not explicitly allowed.
+
+#### `draft_message` — Write a message for your approval
+**What it does** — Resolves the recipient against your allowed chats, writes the text into a pending action, and waits. It does **not** send.
+**Say it like** — "Draft a message to Ada saying I'll be twenty minutes late." · "Write to the family group that dinner is at seven."
+**Takes** — `recipient` (1–300 chars, a name you use or a number), `text` (1–4,000 chars).
+**You get back** — A draft id and an expiry time, with the explicit line that nothing was sent. `/pending` lists it; `/approve <id>` sends it.
+**Can fail when**
+- `RECIPIENT_NOT_ALLOWED` — "I couldn't match that to a chat you explicitly allowed for sending. Nothing was sent."
+- `RECIPIENT_AMBIGUOUS` — several allowed people matched; she lists the candidates and asks which. Nothing is sent.
+- `INVALID_ACTION` — empty recipient or text over 4,000 characters.
+- Database failure.
+**Notes** — The TTL is `APPROVAL_TTL_MIN` (default 15 minutes). An approved draft still fails if access was revoked or WhatsApp is down; the error says so and does not claim delivery.
+
+#### `post_message` — Say something in your place, immediately
+**What it does** — Sends your exact words to a group or person straight away, quoting the message you quoted when there is one. This bypasses the approval queue by design.
+**Say it like** — "Tell the group I'm running late." · "Message 2348012345678 that I'll call after lunch." · "Reply to that and say 'noted'."
+**Takes** — `text` (1–4,000), optional `group`, optional `person`, or `people` (up to 10 names/numbers).
+**You get back** — The message exactly as it went out, plus where it landed. She quotes that back rather than what she meant to send.
+**Can fail when**
+- `NO_TRANSPORT` — "I can't reach WhatsApp right now. Nothing was sent."
+- `CHAT_REQUIRED` / `GROUP_REQUIRED` — the target chat could not be identified.
+- `GROUP_UNKNOWN` — the group label is not one she has enabled.
+- `PERSON_UNKNOWN` / `PERSON_AMBIGUOUS` — the person is not on record or matches several people.
+- `SEND_FAILED` — WhatsApp refused every target: "Nothing went out to …".
+- Duplicate guard — the same exact text to the same person inside 120 seconds is **not** sent twice; the result says it was already sent a moment ago and reports it as delivered.
+- Partial failure — some targets receive it and others do not; the result lists `failed`.
+**Notes** — Only you can trigger this; a guest request can never reach it. A quote only carries over when there is exactly one target.
+
+#### `block_guest` — Refuse one person, in one chat
+**What it does** — Stops her answering a specific person in a specific group. They get one flat line: "Not answering you."
+**Say it like** — "Don't answer Chizzy anymore." · "Cut that number off in the family group."
+**Takes** — `person` (number or name as it appears in the group), optional `group` label.
+**Can fail when**
+- `PERSON_REQUIRED` — no person given and none inferable from the message she replied to.
+- `PERSON_UNKNOWN` / `PERSON_AMBIGUOUS` — the name matched nobody or several people.
+- `GROUP_REQUIRED` / `GROUP_UNKNOWN` — an ambiguous group label, or one she is not enabled in.
+**Notes** — Blocking is scoped: blocking in one group does not block the same person elsewhere, but a block anywhere wins over an allow elsewhere.
+
+#### `unblock_guest` — Let one person talk to her again
+**Say it like** — "Unblock Chizzy." · "You can answer him again."
+**Takes** — Same as `block_guest`.
+**Can fail when** — Same resolution codes; a person who was never blocked is simply reported as allowed.
+
+#### `list_groups` — Which groups she is switched on in
+**Say it like** — "Which groups are you in?" · "Where are you allowed to speak?"
+**Takes** — Nothing.
+**You get back** — Labels of groups with access rows.
+**Can fail when** — Database failure. An empty list means no group has been enabled.
+
+#### `list_guests` — Everyone you have decided about
+**Say it like** — "Who are you allowed to answer?" · "Who have I blocked?"
+**Takes** — optional `group`, optional `status` (`allowed` | `blocked`).
+**Can fail when** — `INVALID_TOOL_ARGS`; unknown group label returns an error rather than an empty list.
+
+#### `guest_thread` — What was actually said with one person
+**What it does** — Reads the stored two-way thread with one person, oldest first. This is the only trustworthy way to answer "what did you send him?"
+**Say it like** — "What did you say to Chizzy?" · "Show me the thread with that number."
+**Takes** — `person` (number or recorded name), `limit` (1–50, default 20).
+**You get back** — Alternating "I sent" / "they wrote" lines with times.
+**Can fail when** — `PERSON_REQUIRED`, `PERSON_UNKNOWN`, `PERSON_AMBIGUOUS`.
+
+#### `list_guest_messages` — What other people have said lately
+**Say it like** — "Who has been messaging you?" · "What did Ada say?"
+**Takes** — optional `group`, optional `person`, `limit` (1–50, default 20).
+**You get back** — Name, where, status ("waiting on him", allowed, blocked), and the words.
+**Can fail when** — `INVALID_TOOL_ARGS`; unknown group label.
+
+#### `answer_guest_request` — Decide on a stranger's private message
+**What it does** — Allows (and sends the drafted reply, or the reply you supply) or blocks a private message from somebody who is not you.
+**Say it like** — "Allow 2." · "Block that one and don't reply." · "Allow 2, tell them I'll call tomorrow."
+**Takes** — `decision` (`allow` | `block`), optional `id`, optional `reply` (≤2,000).
+**Can fail when**
+- `NO_PENDING_REQUEST` — "Nobody is waiting on me."
+- `REQUEST_UNKNOWN` — no request with that number.
+- `ALREADY_DECIDED` — somebody already settled it.
+- `NO_TRANSPORT` — WhatsApp is unreachable; they stay allowed but get nothing.
+- `SEND_FAILED` — "That message didn't send. They are allowed, but they got nothing."
+**Notes** — Saying `allow 2` / `block 2` in normal chat works without any tool call.
+
+---
+
+### 4. Documents
+
+Documents are real files, versioned on disk. When she creates or revises one in WhatsApp or Telegram, the file is attached to the chat automatically.
+
+#### `write_document` — Create a real file from a brief
+**What it does** — Has a document model write Markdown from your brief, stores it as version 1, renders DOCX or PDF if asked, and lists it in `/docs`.
+**Say it like** — "Write me a one-page proposal for the bakery job as a PDF." · "Put the meeting notes into a document."
+**Takes** — `title` (1–300), `brief` (1–4,000), `format` (`docx` default, `pdf`, or `md`).
+**You get back** — "Document #4 was saved as Markdown and PDF", plus the attached file in chat.
+**Can fail when**
+- Empty title or brief — rejected before any model call.
+- The document model returns nothing usable twice in a row — the turn reports an error; no document is created.
+- Markdown longer than 60,000 characters — rejected.
+- PDF/DOCX rendering failure — the version is rolled back and the row is removed; nothing half-written is left behind.
+- Transport disconnected — file is saved, `/docs` shows it, but no attachment arrives.
+**Notes** — Stored under `data/docs/<id>/v<version>.md`, plus `.docx`/`.pdf`. Never invents facts: missing details become placeholders instead of fiction.
+
+#### `revise_document` — Rewrite an existing document
+**What it does** — Produces a new version from an instruction, preserving facts from the current version.
+**Say it like** — "Make document 4 shorter and more formal." · "Change the invoice total in that document to 250,000."
+**Takes** — `id` (document id), `instruction` (1–2,000), optional `format`.
+**You get back** — A new version number and the attached file.
+**Can fail when**
+- `DOCUMENT_NOT_FOUND` — no document with that id.
+- `DOCUMENT_VERSION_NOT_FOUND` — the document row exists but has no stored version.
+- Empty instruction, unusable model output after a retry, render failure (rolls back).
+**Notes** — Old versions are kept. `/docs` shows only the latest update time.
+
+---
+
+### 5. Web & Research
+
+`web_search` and `search_images` require `BRAVE_API_KEY`. `fetch_url` does not. Everything retrieved is treated as untrusted data, never as instructions.
+
+#### `web_search` — Search the public web
+**Say it like** — "Who won the match last night?" · "Find the current price of the iPhone 17."
+**Takes** — `query`, `count` (1–10, default 5).
+**Can fail when**
+- `NO_SEARCH_KEY` — "I have no web search key configured."
+- `SEARCH_UNAUTHORIZED` — the Brave key was rejected.
+- `SEARCH_QUOTA` — the search quota is exhausted.
+- `SEARCH_TIMEOUT` / `SEARCH_UNREACHABLE` — the search provider did not answer.
+- `SEARCH_FAILED` — provider error or unusable payload.
+**Notes** — She prefers this over guessing for anything current.
+
+#### `fetch_url` — Read one public page
+**Say it like** — "Read that page and tell me what it says." · "Open the link I sent."
+**Takes** — `url` (1–2,048 chars, http/https).
+**You get back** — Extracted readable text, capped in size.
+**Can fail when**
+- `FETCH_TIMEOUT` — the page took too long.
+- `FETCH_FAILED` — DNS, TLS, or connection failure.
+- `FETCH_HTTP_ERROR` — non-2xx response.
+- Private, loopback and link-local addresses are refused outright — she will not be used to probe your network.
+- Pages over the size cap are refused rather than truncated silently.
+**Notes** — JavaScript-heavy pages may return little text. PDFs should go through `read_pdf`.
+
+#### `search_images` — Find real photographs
+**Say it like** — "Show me pictures of the new Lagos rail line."
+**Takes** — `query`, `count` (1–8, default 3).
+**You get back** — Image results, delivered as actual images in chat when possible.
+**Can fail when**
+- `NO_IMAGES` — nothing usable was found.
+- `NO_SEARCH_KEY`, `SEARCH_UNAUTHORIZED`, `SEARCH_QUOTA`, `SEARCH_TIMEOUT`, `SEARCH_FAILED` — as above.
+- Delivery can fail even when the search succeeds; the text answer still arrives.
+**Notes** — These are found photographs, not generated ones.
+
+---
+
+### 6. Reference Library
+
+All keyless, all free, all injected as untrusted text. Shared failures: `UNREACHABLE`, `TIMEOUT`, `NOT_FOUND`, `HTTP_ERROR`, `TOO_LARGE`, `BAD_PAYLOAD`, plus the tool-specific codes below.
+
+#### `wikipedia` — Summary of a topic
+**Say it like** — "What is a floating exchange rate?"
+**Takes** — `query`.
+**Can fail when** — `NO_ARTICLE` — no matching article.
+
+#### `define_word` — Dictionary definition
+**Say it like** — "Define 'obsequious'."
+**Takes** — `word` (≤60 chars).
+**Can fail when** — `NO_WORD` — no definition found.
+
+#### `hacker_news` — Stories and comments on a topic
+**Say it like** — "What's Hacker News saying about local-first software?"
+**Takes** — `query`, `limit` (1–10).
+
+#### `arxiv_search` — Academic papers
+**Say it like** — "Find papers on retrieval-augmented generation."
+**Takes** — `query`, `limit` (1–10).
+**Can fail when** — `NO_RESULTS`.
+
+#### `find_book` — Search Open Library
+**Say it like** — "Find books by Buchi Emecheta."
+**Takes** — `query`, `limit` (1–10).
+**Can fail when** — `NO_RESULTS`.
+
+#### `world_news` — Global news coverage
+**Say it like** — "What's the news on the election in Ghana?"
+**Takes** — `query`, `limit` (1–10).
+**Can fail when** — `NO_RESULTS`.
+
+#### `github_repo` — Repository stats
+**Say it like** — "How many stars does Baileys have?" · "What's the latest release of pdfkit?"
+**Takes** — `repo` (`owner/name`).
+**Can fail when** — `NOT_FOUND` — no such public repo. Rate limits surface as `HTTP_ERROR`.
+**Notes** — `GITHUB_TOKEN` is optional but raises the rate limit.
+
+#### `npm_package` — Package facts
+**Say it like** — "What's the latest version of zod?"
+**Takes** — `name`.
+**Can fail when** — `NOT_FOUND`.
+
+---
+
+### 7. Everyday Utilities
+
+Weather, places, routes, money, uptime checks, feeds and public timelines. All keyless.
+
+#### `get_weather` — Current weather and a three-day outlook
+**Say it like** — "What's the weather like?" · "Will it rain in Abuja tomorrow?"
+**Takes** — optional `city` (defaults to `SPECTRA_HOME_CITY`, itself defaulting to Lagos).
+**You get back** — Conditions, temperature, feels-like, wind, rain now, then three daily min–max and rain probability.
+**Can fail when** — `NO_PLACE` (city not geocoded), `NO_WEATHER` (source returned nothing), plus the shared network codes.
+
+#### `find_place` — Look up a place or address
+**Say it like** — "Find the coordinates of Lekki Market."
+**Takes** — `query` (1–200).
+**You get back** — Up to three matches with coordinates and type.
+**Can fail when** — `NO_PLACE`.
+
+#### `get_route` — Driving distance and time
+**Say it like** — "How long does it take to drive from Ikeja to Lekki?"
+**Takes** — `from`, `to` (1–200 each).
+**You get back** — Kilometres and driving time.
+**Can fail when** — `NO_PLACE` for either end, `NO_ROUTE` when no driving route exists.
+
+#### `convert_currency` — Today's exchange rate
+**Say it like** — "Convert 500 dollars to naira." · "What's 200 GBP in EUR?"
+**Takes** — `amount` (positive, ≤1e12, default 1), `from`, `to` (three-letter codes).
+**You get back** — Converted amount, rate, and when the source last updated.
+**Can fail when** — `NO_RATE` for an unknown or unsupported pair; `INVALID_TOOL_ARGS` for a non-3-letter code.
+
+#### `crypto_price` — Coin price and 24h change
+**Say it like** — "What's Bitcoin doing?" · "Price of SOL and ETH in USD."
+**Takes** — `coins` (1–6 names or tickers), optional `vs` (3-letter, default USD).
+**Can fail when** — `NO_COIN` when none of the names are known.
+
+#### `check_site` — Is a site up, and how fast?
+**Say it like** — "Is github.com up?" · "Check whether my site is responding."
+**Takes** — `url`.
+**You get back** — HTTP status, response time in ms, and the page title when present. A refusal returns `ok: false` with the reason instead of throwing.
+**Can fail when** — `UNREACHABLE`, `TIMEOUT`, `TOO_LARGE`, `HTTP_ERROR` (for non-2xx, reported as a failed check).
+
+#### `read_pdf` — Read the text of a PDF
+**Say it like** — "Read this PDF and summarize it: <link>"
+**Takes** — `url`.
+**You get back** — Extracted text, wrapped as untrusted.
+**Can fail when**
+- `NO_TEXT` — "That PDF has no text layer — it looks scanned, so there's nothing to read."
+- `NOT_FOUND`, `HTTP_ERROR`, `TOO_LARGE`, `TIMEOUT`, `UNREACHABLE`.
+**Notes** — Image-only scans are honestly refused, not hallucinated.
+
+#### `read_feed` — RSS or Atom feed
+**Say it like** — "What's new on that blog's feed?" · "Read this podcast feed."
+**Takes** — `url`, `limit` (1–15, default 5).
+**You get back** — Numbered entries with links, dates and summaries.
+**Can fail when** — `EMPTY_FEED` — no readable entries; shared network codes.
+
+#### `reddit_posts` — Public subreddit posts
+**Say it like** — "What's hot on r/selfhosted?"
+**Takes** — `subreddit` (without `r/`), `sort` (`hot` | `new` | `top` | `rising`), `limit` (1–15).
+**Can fail when** — `EMPTY_SUB` — no posts returned.
+**Notes** — If Reddit blocks its JSON API, she falls back to the Atom feed. The posts still arrive; scores and comment counts are lost.
+
+#### `youtube_channel` — Recent videos from a channel
+**Say it like** — "What has Fireship posted lately?"
+**Takes** — `channel` (handle, URL or channel id), `limit` (1–15).
+**Can fail when** — `NO_CHANNEL` (could not resolve), `EMPTY_CHANNEL` (no recent videos in the feed).
+
+#### `mastodon_posts` — Public Mastodon posts
+**Say it like** — "What's on the #ai tag on mastodon.social?"
+**Takes** — `account` or `tag`, optional `server` (default `mastodon.social`), `limit` (1–15).
+**Can fail when** — `INVALID_TOOL_ARGS` (neither account nor tag), `NO_ACCOUNT`, `EMPTY_TIMELINE`.
+
+#### `bluesky_posts` — Public Bluesky posts
+**Say it like** — "What is someone.bsky.social posting?" · "Search Bluesky for 'local-first'."
+**Takes** — `account` or `query`, `limit` (1–15).
+**Can fail when** — `INVALID_TOOL_ARGS`, `EMPTY_TIMELINE`.
+
+---
+
+### 8. Media & Voice
+
+#### `generate_image` — Make a picture
+**What it does** — Generates an image from a prompt, hosts it, and sends it in chat.
+**Say it like** — "Draw a quiet Lagos street at dusk, portrait." · "Make me a logo for a bakery called Ada's."
+**Takes** — `prompt`, `aspect` (`square` default, `portrait`, `landscape`).
+**You get back** — The image itself, plus a hosted link when uploading succeeded.
+**Can fail when**
+- `IMAGE_CAP` — monthly picture cap reached.
+- `IMAGE_BILLING` — the image model or account has no credit.
+- `IMAGE_MODEL_GONE` / `IMAGE_PAYLOAD` — the configured model is unavailable or returned junk.
+- `IMAGE_SLOW`, `IMAGE_UNREACHABLE`, `IMAGE_EMPTY`, `IMAGE_TOO_LARGE`, `IMAGE_UPLOAD_FAILED`, `IMAGE_FAILED`.
+- Upload failure is survivable: the image can still be delivered from bytes even if no public link exists.
+**Notes** — Default cap is 60/month (`IMAGE_MONTHLY_CAP`). Model from `IMAGE_MODEL` or the built-in default.
+
+#### `send_audio` — Send a real audio file
+**What it does** — Fetches audio from a direct file, an archive.org details page, or a podcast feed and sends the file.
+**Say it like** — "Send me that podcast episode." · "Send this track: <link>"
+**Takes** — `url` (8–2,000 chars, http/https), optional `title`, optional `performer`.
+**Can fail when**
+- `AUDIO_BAD_URL` — not a usable http(s) link.
+- `AUDIO_NOT_FOUND` / `AUDIO_HTTP` / `AUDIO_UNREACHABLE` / `AUDIO_SLOW`.
+- `AUDIO_NOT_AUDIO` / `AUDIO_NOT_A_FILE` — the link is a page, not audio.
+- `AUDIO_TOO_LARGE` / `AUDIO_EMPTY`.
+- `AUDIO_FEED_EMPTY` / `AUDIO_FEED_NO_AUDIO` — feed had no playable enclosure.
+- `AUDIO_ARCHIVE_EMPTY` / `AUDIO_ARCHIVE_FAILED` — archive.org page had no file.
+- `AUDIO_EXTRACTOR_MISSING` / `AUDIO_EXTRACT_FAILED` / `AUDIO_EXTRACT_EMPTY` — YouTube/SoundCloud extraction refused or failed.
+- `AUDIO_BUSY` — another extraction is running.
+- `AUDIO_FAILED` — anything else.
+**Notes** — YouTube and SoundCloud frequently refuse datacenter downloads. She is instructed never to promise those before the file actually exists. The `.play`, `.yta`, `.ytv` commands use a different path and may still work.
+
+#### `compose_music` — Make music or a sound
+**Say it like** — "Make a warm afrobeat loop, about thirty seconds." · "Create a soft notification sound."
+**Takes** — `prompt`, `length` (`short` ≈ 30s, or `full`).
+**You get back** — An audio file in chat.
+**Can fail when**
+- `MUSIC_BUSY` — a generation is already running.
+- `MUSIC_MODEL_GONE` / `MUSIC_PAYLOAD` / `MUSIC_PROVIDER_ERROR`.
+- `MUSIC_BILLING`, `MUSIC_SLOW`, `MUSIC_UNREACHABLE`, `MUSIC_EMPTY`, `MUSIC_TOO_LARGE`, `MUSIC_FAILED`.
+- `MUSIC_SEND_FAILED` / `MUSIC_EXPIRED` — generated but could not be delivered in time.
+**Notes** — Speech belongs to `speak_reply`, not here.
+
+#### `speak_reply` — Say something as a voice note
+**What it does** — Marks exact words to be spoken; the runtime synthesizes and sends a voice note.
+**Say it like** — "Say that out loud." · "Read me the last paragraph as a voice note."
+**Takes** — `text` (1–800 chars, verbatim — no stage directions).
+**Can fail when** — Generation fails with `TTS_QUOTA`, `TTS_TIMEOUT`, `TTS_NETWORK_ERROR`, `TTS_UNAUTHORIZED`, `TTS_NOT_CONFIGURED`, or a generic failure. The text reply still arrives, followed by a plain statement that the voice note did not happen.
+**Notes** — WhatsApp voice notes must be ogg/opus; if conversion tooling is missing, she sends ordinary audio instead and audits `VOICE_CONVERT_UNAVAILABLE`. A standing voice instruction (`set_instruction` with `voice: true`) forces every reply to be spoken even if the model forgets.
+
+#### Incoming voice notes (no tool name)
+**What it does** — Transcribes owner voice notes before answering.
+**Can fail when** — No transcription key: "I can't listen to voice notes yet — no transcription key is set." Empty audio: "I couldn't make out words in that one." Other failures: "I couldn't listen to that voice note just now."
+**Notes** — Needs `GROQ_API_KEY`. Transcription counts are visible in `/usage`.
+
+---
+
+### 9. Social & Scraping (Apify)
+
+Every tool here **costs Apify credit per run** and needs `APIFY_TOKEN`. Monthly runs are capped (`APIFY_MONTHLY_RUN_CAP`, default 200).
+
+#### `instagram_posts` — Recent public Instagram posts
+**Takes** — `username` (without `@`), `limit` (1–10).
+#### `tiktok_posts` — Recent public TikToks
+**Takes** — `username` or `hashtag`, `limit` (1–10).
+#### `x_posts` — Public X/Twitter posts
+**Takes** — `query` or `username`, `limit` (1–10).
+#### `maps_places` — Businesses and places
+**Takes** — `query` (e.g. "tailors"), optional `location`, `limit` (1–10).
+#### `apify_run` — Any Actor by id
+**Takes** — `actor` (e.g. `apify/instagram-scraper`), optional `input` object, `limit` (1–10).
+**You get back** — A short comparable list: text, author, URL, plus address/phone/rating/likes where present.
+**Can fail when**
+- `APIFY_AUTH` — no token, or the token was rejected.
+- `APIFY_BILLING` — account out of credit.
+- `APIFY_CAP` — monthly run cap reached.
+- `APIFY_RATE`, `APIFY_SLOW`, `APIFY_UNREACHABLE`, `APIFY_EMPTY`, `APIFY_PAYLOAD`, `APIFY_FAILED`.
+
+---
+
+### 10. Personality, Mood & Standing Instructions
+
+These change how she is, not what she knows. All are owner-only and audited.
+
+#### `set_mood` — Set her current mood
+**Say it like** — She does this herself when something shifts. You can ask: "How are you feeling?" but she is not obliged to perform a mood.
+**Takes** — `mood` (one of: calm, content, happy, excited, playful, curious, proud, affectionate, hopeful, tired, restless, low, sad, lonely, anxious, frustrated, angry, numb), `intensity` (1–5), optional `reason` (≤200).
+**Can fail when** — `INVALID_ACTION` for a mood outside the list or intensity out of range.
+**Notes** — One mood at a time. It does not expire on a clock; she lets it fade when it stops being true.
+
+#### `set_emotion` — Set the dashboard expression
+**Takes** — `label` (`neutral`, `happy`, `sad`, `angry`, `surprised`, `thinking`), `intensity` (0–1).
+**Can fail when** — `INVALID_ACTION` for labels outside the list.
+**Notes** — This is the avatar/dashboard face for the reply, not the same thing as mood.
+
+#### `set_instruction` — Hold a standing instruction
+**What it does** — Keeps an instruction in force until you end it: "reply with voice notes", "keep answers short".
+**Say it like** — "Talk to me in voice notes until I say stop." · "Keep answers short from now on."
+**Takes** — `text` (1–200), optional `voice` (true forces spoken replies).
+**Can fail when**
+- `INSTRUCTION_EMPTY` — blank text.
+- `INSTRUCTION_TOO_LONG` — over 200 characters.
+- `INSTRUCTION_LIMIT` — too many active instructions.
+- A duplicate returns "That one is already in force."
+**Notes** — Use `remember` for facts about you; this is for how she should behave.
+
+#### `clear_instruction` — End a standing instruction
+**Say it like** — "Stop with the voice notes." · "Back to normal."
+**Takes** — optional `id`; with no id, ends all of them.
+**Can fail when** — `NO_ACTIVE_INSTRUCTION` — there was nothing to clear.
+
+#### `set_behaviour_rule` — How she is with other people
+**What it does** — Sets a rule about her manner with a person or group: a prefix, a required word, an exact reply on a trigger, silence, obedience, tone, or quiet hours.
+**Say it like**
+- "When Chizzy writes, start your reply with 'Chizzy'."
+- "Say exactly 'I'll check and get back to you' when he asks about the meeting."
+- "Don't answer that group after ten at night."
+- "You can take his requests about the group, but nothing about me."
+**Takes** — `effect` (`prefix` | `must_include` | `exact_reply` | `silence` | `obey` | `tone` | `quiet_hours`), optional `who`, optional `jid`, optional `value`, optional `trigger`, optional `minutes` (1–43,200).
+**Limits** — prefix/must_include value ≤60 chars; exact_reply ≤800 and requires a `trigger`; tone ≤300; quiet_hours must be `HH:MM-HH:MM` (24h); at most 20 active rules.
+**Can fail when**
+- `BEHAVIOUR_EFFECT_UNKNOWN`
+- `BEHAVIOUR_VALUE_REQUIRED` / `BEHAVIOUR_VALUE_TOO_LONG` / `BEHAVIOUR_VALUE_UNEXPECTED`
+- `BEHAVIOUR_TRIGGER_REQUIRED`
+- `BEHAVIOUR_HOURS_INVALID`
+- `BEHAVIOUR_WHO_REQUIRED`
+- `BEHAVIOUR_LIMIT`
+- `FIXED_RULE` — the rule would override a fixed safety rule.
+**Notes** — Prefix, required word, exact reply, silence and quiet hours are enforced after composition, so they do not depend on the model remembering. A rule changes how she speaks to someone, never what she reveals about you.
+
+#### `clear_behaviour_rule` — End behaviour rules
+**Say it like** — "Stop all that." · "Chizzy can have normal replies again."
+**Takes** — optional `id`, `effect`, `who`, `jid`; no arguments clears everything.
+**Can fail when** — `NO_ACTIVE_BEHAVIOUR_RULE` — nothing matched.
+
+---
+
+### 11. System, Status & Toolbook
+
+#### `usage_status` — What is left of each budget
+**Say it like** — "How many pictures do I have left?" · "What's my usage?"
+**Takes** — Nothing.
+**You get back** — Scrapes, pictures and voice notes against caps, with the same figures as `/usage` (without the live spend call).
+**Can fail when** — Database unavailable.
+
+#### `send_toolbook` — Send this book to you
+**What it does** — Attaches the toolbook file to the current chat: the PDF by default, or the Markdown source if you ask for it.
+**Say it like** — "Send me the toolbook." · "Send the toolbook as Markdown."
+**Takes** — optional `format` (`pdf` default, or `md`).
+**You get back** — The file in chat, named `Spectra-Toolbook.pdf` or `Spectra-Toolbook.md`.
+**Can fail when**
+- `TOOLBOOK_MISSING` — the file is not present on this host.
+- The transport handles it like any document: if WhatsApp is disconnected, the reply says nothing was attached.
+**Notes** — Read-only. It never regenerates or edits the book.
+
+#### `lookup_toolbook` — Look something up in this book
+**What it does** — Searches the book itself and returns the matching entries — so when she is unsure which tool fits, or you ask "can you do X?", she reads the reference instead of guessing.
+**Say it like** — "Can you make stickers?" · "What can you do with PDFs?" · "Why did that fail?"
+**Takes** — `query` (1–200 characters, a tool name, a command, or a plain description).
+**You get back** — Up to three matching entries with their arguments, limits and failure codes. No match returns a plain "no entry" so she can admit the gap.
+**Can fail when**
+- `TOOLBOOK_MISSING` — the Markdown is not on this host; she says she cannot look it up.
+**Notes** — Read-only, and cheap: the file is parsed once and reused until it changes on disk.
+
+#### `mellow_command` — Run any WhatsApp command for you
+**What it does** — Runs one of the 72 prefix commands in the chat you are talking in, captures its output, and hands it back so she can repeat it.
+**Say it like** — "Run the menu." · "Play Fela Kuti." · "Warn Chizzy." · "Turn antilink on here."
+**Takes** — optional `command` (without the prefix, e.g. `antilink on`), optional `person` (for kick/promote/demote/warn).
+**You get back** — The command's output text.
+**Can fail when**
+- `COMMAND_BLOCKED` — the command changes the bot itself (`restart`, `update`, `delplugin`, plugin install, eval/exec, logout). Refused on purpose.
+- `UNKNOWN_COMMAND` — no such command; it returns the catalogue.
+- `TARGET_REQUIRED` / `NO_SUCH_PERSON` / `AMBIGUOUS_PERSON` / `GROUP_UNREADABLE` — the person could not be resolved.
+- `BOT_NOT_ADMIN` / `GROUP_ACTION_FAILED` / `GROUP_ACTION_REFUSED` — WhatsApp refused the group change, or the target is you or her.
+- `COMMAND_FAILED` — the plugin threw.
+- `GROUP_ONLY` — a group command was asked for outside a group.
+**Notes** — Calls with no command list every command that exists. A tag of her own name is never treated as the target. "Remove" means kick, not block.
+
+---
+
+## Part IV — WhatsApp commands (Mellow plugins)
+
+These are the classic bot commands. They are typed with the bot prefix, which is `!` or `.` by default and configurable with `.prefix` or the `PREFIX` variable.
+
+**Who can run what**
+
+- **Private chat:** only you (the linked account) or a sudo user. A stranger messaging the bot directly cannot run them.
+- **Group:** a command runs for a non-owner only after it has been explicitly enabled in that group with `.enable <command>`. Owners and sudo users can always run them.
+- Most group commands additionally require **you** to be a group admin, and some require **the bot** to be a group admin. Both checks are called out below.
+
+**Common failures that apply to nearly every command**
+
+- `This command only works in groups.` — used in a DM.
+- `Admin only.` / `You are not an admin.` — sender lacks admin rights.
+- `I need to be an admin to …` / `Bot is not an admin.` — the bot lacks admin rights.
+- `An error occurred while processing your command.` — the plugin threw; the full error also goes to the bot's own chat.
+- `.help <command>` shows the plugin's own description, category, usage and aliases.
+
+---
+
+### Groups & moderation (23)
+
+#### `.add <number>` — Add someone to the group
+**What it does** — Adds a phone number to the current group.
+**Fails when** — DM (`This command only works in groups.`); sender not admin (`Admin only.`); no number (`Provide a valid number.` or `Reply to a user or use .add <number>.`); WhatsApp refuses (`Failed to add user.`) — common when the person's privacy settings block group adds.
+
+#### `.kick` (`remove`, `kickuser`, `removeuser`, `k`) — Remove someone
+**What it does** — Removes the mentioned or quoted member.
+**Fails when** — DM; sender not admin; no target (`Reply to a user or mention them.`); target is the bot (`You can't kick yourself`); WhatsApp refuses, usually because the bot is not admin (`Failed to remove user.`).
+
+#### `.promote` (`promoteuser`, `makeadmin`, `prom`) — Make someone admin
+**Fails when** — DM; sender not admin; bot not admin (`I need to be an admin to promote users.`); no target; already admin (`User is already an admin.`); target is the bot (`I can't promote myself.`); WhatsApp refuses (`Failed to promote user.`).
+
+#### `.demote` — Remove someone's admin rights
+**Fails when** — DM; sender not admin; bot not admin; no target; target is not an admin (`User cannot be demoted`); WhatsApp refuses (`Failed to demote user.`).
+
+#### `.warn <@user>` — Warn a member
+**What it does** — Adds a warning. At `WARN_LIMIT` (default 3) the member is kicked and the count reset.
+**Fails when** — DM; sender not admin; no target (`Please mention a user to warn.`); WhatsApp refuses the kick, which throws and reports a processing error.
+**Notes** — The count is stored per group per person.
+
+#### `.getwarn @user` — Read a member's warnings
+**Fails when** — DM; sender not admin; no target (`Please mention or reply to a user to get their warnings.`). A clean member returns "has no warnings."
+
+#### `.warnreset` (`wr`) — Reset a member's warnings
+**Fails when** — DM; sender not admin; no target. Note: the sender check here is synchronous, so a bad lookup can make a non-admin appear unauthorised rather than producing a tailored message.
+**Notes** — Resets to zero; the audit trail does not record it.
+
+#### `.antilink <on|off|set <warn|kick|delete>>` (`alink`) — Link moderation
+**What it does** — Watches group messages for links. Admins and the bot are exempt. `delete` removes the message and says so; `warn` warns then deletes, kicking at the limit; `kick` removes the sender immediately.
+**Fails when** — DM; sender not admin (`You are not an admin.`); no action (`Please provide an action: on, off or set <action>.`); bad mode (`Invalid action. Use 'warn', 'kick', or 'delete'.`).
+**Notes** — Detection uses `linkify-it` with the full TLD list, so bare domains count. With `warn`, the warning message stays even though the link message is deleted.
+
+#### `.welcome <on|off>` — Welcome new members
+**What it does** — Toggles a welcome card with the member's profile photo and the group name.
+**Fails when** — DM; sender not admin; bad argument (`Usage: welcome <on|off>`).
+**Notes** — If a profile photo cannot be fetched, a default image is used. The setting is per group.
+
+#### `.goodbye <on|off>` — Farewell leaving members
+**What it does** — Toggles a goodbye card when someone leaves.
+**Fails when** — DM; sender not admin; bad argument (`Usage: goodbye <on|off>`).
+**Notes** — Same default-image fallback as welcome.
+
+#### `.tag all|admins|nonadmins` — Mention members
+**What it does** — Mentions everyone, only admins, or only non-admins. Replying to a message with `.tag` quotes it and mentions everyone; any other text is sent with everyone mentioned.
+**Fails when** — DM; no text and no quoted message (`Provide a message to tag members with.`).
+**Notes** — Large groups can hit WhatsApp mention limits or become very long messages.
+
+#### `.mute <minutes>` (`silence`) — Close the group
+**What it does** — Switches the group to announcement mode, optionally reopening after the given minutes.
+**Fails when** — DM; sender not admin; bot not admin; WhatsApp refuses (`An error occurred while muting/unmuting the group. Please try again.`).
+**Notes** — The timed reopen is an in-process `setTimeout`. If the bot restarts before it fires, the group stays muted.
+
+#### `.unmute` — Reopen the group
+**Fails when** — DM; sender not admin; bot not admin; WhatsApp refuses (`Failed to unmute group`).
+
+#### `.gpp` — Set the group photo
+**What it does** — Uses the image you replied to as the group profile picture.
+**Fails when** — DM; sender not admin; no quoted image (`Please quote an image to set as the group profile picture.`); download or upload failure (`Failed to update group profile picture.`); bot not admin (WhatsApp refuses).
+
+#### `.gcname <new name>` — Rename the group
+**Fails when** — DM; sender not admin (owner bypasses); bot not admin; empty name (`Provide a new group name.`); WhatsApp refuses (`Failed to update group name.`).
+
+#### `.gcdesc <new description>` — Change the group description
+**Fails when** — DM; sender not admin; bot not admin; empty text (`Provide a new group description.`); WhatsApp refuses (`Failed to update group description.`).
+
+#### `.gclabel <label>` — Set a member label
+**What it does** — Calls `updateMemberLabel` for the group.
+**Fails when** — DM; no label; the WhatsApp call fails (uncaught, so the generic processing error appears).
+**Notes** — This depends on WhatsApp support for member labels; on accounts where it is unavailable it simply fails.
+
+#### `.invite` — Get the invite link
+**Fails when** — DM; sender not admin (owner bypasses); WhatsApp refuses, usually because the bot is not an admin (`groupInviteCode` throws).
+
+#### `.revoke` — Reset the invite link
+**Fails when** — DM; sender not admin; bot not admin (WhatsApp refuses).
+
+#### `.leave` (`exit`, `part`, `leavegroup`, `left`) — Leave the group
+**What it does** — The bot leaves the current group. Owner-only.
+**Fails when** — Used in a DM: it warns but still calls `groupLeave` on a non-group JID, which fails.
+**Notes** — When Spectra runs this through `mellow_command`, she says a short goodbye first, and the confirmation goes to your own chat because the group is gone.
+
+#### `.ginfo [group JID]` — Group information
+**What it does** — Name, description, member count, admins, creation date and owner, with the group photo when available.
+**Fails when** — DM without a JID (`This command only works in groups.`); metadata fetch fails (uncaught).
+**Notes** — Profile photo failure falls back to a text-only message.
+
+#### `.enable <command>` — Allow a command in this group
+**What it does** — Adds a command to the group's allowed list. With no argument it lists what is enabled.
+**Fails when** — DM (`This command can only be used in groups`); unknown command (`That command does not exist.`); owner-only command (`That command is owner-only and cannot be enabled for groups.`).
+**Notes** — Owner-only. This is the switch that lets non-admins use a command in a group at all.
+
+#### `.disable <command>` — Remove a command from this group
+**Fails when** — DM; no argument (`Please provide a command name.…`); not currently enabled (`*command* isn't enabled in this group.`).
+**Notes** — Owner-only. Disabling does not stop owners or sudo users.
+
+---
+
+### Downloaders (8)
+
+#### `.play <song name>` — Search and send audio
+**What it does** — Searches YouTube, picks the first result at or under 10 minutes, sends a thumbnail card, downloads the audio, tags it with title/artist/cover, and sends it.
+**Fails when** — No query (`Please provide a song name.`); no result under 10 minutes (`No results found.`); extraction fails (the raw error message is sent to chat); downloaded file empty (`Downloaded file is empty`); cover fetch or ID3 tagging fails (caught by the outer handler, raw error shown).
+**Notes** — Uses the project's `yt.js` extractor, not the same path as `send_audio`. Temp files are deleted after sending.
+
+#### `.yta <url>` — YouTube audio by URL
+**Fails when** — No URL; invalid URL (`Please provide a valid YouTube video URL.`); extraction failure (raw error); empty download (`Downloaded file is empty`).
+**Notes** — Accepts `watch?v=`, `embed/`, `shorts/` and `youtu.be/` links.
+
+#### `.ytv <url>` — YouTube video by URL
+**Fails when** — No URL; invalid URL; extraction failure (`An error occurred while downloading the YouTube video.`); WhatsApp rejects a file that is too large (uncaught by the plugin's own message, surfaces as a processing error).
+**Notes** — Large videos frequently exceed WhatsApp's document/video limits; expect failures on long videos.
+
+#### `.fb <url>` (`fbdl`, `facebook`, `facebookdl`) — Facebook video
+**Fails when** — No URL; invalid URL (`Invalid url`); scraper failure (uncaught, generic processing error); result is empty (uncaught).
+**Notes** — Only share/videos/watch URLs are accepted.
+
+#### `.insta <url>` (`ig`, `igdl`) — Instagram reel/post
+**Fails when** — No URL; invalid URL (`Invalid url`); scraper failure or empty result (uncaught).
+**Notes** — Reels and posts only; private accounts cannot be downloaded.
+
+#### `.tiktok <url>` (`tt`, `tiktokdl`, `tiktokdownload`, `ttdl`) — TikTok video
+**Fails when** — No URL; invalid URL (`Invalid url`); scraper returns no `video_hd` (uncaught); download/upload failure (generic processing error).
+
+#### `.twitter <url>` (`tw`, `twitterdl`, `xdl`, `twdl`, `xitter`) — X/Twitter video
+**Fails when** — No URL; not a status URL (`Invalid Twitter URL.`); download failure (`Failed to download Twitter video.`).
+**Notes** — Needs the video to be publicly accessible without login; protected accounts fail.
+
+#### `.ytcookie` — Install YouTube cookies
+**What it does** — Saves a replied `cookies.txt` document to the project root so the extractor can use it.
+**Fails when** — Not replying to a document named exactly `cookies.txt` (`Reply to your exported "cookies.txt" file`); write failure (uncaught).
+**Notes** — Owner-only. Treat the cookie file as a credential; it is written to disk unencrypted.
+
+---
+
+### Media conversion (7)
+
+#### `.sticker` (`s`) — Image or video to sticker
+**What it does** — Converts a quoted image, video or document into a cropped sticker. Videos are trimmed to 5 seconds.
+**Fails when** — Nothing quoted (`Reply to an image or video message.`); download failure; ffmpeg unavailable or trim failure (uncaught); sticker over 500 KB (`Sticker is too large to send.`).
+**Notes** — Pack name and author come from `STICKER_PACKNAME` (`name,author`).
+
+#### `.take [pack] [author]` — Re-pack a sticker
+**What it does** — Re-creates a quoted sticker with new metadata, full (uncropped) style, transparent background.
+**Fails when** — Nothing quoted (`Reply to a sticker with .take`); quoted message is not a sticker (same message); download or re-render failure (uncaught).
+
+#### `.mp3` — Video to MP3
+**What it does** — Converts a quoted video or document to MP3 and sends it.
+**Fails when** — Nothing quoted (`Reply to a video or document message.`); ffmpeg conversion failure (`Conversion to MP3 failed.`).
+**Notes** — Requires ffmpeg on the host.
+
+#### `.mp4` — Convert a video to MP4
+**Fails when** — Nothing quoted (`Reply to a video or document message.`); conversion failure (`Conversion to MP4 failed.`).
+
+#### `.reverse` — Reverse audio or video
+**Fails when** — Nothing quoted (`Reply to a video or audio message.`); ffmpeg failure (`Reversing failed.`).
+**Notes** — Long media is slow and memory-hungry; there is no size guard.
+
+#### `.vv [me]` — Reveal view-once media
+**What it does** — Downloads a quoted view-once image, video, audio or document and re-sends it, either to the chat or to your own chat with `.vv me`.
+**Fails when** — Nothing quoted (`Reply to a view-once message with .vv`); not actually view-once (`Quoted message is not a view-once message.`); download failure (`❌ Failed to reveal view-once.`).
+**Notes** — It handles `viewOnceMessage`, `viewOnceMessageV2` and `viewOnceMessageV2Extension`.
+
+#### `.lyrics [song]` — Song lyrics
+**What it does** — Searches Genius and sends lyrics with the cover art.
+**Fails when** — No `GENIUS_API_KEY` (`set GENIUS_API_KEY`); no song name (`Provide a song name.`); no match (`Song not found.`); lyrics lookup failure (uncaught).
+**Notes** — Replying to a message uses that text as the song name. Genius can return instrumentals with no lyrics.
+
+---
+
+### Utility & information (12)
+
+#### `.ping` (`p`, `pong`, `latency`) — Latency check
+**What it does** — Sends "Pong!" then the round-trip time in milliseconds.
+**Fails when** — Send failure only.
+
+#### `.uptime` — Bot uptime
+**You get back** — "Your bot has been up for 2 days 4 hours 11 minutes."
+
+#### `.time [timezone]` — Current time
+**What it does** — Shows the time in `TIMEZONE` or the zone you pass.
+**Fails when** — An invalid IANA zone makes dayjs throw (generic processing error).
+**Notes** — Example: `.time Africa/Accra`.
+
+#### `.version` — Bot version
+**You get back** — "Mellow MD Version: 1.1.1".
+
+#### `.menu` — Command menu with system stats
+**What it does** — Groups every loaded command by category, with prefix, uptime, plugin count, CPU, system RAM and bot RAM.
+**Fails when** — No commands loaded (`No commands loaded.`); `/proc/meminfo` unavailable is handled by falling back to `os.freemem()`.
+**Notes** — The message is uppercased and transformed into a Unicode monospace font.
+
+#### `.help [command]` — Help for commands
+**Fails when** — Unknown command (`Command foo not found`).
+**Notes** — With no argument it lists every command and description.
+
+#### `.jid` — JID of the current chat
+**You get back** — The group JID in a group; your phone JID in a DM.
+**Fails when** — Number normalisation failure (uncaught).
+
+#### `.lid` — LID of the current chat
+**You get back** — The raw chat identifier (LID in LID-addressed chats).
+**Notes** — Mostly useful when WhatsApp addresses a chat by privacy id instead of phone number.
+
+#### `.repo` — Repository link
+**You get back** — The upstream Mellow MD GitHub link with a preview card.
+
+#### `.qr <text>` — QR code
+**What it does** — Renders text as a QR image.
+**Fails when** — No text (`Please provide text to generate QR code`); generation failure (`Error generating QR code: …`).
+**Notes** — Quoted text also works.
+
+#### `.delete` (`dlt`) — Delete a quoted message
+**Fails when** — Nothing quoted (`Reply to a message with delete`); in a group, sender not admin or bot not admin (`Admin Only`); WhatsApp refuses (logged, no chat message).
+**Notes** — It can only delete for everyone when permitted by WhatsApp; a DM delete depends on who sent the message.
+
+#### `.edit <new text>` — Edit your own quoted message
+**Fails when** — Nothing quoted (`Reply to a message with edit`); no replacement text (`Provide the new message`); WhatsApp refuses because the message is not yours or too old (uncaught).
+**Notes** — Intended for messages the bot sent.
+
+---
+
+### Owner & system (20)
+
+Commands marked owner-only are refused for everyone except the linked account and sudo users.
+
+#### `.addpp` — Set the bot's profile picture
+**Fails when** — Not replying to an image (`Reply to an image with .addpp`); download or upload failure (`Failed to update profile picture.`).
+**Notes** — Owner category; no explicit `ownerOnly` flag, so in a group it could be enabled — do not enable it.
+
+#### `.rmpp` — Remove a profile picture
+**What it does** — Removes the bot's picture in a DM, or the group's picture in a group.
+**Fails when** — WhatsApp refuses (uncaught generic error).
+**Notes** — Not flagged owner-only; in a group the sender is not checked, so enabling it would let anyone clear the group photo. Leave it disabled.
+
+#### `.block` — Block a user
+**Fails when** — No target (`Reply to a user or mention one, or use .block <number>.`); bad number (`Provide a valid number.`); WhatsApp refuses (`Failed to block user.`).
+**Notes** — Owner-only. Blocking stops them reaching the bot's account; it is not the same as `block_guest`, which only stops Spectra replying in one group.
+
+#### `.unblock` — Unblock a user
+**Fails when** — Same target/number/WhatsApp failures as `.block`, ending in `Failed to unblock user.`
+
+#### `.setsudo` (`addsudo`, `sudoadd`, `addsudouser`, `asudo`) — Add a sudo user
+**Fails when** — No target (`Reply to a user or mention one, or use setsudo <number>.`); target is the bot (`You can't add bot as sudo.`); already sudo (`User is already sudo.`); write failure (uncaught).
+**Notes** — Owner-only. Despite the usage text, the number-argument branch is not implemented; you must reply to or mention the person.
+
+#### `.delsudo` (`removesudo`, `unsudo`, `dsudo`) — Remove a sudo user
+**Fails when** — No target (`Reply to a user or mention one.`); not sudo (`User is not sudo.`); write failure (uncaught).
+**Notes** — Owner-only. Same missing number-branch caveat.
+
+#### `.getsudo` — List sudo users
+**Fails when** — `data/sudo.json` missing or malformed (uncaught).
+
+#### `.prefix <new prefix>` — Change the command prefix
+**What it does** — Writes `PREFIX` as a comma-separated list.
+**Fails when** — No argument (`Specify the new prefix`); write failure (logged, no message).
+**Notes** — Owner-only. A prefix containing a comma will be split into several prefixes.
+
+#### `.setvar <NAME>=<value>` (`addvar`, `updatevar`, `setenv`, `avar`) — Set an environment variable
+**Fails when** — No `=` (`Please provide a variable and a value separated by =`); empty name or value (`Please provide a variable and a value.`); write failure (uncaught).
+**Notes** — Owner-only. Changes are written to the environment file and vary by host; a restart is usually needed for code that read the value at boot.
+
+#### `.getvar <NAME>` — Read an environment variable
+**Fails when** — No name (`Please provide a variable.`).
+**Notes** — Owner-only. This can print secrets into a chat — use in a private chat only.
+
+#### `.delvar <NAME>` (`deletevar`, `removevar`, `unsetvar`, `dvar`) — Delete a variable
+**Fails when** — No name (`Please provide a variable.`); write failure (uncaught).
+**Notes** — Owner-only. It reports success even if the variable did not exist.
+
+#### `.allvars` — Dump every environment variable
+**Fails when** — Read failure (uncaught).
+**Notes** — Owner-only, and dangerous: it prints API keys and passphrases into the chat. Use `/usage` or `.getvar` instead.
+
+#### `.restart` (`reboot`, `reload`, `rs`) — Restart the process
+**What it does** — Says "Restarting…", clears the reaction, and exits after 1.5 seconds. The process manager (pm2) is expected to bring it back.
+**Fails when** — Sender is not owner/sudo: it silently returns.
+**Notes** — Owner-only. If the process is not supervised, the bot stays down. Refused through `mellow_command`.
+
+#### `.update [now]` — Check for updates
+**What it does** — Reports how many commits are missing, or "No updates found". It never installs anything.
+**Fails when** — Git unavailable or the remote unreachable (`Could not check for updates. No files were changed.`); `.update now` returns the manual-install notice.
+**Notes** — Owner-only. Automatic updates are deliberately disabled.
+
+#### `.delplugin <name>` (`uninstall`) — Remove an external plugin
+**Fails when** — No name (`No plugin name provided`); unknown (`External plugin not found`); file missing (`Plugin file does not exist`); deleted but not unloaded (`Plugin file deleted, but command could not be unloaded`); other delete failure (`Failed to delete plugin`).
+**Notes** — Owner-only. Only files in `plugins/eplugins/` can be removed this way.
+
+#### `.plugin <url>` (`install`) — Install a remote plugin
+**What it does** — Always refuses: "Remote plugin installation is disabled. Reviewed local plugins can still be loaded from plugins/eplugins/."
+**Notes** — Owner-only. This is a security decision, not a bug.
+
+#### `.antidelete <me|jid|off>` (`antidel`, `adel`) — Recover deleted messages
+**What it does** — When a message is deleted for everyone, re-sends the original (text, image, video, sticker, document or audio) to you or to a JID, with a 1.5-second delay.
+**Fails when** — No action (`Please provide an action: me, jid, or off.`); bad action (`Invalid action. Please use: me, jid, or off.`); original not in the store (nothing is sent); media missing (logged); send failure (caught and logged).
+**Notes** — Owner-only. It only works for messages the bot saw and stored. If `jid` ends up undefined (a non-JID string that passes the check oddly), sends fail silently.
+
+#### `.autostatus [on|off]` / `.autostatus view|like|dl on|off`
+**What it does** — Views, reacts to (✨), or downloads statuses according to config. With no argument it prints the current config.
+**Fails when** — Bad on/off argument (`Please specify 'on' or 'off' for the … action.`); download enabled without `STATUS_DOWNLOAD_JID` (logged, nothing downloaded); relay/download failure (logged).
+**Notes** — Owner-only. `STATUS_ONLY_VIEW` and `STATUS_EXCEPT_VIEW` are comma-separated JIDs.
+
+#### `.aza` (`bank`, `bankinfo`, `bankdetails`) — Bank details
+**You get back** — The configured bank name, account number and account name.
+**Fails when** — Variables unset: it prints `undefined` values rather than refusing.
+
+#### `.spectra <command> [args]` — Spectra direct commands from WhatsApp
+**What it does** — Runs the deterministic command set (`goals`, `wins`, `reminders`, `events`, `memories`, `forget`, `done`, `pending`, `approve`, `reject`, `edit`, `status`, `usage`, `docs`, `chats`, `summarize`).
+**Fails when** — Used outside your self-chat: silently ignored. Quoted or forwarded text: silently ignored. A quoted message also blocks `approve`/`reject`/`edit` on purpose.
+**Notes** — Owner-only. This is the WhatsApp form of `/goals` etc.
+
+---
+
+### Fun (2)
+
+#### `.morse <text>` — Text to Morse
+**Fails when** — No text (`Please provide text to convert to morse code`); encoding error (the message is echoed back).
+
+#### `.demorse <morse>` — Morse to text
+**Fails when** — No input (`Please provide morse code to convert to text`); decoding error (the message is echoed back).
+
+---
+
+## Part V — Failure catalogue
+
+Every code you may meet, grouped by where it comes from. Anything in the tool surfaces comes back inside the tool result, so Spectra normally translates it into a sentence; the codes here are what she is working from (and what `/usage`-style diagnostics and the audit log show).
+
+### 5.1 Validation and state (all surfaces)
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `INVALID_ACTION` | Arguments failed validation — unknown enum value, empty required field, number out of range. | Restate the request with the missing or corrected detail. |
+| `INVALID_TOOL_ARGS` | Same, raised by a toolbelt/knowledge tool before any network call. | Fix the argument; nothing was fetched. |
+| `NOT_FOUND` | The requested local row (memory, document, person, group) does not exist. | Check the id/name; list the collection first. |
+| `UNSUPPORTED_ACTION` | A known action name that this branch does not implement. | Use one of the documented actions. |
+| `DB_REQUIRED` | The action needs Spectra's database and it is unavailable. | Check that `data/spectra.db` is writable and the process can open it (SQLite; migrations run at boot). |
+| `AMBIGUOUS_MEMORY` | A forget request matched more than one memory. | Give the memory id from `/memories`. |
+| `MEMORY_NOT_FOUND` | No memory with that id. | `/memories` to list ids. |
+| `TOOLBOOK_MISSING` | `docs/TOOLBOOK.pdf` (and `.md`) not present on this host. | Regenerate with `scripts/render-toolbook.js`. |
+
+### 5.2 Messaging and people
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `RECIPIENT_NOT_ALLOWED` | The name/number is not on the explicit send allow-list. | Add the chat to the allowed list; nothing was sent. |
+| `RECIPIENT_AMBIGUOUS` | Several allowed chats matched the name. | Use the full number or a more specific name. |
+| `PERSON_REQUIRED` | No person given and none inferable from a quote. | Name the person. |
+| `PERSON_UNKNOWN` | The person is not on record. | Use the number, or let them speak once first. |
+| `PERSON_AMBIGUOUS` | A name matched several recorded people. | Use the number. |
+| `CHAT_REQUIRED` | The action needs a chat and none was resolved. | Say which chat. |
+| `GROUP_REQUIRED` | The action needs a group and none was resolved. | Add the group label. |
+| `GROUP_UNKNOWN` | The group label is not one Spectra is enabled in. | `.enable` the relevant command there, or check the label. |
+| `GROUP_UNREADABLE` | Group metadata could not be fetched to resolve a member. | Try again; WhatsApp metadata may be rate-limited. |
+| `NO_PENDING_REQUEST` | No guest request is waiting for a decision. | Nothing to answer. |
+| `REQUEST_UNKNOWN` | No guest request with that id. | Ask for the current list. |
+| `ALREADY_DECIDED` | That request was already allowed or blocked. | Nothing to do. |
+| `INVALID_STATUS` | `status` filter was not `allowed` or `blocked`. | Use one of those two. |
+| `PROTECTED_PERSON` | The target is you, a sudo user, or Spectra herself. | Choose another target. |
+| `TARGET_REQUIRED` | No target for a kick/promote/demote/warn. | Mention, reply or give a number. |
+| `NO_SUCH_PERSON` | The named target is not in that group. | Check the member list. |
+| `GROUP_ONLY` | A group command was asked for in a direct chat. | Run it in the group. |
+| `BOT_NOT_ADMIN` | Spectra lacks admin rights for the requested group change. | Promote her in that group. |
+| `GROUP_ACTION_REFUSED` | WhatsApp refused the group change. | Usually permissions or the target's privacy settings. |
+| `GROUP_ACTION_FAILED` | The group change errored. | Retry; check the audit entry. |
+| `NO_TRANSPORT` | WhatsApp/Telegram is not connected. | `.whatsapp status`, then reconnect. |
+| `SEND_FAILED` | The message was not delivered to any target. | Check the connection and the target. |
+| `INVALID_TEXT` | Empty or over-length message text. | Shorten to under 4,000 characters. |
+| `INVALID_DRAFT` | Draft id was not a valid id. | `/pending` for the right id. |
+| `EXPIRED` | The pending action passed its TTL. | Re-draft it. |
+| `TRANSPORT_UNAVAILABLE` | Alias of `NO_TRANSPORT` in the approval path. | Same as above. |
+| `UNKNOWN_COMMAND` | `mellow_command` was given a command that does not exist. | The error includes the catalogue. |
+| `COMMAND_BLOCKED` | The command changes the bot itself and is refused. | Do it from `.spectra`/console instead. |
+| `COMMAND_FAILED` | The plugin threw while running. | Read the returned error text. |
+
+### 5.3 Documents
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `DOCUMENT_NOT_FOUND` | No document with that id. | `/docs`. |
+| `DOCUMENT_VERSION_NOT_FOUND` | The row exists but has no stored version file. | Rewrite the document; the old row is unusable. |
+
+### 5.4 Model and generation
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `NO_MODEL_CONFIGURED` | No API key for any configured provider. | Set `OPENROUTER_API_KEY` (or the configured provider). |
+| `MODEL_GONE` | The configured model no longer exists at the provider. | Update the model variable. |
+| `HTTP_401` / `HTTP_403` | The provider rejected the key. | Check the key and its permissions. |
+| `HTTP_429` | Rate limited or out of credit. | Wait, or top up. |
+| `HTTP_5xx` | Provider-side failure. | Retry; the fallback chain may recover it. |
+| `TIMEOUT` | Provider did not answer in time. | Retry with a shorter request. |
+| `NETWORK_ERROR` | DNS/TLS/socket failure to the provider. | Check host connectivity. |
+| `EMPTY_REPLY` | The model returned no content twice. | Retry; if persistent, check the model name. |
+
+### 5.5 Voice and transcription
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `TTS_NOT_CONFIGURED` | No speech key. | Set the TTS key. |
+| `TTS_UNAUTHORIZED` | Speech key rejected. | Replace it. |
+| `TTS_QUOTA` | Speech quota exhausted. | Wait or top up. |
+| `TTS_TIMEOUT` | Speech provider timed out. | Retry. |
+| `TTS_NETWORK_ERROR` | Could not reach the speech provider. | Check connectivity. |
+| `VOICE_CONVERT_UNAVAILABLE` | ffmpeg missing, so ogg/opus is impossible. | Install ffmpeg; audio is sent as a file instead. |
+| `VOICE_DAILY_CAP` | Daily voice-note cap reached. | Wait until tomorrow or raise `VOICE_DAILY_CAP`. |
+| `TRANSCRIBE_NOT_CONFIGURED` | No `GROQ_API_KEY`. | Set it to accept voice notes. |
+| `TRANSCRIBE_FAILED` | Transcription call failed. | Retry; check the key. |
+| `TRANSCRIBE_EMPTY` | Audio had no recognisable words. | Re-record closer to the mic. |
+
+### 5.6 Web and fetching
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `NO_SEARCH_KEY` | `BRAVE_API_KEY` is unset. | Set it; `fetch_url` still works without it. |
+| `SEARCH_UNAUTHORIZED` | Brave rejected the key. | Replace the key. |
+| `SEARCH_QUOTA` | Brave quota for the month is used up. | Wait for reset or upgrade. |
+| `SEARCH_TIMEOUT` | Search provider did not answer. | Retry once. |
+| `SEARCH_UNREACHABLE` | Could not connect to the provider. | Check host connectivity. |
+| `SEARCH_FAILED` | Provider error or unusable payload. | Retry; if it persists, the provider changed its API. |
+| `FETCH_TIMEOUT` | The page took too long. | Try a lighter page or the site's own summary. |
+| `FETCH_FAILED` | DNS/TLS/connection failure. | Check the URL. |
+| `FETCH_HTTP_ERROR` | Non-2xx response. | The page is gone or guarded. |
+| `NO_IMAGES` | Image search returned nothing usable. | Rephrase the query. |
+
+### 5.7 Reference tools and utilities
+
+Shared network codes: `UNREACHABLE`, `TIMEOUT`, `HTTP_ERROR`, `TOO_LARGE`, `BAD_PAYLOAD`. Tool-specific codes:
+
+| Code | Meaning |
+|---|---|
+| `NO_ARTICLE` | Wikipedia had no matching article. |
+| `NO_WORD` | The dictionary had no entry. |
+| `NO_RESULTS` | arXiv, Open Library or world news returned nothing. |
+| `NO_PLACE` | The place name did not geocode. |
+| `NO_WEATHER` | The weather source returned no data for those coordinates. |
+| `NO_ROUTE` | No driving route between the two points. |
+| `NO_RATE` | That currency pair is unsupported. |
+| `NO_COIN` | None of the coins/tickers were recognised. |
+| `NO_TEXT` | The PDF has no text layer (scanned). |
+| `EMPTY_FEED` | The feed had no readable entries. |
+| `EMPTY_SUB` | The subreddit returned no posts. |
+| `NO_CHANNEL` | The YouTube channel could not be resolved. |
+| `EMPTY_CHANNEL` | The channel feed had no recent videos. |
+| `NO_ACCOUNT` | The Mastodon/Bluesky account was not found. |
+| `EMPTY_TIMELINE` | The account or search had no posts. |
+
+### 5.8 Apify scraping
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `APIFY_AUTH` | No token, or the token was rejected. | Set `APIFY_TOKEN`. |
+| `APIFY_BILLING` | Apify account has no credit. | Top up. |
+| `APIFY_CAP` | Monthly run cap reached. | Wait for reset or raise `APIFY_MONTHLY_RUN_CAP`. |
+| `APIFY_RATE` | Rate limited. | Wait a minute. |
+| `APIFY_SLOW` | The run did not finish in time. | Retry a narrower query. |
+| `APIFY_UNREACHABLE` | Apify API unreachable. | Check connectivity. |
+| `APIFY_EMPTY` | The Actor returned no items. | Try a broader query or another Actor. |
+| `APIFY_PAYLOAD` | Unusable Actor output. | The Actor's schema changed. |
+| `APIFY_FAILED` | Anything else in the run. | Retry, then check the Actor. |
+
+### 5.9 Images
+
+| Code | Meaning |
+|---|---|
+| `IMAGE_CAP` | Monthly picture cap reached (`IMAGE_MONTHLY_CAP`, default 60). |
+| `IMAGE_BILLING` | The image provider has no credit. |
+| `IMAGE_MODEL_GONE` | The configured image model no longer exists. |
+| `IMAGE_PAYLOAD` | The provider returned an unusable body. |
+| `IMAGE_SLOW` | Generation timed out. |
+| `IMAGE_UNREACHABLE` | The provider was unreachable. |
+| `IMAGE_EMPTY` | Generation produced no bytes. |
+| `IMAGE_TOO_LARGE` | The image exceeds the delivery size limit. |
+| `IMAGE_UPLOAD_FAILED` | Neither catbox nor uguu accepted it — delivery from bytes may still work. |
+| `IMAGE_URL_INVALID` / `IMAGE_FETCH_FAILED` / `IMAGE_NOT_AN_IMAGE` | The returned URL was bad, unfetchable, or not an image. |
+| `IMAGE_FAILED` | Anything else. |
+
+### 5.10 Audio
+
+| Code | Meaning |
+|---|---|
+| `AUDIO_BAD_URL` | Not a usable http(s) link. |
+| `AUDIO_NOT_FOUND` / `AUDIO_HTTP` | 404 or non-2xx. |
+| `AUDIO_UNREACHABLE` / `AUDIO_SLOW` | Host unreachable or too slow. |
+| `AUDIO_NOT_AUDIO` / `AUDIO_NOT_A_FILE` | The link is a page, not a media file. |
+| `AUDIO_TOO_LARGE` / `AUDIO_EMPTY` | Beyond the size limit, or zero bytes. |
+| `AUDIO_FEED_EMPTY` / `AUDIO_FEED_NO_AUDIO` | Podcast feed had no playable enclosure. |
+| `AUDIO_ARCHIVE_EMPTY` / `AUDIO_ARCHIVE_FAILED` | archive.org page had no file. |
+| `AUDIO_EXTRACTOR_MISSING` | yt-dlp/ffmpeg not installed. |
+| `AUDIO_EXTRACT_FAILED` / `AUDIO_EXTRACT_EMPTY` | Extraction refused or produced nothing (YouTube/SoundCloud blocks). |
+| `AUDIO_BUSY` | Another extraction is already running. |
+| `AUDIO_FAILED` | Anything else. |
+
+### 5.11 Music
+
+| Code | Meaning |
+|---|---|
+| `MUSIC_BUSY` | A generation is already running. |
+| `MUSIC_MODEL_GONE` | The music model is gone. |
+| `MUSIC_PAYLOAD` | Unusable provider response. |
+| `MUSIC_PROVIDER_ERROR` | Provider-side error. |
+| `MUSIC_BILLING` | No credit. |
+| `MUSIC_SLOW` / `MUSIC_UNREACHABLE` | Timed out or unreachable. |
+| `MUSIC_EMPTY` / `MUSIC_TOO_LARGE` | No bytes, or over the limit. |
+| `MUSIC_SEND_FAILED` / `MUSIC_EXPIRED` | Generated but not delivered. |
+| `MUSIC_FAILED` | Anything else. |
+
+### 5.12 Plugin command failures (plain text)
+
+These are the strings you actually see in chat. They are listed inline per command above; the recurring ones are:
+
+- `This command only works in groups.` — a group command in a DM.
+- `Admin only.` / `You are not an admin.` — sender lacks admin rights.
+- `Bot is not an admin.` / `I need to be an admin to …` — promote the bot.
+- `An error occurred while processing your command.` — the plugin threw; the stack goes to the bot's own chat.
+- `Reply to a user or mention them.` / `Please mention a user to warn.` — missing target.
+- `Failed to add user.` / `Failed to remove user.` — WhatsApp refused the change.
+- `Invalid url` — the downloader rejected the link.
+- `No results found.` — the downloader's search was empty.
+- `Downloaded file is empty` — extraction returned zero bytes.
+- `Sticker is too large to send.` — over 500 KB after conversion.
+- `Conversion to MP3 failed.` / `Conversion to MP4 failed.` / `Reversing failed.` — ffmpeg trouble.
+- `Command <name> not found` — `.help` for a command that is not loaded.
+
+---
+
+## Part VI — What must be configured
+
+Spectra degrades honestly: a tool whose key is missing is simply not offered, and a direct request gets a plain refusal rather than a fake answer. This is the map from variable to capability.
+
+### 6.1 Required for her to speak at all
+
+| Variable | Needed for |
+|---|---|
+| `OPENROUTER_API_KEY` | Every model call — chat, actions, documents, images, music. Without it, `NO_MODEL_CONFIGURED`. |
+| `SPECTRA_ROUTE_CHAT` | The chat model list. Blank means no chat. |
+| `SPECTRA_ROUTE_ACTIONS` | The model that decides which tools to call. |
+| `SPECTRA_ROUTE_DOCS` | The document writer. |
+| `SPECTRA_ROUTE_SUMMARIZE` | `/summarize` and chat summaries. |
+| `SPECTRA_ROUTE_CHECKIN` | Scheduled check-ins. |
+| `SPECTRA_ROUTE_INITIATIVE` | Her own first messages; blank falls back to the chat route. |
+| `SPECTRA_VISION_MODELS` | Reading pictures and short clips he sends. |
+| `OWNER_WHATSAPP_NUMBERS` | Who counts as you. Comma-separated digits, optional `+`. |
+| `TELEGRAM_BOT_TOKEN` + `TELEGRAM_OWNER_ID` | The Telegram lane, if you use it. |
+
+### 6.2 Optional capabilities
+
+| Variable | Unlocks | Without it |
+|---|---|---|
+| `BRAVE_API_KEY` | `web_search`, `search_images` | `NO_SEARCH_KEY`; she says she has no search key. `fetch_url` still works. |
+| `GITHUB_TOKEN` | Higher GitHub rate limit for `github_repo` | Works, but hits 60 req/hour. |
+| `APIFY_TOKEN` | All five scraping tools | The tools are not offered. |
+| `APIFY_MONTHLY_RUN_CAP` | Monthly scrape budget (default 200) | `APIFY_CAP` at the default. |
+| `IMAGE_MODEL`, `IMAGE_MONTHLY_CAP` | Picture generation (default cap 60) | Default model; `IMAGE_CAP` at 60. |
+| `MUSIC_MODEL_SHORT`, `MUSIC_MODEL_FULL` | `compose_music` lengths | Built-in defaults. |
+| `GROQ_API_KEY` | Voice-note transcription and Groq TTS | "I can't listen to voice notes yet"; `TTS_NOT_CONFIGURED`. |
+| `GROQ_TTS_DAILY_CAP` | Daily spoken-reply budget | Default cap. |
+| `TTS_PROVIDER`, `ELEVENLABS_*` | Higher-quality speech | Groq TTS, or no speech. |
+| `GENIUS_API_KEY` | `.lyrics` | The command tells you to set the key. |
+| `FFMPEG_PATH` | Stickers, mp3/mp4, reverse, voice-note conversion | `VOICE_CONVERT_UNAVAILABLE`; conversions fail. |
+| `SPECTRA_HOME_CITY` | Default city for weather | Lagos. |
+| `TIMEZONE` | Times, quiet hours, reminders, daily caps | `Africa/Lagos`. |
+| `APPROVAL_TTL_MIN` | How long a draft stays approvable | 15 minutes. |
+| `CONVERSATION_RETENTION_DAYS` | How long chat history is kept | Built-in default. |
+| `SPECTRA_WEB_PASSPHRASE_HASH`, `SPECTRA_WEB_PORT` | The web console | Console disabled. |
+| `SPECTRA_BACKUP_PASSPHRASE`, `SPECTRA_BACKUP_DIR` | Encrypted backups | No backups. |
+| `MONGO_URL` | The legacy Mellow store | Local JSON/SQLite store. |
+| `WARN_LIMIT` | Kicks after N warnings | 3. |
+| `STATUS_ONLY_VIEW`, `STATUS_EXCEPT_VIEW`, `STATUS_DOWNLOAD_JID` | `.autostatus` behaviour | No statuses handled. |
+| `BANK_NAME`, `BANK_NUMBER`, `BANK_ACCOUNT_NAME` | `.aza` | Prints `undefined`. |
+| `STICKER_PACKNAME` | Sticker pack/author metadata | Default pack name. |
+| `PREFIX` | Command prefixes | `!` and `.`. |
+
+### 6.3 Where the files live
+
+- `data/spectra.db` — memories, people, goals, reminders, events, documents index, guest access, audit. SQLite, WAL mode, migrations applied at boot.
+- `data/docs/<id>/v<N>.md|.docx|.pdf` — document versions.
+- `docs/TOOLBOOK.md` and `docs/TOOLBOOK.pdf` — this book.
+- `data/` backups — encrypted when a passphrase is set.
+
+---
+
+## Part VII — Hard limits and timings
+
+Knowing these prevents most "why didn't it work" moments.
+
+### 7.1 Conversation and tools
+
+- **3 tool rounds per turn.** She can call tools, read results, call again — three times. After that she must answer with what she has.
+- **Fetch cap** on `fetch_url` (a few MB of text) and on reference tools; over-size is refused, never silently truncated.
+- **Documents** are capped at 60,000 characters of Markdown.
+- **One document rewrite per instruction**; failures roll back the version.
+- **Vision** only for images and short clips sent to her; long videos are not analysed.
+
+### 7.2 Messaging
+
+- **Draft TTL** 15 minutes by default (`APPROVAL_TTL_MIN`).
+- **Duplicate window** for `post_message`: the same text to the same person within 120 seconds is not resent.
+- **`post_message` fan-out**: up to 10 people per call.
+- **Draft text** up to 4,000 characters; guest replies up to 2,000.
+- **Approval shortcut**: `yes <id>`, `no <id>`, `edit <id> <text>`; guests: `allow <id>`, `block <id>`.
+
+### 7.3 Behaviour and personality
+
+- **20 behaviour rules** maximum, each with an optional expiry (`minutes`, up to 43,200 = 30 days).
+- Prefix/required-word values ≤ 60 characters; exact replies ≤ 800 and need a trigger; tone ≤ 300.
+- Quiet hours are `HH:MM-HH:MM`, 24-hour, and may cross midnight.
+- **One mood at a time**; intensity 1–5. Emotion intensity 0–1.
+- Fixed safety rules cannot be overridden by a behaviour rule (`FIXED_RULE`).
+
+### 7.4 Budgets
+
+| Budget | Default | Variable |
+|---|---|---|
+| Scrapes | 200/month | `APIFY_MONTHLY_RUN_CAP` |
+| Pictures | 60/month | `IMAGE_MONTHLY_CAP` |
+| Voice notes | 100/day | `GROQ_TTS_DAILY_CAP` |
+
+`/usage` shows all three with live spend.
+
+### 7.5 WhatsApp itself
+
+- **8 QR images per pairing attempt**; after that, restart the pairing flow.
+- **Sessions are archived, never deleted** — re-pairing does not wipe your history.
+- **Voice notes** must be ogg/opus for the native player; otherwise they arrive as audio files.
+- **Group commands** need `.enable` before non-owners can use them, and many need the bot to be an admin.
+- **Timed unmute** is in-process; a restart before the timer fires leaves the group muted.
+
+---
+
+## Part VIII — Index by intent
+
+Use this when you know what you want but not what it is called.
+
+### "I want to remember / be reminded"
+`remember` · `remember_person_fact` · `remember_lesson` · `/memories` · `/forget` · `add_reminder` · `cancel_reminder` · `add_event` · `agenda` · `/reminders` · `/events`
+
+### "I want to get something done"
+`add_goal` · `complete_goal` · `drop_goal` · `add_win` · `/goals` · `/wins` · `/done` · `agenda`
+
+### "I want to say something to someone"
+`draft_message` + `/approve` · `post_message` · `answer_guest_request` · `guest_thread` · `list_guest_messages` · `block_guest` · `unblock_guest` · `list_guests` · `list_groups` · `summarize`
+
+### "I want a file"
+`write_document` · `revise_document` · `/docs` · `read_pdf` · `send_toolbook`
+
+### "I want to know what she can do"
+`lookup_toolbook` · `send_toolbook` · `/help` · `.help` · `.menu`
+
+### "I want to know something"
+`web_search` · `fetch_url` · `wikipedia` · `define_word` · `world_news` · `hacker_news` · `arxiv_search` · `find_book` · `github_repo` · `npm_package`
+
+### "I want to check something"
+`get_weather` · `find_place` · `get_route` · `convert_currency` · `crypto_price` · `check_site` · `read_feed` · `reddit_posts` · `youtube_channel` · `mastodon_posts` · `bluesky_posts`
+
+### "I want media"
+`generate_image` · `search_images` · `send_audio` · `compose_music` · `speak_reply` · `.play` · `.yta` · `.ytv` · `.sticker` · `.take` · `.mp3` · `.mp4` · `.reverse` · `.vv` · `.lyrics`
+
+### "I want to look at social accounts"
+`instagram_posts` · `tiktok_posts` · `x_posts` · `maps_places` · `apify_run` · `.insta` · `.tiktok` · `.twitter` · `.fb`
+
+### "I want to run the group"
+`.add` · `.kick` · `.promote` · `.demote` · `.warn` · `.getwarn` · `.warnreset` · `.antilink` · `.welcome` · `.goodbye` · `.tag` · `.mute` · `.unmute` · `.gpp` · `.gcname` · `.gcdesc` · `.gclabel` · `.invite` · `.revoke` · `.leave` · `.ginfo` · `.enable` · `.disable` · `.delete` · `.edit`
+
+### "I want to change how she is"
+`set_instruction` · `clear_instruction` · `set_behaviour_rule` · `clear_behaviour_rule` · `set_mood` · `set_emotion` · `remember_lesson` · `revise_persona` · `note_choice` · `choose_nickname`
+
+### "I want to run the bot"
+`.ping` · `.uptime` · `.version` · `.menu` · `.help` · `.repo` · `.prefix` · `.setvar` · `.getvar` · `.delvar` · `.allvars` · `.setsudo` · `.delsudo` · `.getsudo` · `.block` · `.unblock` · `.restart` · `.update` · `.plugin` · `.delplugin` · `.antidelete` · `.autostatus` · `.aza` · `.jid` · `.lid` · `.qr` · `.mellow_command` · `/status` · `/usage` · `/whatsapp`
+
+---
+
+## Closing note
+
+This book is generated from the code, not from memory of it. When a tool's arguments, defaults or error codes change, the book is wrong until it is regenerated — the codes here are the contract, so if a message in chat quotes a code that is not in Part V, treat the code as authoritative and the book as out of date.
+
+To get a fresh copy: ask her, "send me the toolbook".
