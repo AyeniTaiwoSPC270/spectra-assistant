@@ -24,10 +24,11 @@ class ConversionError(RuntimeError):
     """Voice conversion failed after every attempt."""
 
 
-def _default_client(space: str) -> Any:
+def _default_client(space: str, token: str | None = None) -> Any:
+    """gradio_client calls this `token`; it is what lifts the ZeroGPU quota."""
     from gradio_client import Client
 
-    return Client(space, verbose=False)
+    return Client(space, token=token, verbose=False)
 
 
 def _default_sleep(seconds: float) -> None:  # pragma: no cover - trivial
@@ -49,6 +50,21 @@ def _first_path(result: Any) -> str:
     raise ConversionError(f"Space returned no usable file: {result!r}")
 
 
+FATAL_MARKERS = (
+    "exceeded your zerogpu runs limit",
+    "authenticate with a hugging face token",
+    "quota",
+    "unauthorized",
+    "invalid token",
+)
+
+
+def _is_fatal(exc: Exception) -> bool:
+    """Errors that retrying cannot fix: no quota, or no valid credentials."""
+    message = str(exc).lower()
+    return any(marker in message for marker in FATAL_MARKERS)
+
+
 class RvcConverter:
     def __init__(
         self,
@@ -58,13 +74,15 @@ class RvcConverter:
         *,
         pitch_shift: float = 0.0,
         index_rate: float = 0.75,
+        token: str | None = None,
         attempts: int = 3,
         backoff: float = 2.0,
         pitch_algorithm: str = DEFAULT_PITCH_ALGORITHM,
-        client_factory: Callable[[str], Any] = _default_client,
+        client_factory: Callable[[str], Any] | None = None,
         sleep: Callable[[float], None] = _default_sleep,
     ) -> None:
         self.space = space
+        self.token = token
         self.model_path = Path(model_path)
         self.index_path = Path(index_path)
         self.pitch_shift = pitch_shift
@@ -72,7 +90,9 @@ class RvcConverter:
         self.attempts = max(1, attempts)
         self.backoff = backoff
         self.pitch_algorithm = pitch_algorithm
-        self._client_factory = client_factory
+        self._client_factory = client_factory or (
+            lambda space: _default_client(space, token)
+        )
         self._sleep = sleep
         self._client: Any = None
 
@@ -82,6 +102,10 @@ class RvcConverter:
             try:
                 return self._attempt(vocals, out_dir)
             except Exception as exc:  # noqa: BLE001 - retried, then reported
+                if _is_fatal(exc):
+                    # A spent GPU quota or a rejected token cannot fix itself
+                    # between attempts; fail at once and say what to do.
+                    raise ConversionError(str(exc)) from exc
                 last_error = exc
                 if attempt < self.attempts:
                     self._sleep(self.backoff * attempt)

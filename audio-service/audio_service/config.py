@@ -30,6 +30,7 @@ class Settings:
     voice_model: Path | None = None
     voice_index: Path | None = None
     rvc_space: str = "r3gm/rvc_zero"
+    hf_token: str | None = None
     pitch_shift: float = 0.0
     index_rate: float = 0.75
     demucs_model: str = "htdemucs"
@@ -60,6 +61,11 @@ def load_settings() -> Settings:
         voice_model=_env_path("AUDIO_VOICE_MODEL", None),
         voice_index=_env_path("AUDIO_VOICE_INDEX", None),
         rvc_space=os.environ.get("AUDIO_RVC_SPACE", "r3gm/rvc_zero"),
+        hf_token=(
+            os.environ.get("AUDIO_HF_TOKEN", "").strip()
+            or os.environ.get("HF_TOKEN", "").strip()
+            or None
+        ),
         pitch_shift=_env_float("AUDIO_PITCH_SHIFT", 0.0),
         index_rate=_env_float("AUDIO_INDEX_RATE", 0.75),
         demucs_model=os.environ.get("AUDIO_DEMUCS_MODEL", "htdemucs"),

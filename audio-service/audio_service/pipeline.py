@@ -48,6 +48,7 @@ class CoverPipeline:
                 self.settings.voice_index,
                 pitch_shift=self.settings.pitch_shift,
                 index_rate=self.settings.index_rate,
+                token=self.settings.hf_token,
             )
         return self._converter
 

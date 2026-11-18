@@ -90,6 +90,41 @@ def test_convert_gives_up_after_attempts(tmp_path: Path) -> None:
     assert len(client.calls) == 2
 
 
+def test_token_reaches_the_client(monkeypatch, tmp_path: Path) -> None:
+    seen = []
+    monkeypatch.setattr(
+        spaces,
+        "_default_client",
+        lambda space, token=None: seen.append((space, token)) or object(),
+    )
+
+    converter = RvcConverter(
+        "r3gm/rvc_zero",
+        tmp_path / "voice.pth",
+        tmp_path / "voice.index",
+        token="hf_example",
+    )
+    converter._client_factory("r3gm/rvc_zero")
+
+    assert seen == [("r3gm/rvc_zero", "hf_example")]
+
+
+def test_quota_error_is_not_retried(tmp_path: Path) -> None:
+    client = FakeClient(
+        error=RuntimeError(
+            "You have exceeded your ZeroGPU runs limit. Authenticate with a "
+            "Hugging Face token for more quota"
+        )
+    )
+    converter, sleeps = _converter(client, tmp_path)
+
+    with pytest.raises(ConversionError, match="exceeded your ZeroGPU runs limit"):
+        converter.convert(tmp_path / "vocals.wav", tmp_path / "work")
+
+    assert len(client.calls) == 1
+    assert sleeps == []
+
+
 def test_missing_result_file_forces_retry(tmp_path: Path) -> None:
     client = FakeClient(result=[{"path": str(tmp_path / "gone.wav")}])
     converter, _ = _converter(client, tmp_path, attempts=1)
