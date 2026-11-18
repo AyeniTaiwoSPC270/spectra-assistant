@@ -1,0 +1,12 @@
+# Stem separation. CPU wheels, pinned deliberately:
+#   torchaudio >= 2.6 delegates file writing to TorchCodec, whose native libs
+#   need shared ffmpeg libraries that a distro `ffmpeg` install does not ship.
+#   2.5.1 writes wav natively.
+#   demucs 4.1 pulls `sphn`, which has no wheel and needs a Rust toolchain.
+#
+# Install with the CPU index first:
+#   pip install --index-url https://download.pytorch.org/whl/cpu torch==2.5.1 torchaudio==2.5.1
+#   pip install -r requirements-media.txt
+torch==2.5.1
+torchaudio==2.5.1
+demucs==4.0.1

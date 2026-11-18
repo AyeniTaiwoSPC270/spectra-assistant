@@ -26,3 +26,6 @@ store.db-shm
 baileys_store.db
 baileys_store.db-wal
 baileys_store.db-shm
+__pycache__/
+*.pyc
+audio-service/.venv/
