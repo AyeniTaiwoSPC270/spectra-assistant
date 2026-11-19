@@ -77,7 +77,7 @@ test("a task that runs once reports what it found and closes", async () => {
     await runner.tick();
 
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].text, "found it");
+    assert.equal(sent[0].text, '"Price check" is done.\n\nfound it');
     assert.equal(sent[0].metadata.kind, "task");
     const row = db.prepare("SELECT status, run_count, last_run_at FROM tasks WHERE id = ?").get(created.id);
     assert.equal(row.status, "done");
@@ -145,7 +145,7 @@ test("a long job that was interrupted wakes up at the step after the last finish
     await runner.tick();
 
     assert.deepEqual(steps, [{ step: 2, seen: 1, carried: "first page" }]);
-    assert.equal(sent[0].text, "first page\n\nthe writeup");
+    assert.equal(sent[0].text, '"Deep research" is done.\n\nfirst page\n\nthe writeup');
     assert.equal(db.prepare("SELECT status FROM tasks WHERE id = ?").get(created.id).status, "done");
   });
 });
@@ -178,7 +178,7 @@ test("the step and time limits are hard stops, and what it managed is still deli
 
     assert.equal(calls, 3);
     // The partial result still arrives, but it no longer pretends the job finished.
-    assert.equal(sent[0].text, "part 1\n\npart 2\n\npart 3\n\n(Stopped after 3 steps — the job did not finish.)");
+    assert.equal(sent[0].text, '"Never ending" did not finish: it stopped after 3 steps.\n\npart 1\n\npart 2\n\npart 3');
     assert.equal(db.prepare("SELECT status FROM task_runs WHERE task_id = ?").get(created.id).status, "stopped");
   });
 });
@@ -205,6 +205,59 @@ test("a job that produces nothing is reported as a failure, not as a result", as
     assert.equal(db.prepare("SELECT status FROM task_runs WHERE task_id = ?").get(created.id).status, "failed");
     // A once-off that failed stays resumable instead of closing as though it had worked.
     assert.equal(db.prepare("SELECT status FROM tasks WHERE id = ?").get(created.id).status, "paused");
+  });
+});
+
+test("a failed run records that its message actually went out", async () => {
+  await withDb(async (db) => {
+    const start = at("2026-11-18 09:00");
+    const created = createTask(
+      db,
+      { title: "Broken research", instruction: "Look it up", rule: { kind: "once", when: "2026-11-18T09:00" }, max_steps: 2 },
+      start - 60_000,
+      TZ,
+    );
+    db.prepare("UPDATE tasks SET next_run_at = ? WHERE id = ?").run(start, created.id);
+    const { runner, sent } = harness(db, {
+      now: start,
+      step: async () => {
+        throw new Error("the provider timed out");
+      },
+    });
+    await runner.tick();
+
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].metadata.kind, "task_failed");
+    assert.match(sent[0].text, /"Broken research" could not finish: the provider timed out/);
+    // The old code sent this message and still audited `delivered: false`.
+    const finished = JSON.parse(db.prepare("SELECT detail FROM audit_log WHERE event = 'task_finished'").get().detail);
+    assert.equal(finished.status, "failed");
+    assert.equal(finished.delivered, true);
+  });
+});
+
+test("a job that finished is still in her list, with how it ended", async () => {
+  await withDb(async (db) => {
+    const start = at("2026-11-18 09:00");
+    const created = createTask(
+      db,
+      { title: "Price check", instruction: "Look up the price", rule: { kind: "once", when: "2026-11-18T09:00" } },
+      start - 60_000,
+      TZ,
+    );
+    db.prepare("UPDATE tasks SET next_run_at = ? WHERE id = ?").run(start, created.id);
+    await harness(db, { now: start }).runner.tick();
+
+    const tools = createTaskTools({ db, timezone: TZ, sendText: async () => {}, now: () => start + 60_000 });
+    const listed = await tools.execute("list_tasks", {});
+    assert.equal(listed.tasks.length, 1);
+    assert.equal(listed.tasks[0].id, created.id);
+    assert.equal(listed.tasks[0].status, "done");
+    assert.equal(listed.tasks[0].last_run, "done");
+
+    // Older than a day: it has stopped being news.
+    const later = createTaskTools({ db, timezone: TZ, sendText: async () => {}, now: () => start + 25 * 60 * 60 * 1000 });
+    assert.equal((await later.execute("list_tasks", {})).tasks.length, 0);
   });
 });
 
