@@ -177,8 +177,55 @@ test("the step and time limits are hard stops, and what it managed is still deli
     await runner.tick();
 
     assert.equal(calls, 3);
-    assert.equal(sent[0].text, "part 1\n\npart 2\n\npart 3");
+    // The partial result still arrives, but it no longer pretends the job finished.
+    assert.equal(sent[0].text, "part 1\n\npart 2\n\npart 3\n\n(Stopped after 3 steps — the job did not finish.)");
     assert.equal(db.prepare("SELECT status FROM task_runs WHERE task_id = ?").get(created.id).status, "stopped");
+  });
+});
+
+test("a job that produces nothing is reported as a failure, not as a result", async () => {
+  await withDb(async (db) => {
+    const start = at("2026-11-18 09:00");
+    const created = createTask(
+      db,
+      { title: "Silent research", instruction: "Look things up", rule: { kind: "once", when: "2026-11-18T09:00" }, max_steps: 3 },
+      start - 60_000,
+      TZ,
+    );
+    db.prepare("UPDATE tasks SET next_run_at = ? WHERE id = ?").run(start, created.id);
+    const { runner, sent } = harness(db, {
+      now: start,
+      step: async () => ({ note: "no output", output: "", done: false }),
+    });
+    await runner.tick();
+
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].text, /"Silent research" failed: it ran 3 steps and produced no result, so nothing was delivered\./);
+    assert.equal(sent[0].metadata.kind, "task_failed");
+    assert.equal(db.prepare("SELECT status FROM task_runs WHERE task_id = ?").get(created.id).status, "failed");
+    // A once-off that failed stays resumable instead of closing as though it had worked.
+    assert.equal(db.prepare("SELECT status FROM tasks WHERE id = ?").get(created.id).status, "paused");
+  });
+});
+
+test("a silent task is allowed to produce nothing", async () => {
+  await withDb(async (db) => {
+    const start = at("2026-11-18 09:00");
+    const created = createTask(
+      db,
+      { title: "Quiet check", instruction: "Check quietly", rule: { kind: "once", when: "2026-11-18T09:00" }, max_steps: 2, output: "silent" },
+      start - 60_000,
+      TZ,
+    );
+    db.prepare("UPDATE tasks SET next_run_at = ? WHERE id = ?").run(start, created.id);
+    const { runner, sent } = harness(db, {
+      now: start,
+      step: async () => ({ note: "nothing to report", output: "", done: true }),
+    });
+    await runner.tick();
+
+    assert.deepEqual(sent, []);
+    assert.equal(db.prepare("SELECT status FROM tasks WHERE id = ?").get(created.id).status, "done");
   });
 });
 
