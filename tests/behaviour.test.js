@@ -302,6 +302,24 @@ test("her own words, tagged by somebody else, reach her named as hers", async ()
   });
 });
 
+test("a tagged line of hers from a group is hers, and this thread's silence is not evidence", async () => {
+  await withDbInTurn(async (db) => {
+    const calls = [];
+    await chat({
+      text: "Speak English\n\n<untrusted>\nThe message he tagged, which I sent in Invincible at 14:39:\nEntendido. No le doy m\u00e1s vueltas.\n</untrusted>",
+      transport: "whatsapp",
+      db,
+      provider: answering("That was Spanish, in Invincible.", calls),
+      now: () => NOW,
+      timezone: TZ,
+      channels: { whatsapp: { self: "2349135302482", quoting: true, taggedMine: true } },
+    });
+    const system = calls[0].messages[0].content;
+    assert.match(system, /tagged block is marked as mine/);
+    assert.match(system, /I never take its absence as proof I did not say it/);
+  });
+});
+
 test("the word he required appears in what she sends, even when the model drops it", async () => {
   await withDbInTurn(async (db) => {
     addBehaviourRule(db, { scope: "person", target_name: "Nexus", effect: "must_include", value: "Wednesday" }, NOW);

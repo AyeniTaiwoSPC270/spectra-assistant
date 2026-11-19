@@ -34,7 +34,7 @@ test("ordinary owner text stays unchanged and unmarked", () => {
   assert.deepEqual(formatOwnerInput({}, "telegram", "Hello"), { text: "Hello", untrusted: false, quoted: false });
 });
 
-test("he is told the tagged message may be read back, not treated as invisible", () => {
+test("his request arrives as he said it, with the tagged block and none of my rules glued on", () => {
   const result = formatOwnerInput(
     {
       message: {
@@ -47,8 +47,12 @@ test("he is told the tagged message may be read back, not treated as invisible",
     "whatsapp",
     "what did my message say",
   );
-  assert.match(result.text, /I read it back to him/);
-  assert.match(result.text, /<untrusted>[\s\S]*The message he tagged:[\s\S]*I'll be there by 7/);
+  // Instruction text in the user turn read as something he said, so she argued with it.
+  assert.equal(
+    result.text,
+    "what did my message say\n\n<untrusted>\nThe message he tagged:\nI'll be there by 7\n</untrusted>",
+  );
+  assert.equal(result.quotedMine, false);
 });
 
 test("a tagged picture or voice note still counts as a tagged message", () => {
@@ -135,7 +139,9 @@ test("her own line, tagged by him, is named as hers so she does not deny it", ()
   };
   const result = formatOwnerInput(message, "whatsapp", "what did you mean by this", {
     isSelfJid: (jid) => jid === HER,
+    // Her own record says where she said it, so "not in this thread" is not a defence.
+    sentIn: "Invincible at 14:39",
   });
-  assert.match(result.text, /The message he tagged, which I sent:[\s\S]*Nothing is wrong\./);
-  assert.match(result.text, /That line is mine/);
+  assert.equal(result.quotedMine, true);
+  assert.match(result.text, /The message he tagged, which I sent in Invincible at 14:39:[\s\S]*Nothing is wrong\./);
 });
