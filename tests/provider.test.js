@@ -282,6 +282,53 @@ test("timeout is bounded, audited, and does not expose credentials", async () =>
   });
 });
 
+test("a turn shares one budget instead of paying every model's full timeout", async () => {
+  let clock = 0;
+  const seen = [];
+  const provider = createProvider({
+    env: {
+      SPECTRA_ROUTE_CHAT: "a/one,b/two,c/three",
+      PROVIDER_TIMEOUT_MS: "45000",
+      PROVIDER_TOTAL_TIMEOUT_MS: "50000",
+      PROVIDER_COOLDOWN_MS: "0",
+    },
+    now: () => clock,
+    requestCompletion: async (request) => {
+      seen.push([request.model, request.timeoutMs]);
+      // It hung until its slice ran out.
+      clock += 45000;
+      throw new ProviderRequestError("slow", { code: "TIMEOUT", retryable: true });
+    },
+  });
+  await assert.rejects(
+    provider.generate({ task: "chat", messages: [{ role: "user", content: "hi" }] }),
+    (error) => error.code === "TIMEOUT",
+  );
+  // The third model is never started: the turn's time was already spent.
+  assert.deepEqual(seen.map(([model]) => model), ["a/one", "b/two"]);
+  assert.equal(seen[1][1], 5000, "the second model gets only what is left");
+});
+
+test("a request that cannot fit groq's ceiling is skipped without asking the network", async () => {
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b,backup/model" },
+    groqCompletion: async () => assert.fail("an impossible request must not be sent"),
+    requestCompletion: async (request) => ({ text: "Backup answered.", toolCalls: [], model: request.model, usage: null }),
+  });
+  const oversized = [
+    {
+      type: "function",
+      function: { name: "look_up", description: "d".repeat(40_000), parameters: { type: "object", properties: {} } },
+    },
+  ];
+  const answer = await provider.generate({
+    task: "chat",
+    messages: [{ role: "user", content: "hi" }],
+    tools: oversized,
+  });
+  assert.equal(answer.text, "Backup answered.");
+});
+
 test("initiative follows the chat models until it is given a route of its own", async () => {
   await withDb(async (db) => {
     let requestedModel = null;
