@@ -30,6 +30,7 @@
     "lint": "yarn eslint ."
   },
   "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@whiskeysockets/baileys": "^7.0.0-rc14",
     "axios": "^1.13.5",
     "better-sqlite3": "^12.10.1",
