@@ -284,6 +284,24 @@ test("a message they tagged reaches her with the turn, and is not kept as their 
   });
 });
 
+test("her own words, tagged by somebody else, reach her named as hers", async () => {
+  await withDbInTurn(async (db) => {
+    const calls = [];
+    await chat({
+      text: "why did you say that",
+      quoted: "It's a test group.",
+      quotedMine: true,
+      db,
+      provider: answering("Because it is one.", calls),
+      now: () => NOW,
+      timezone: TZ,
+      guest: { jid: NEXUS, name: "Nexus", chatJid: "2348011111111@s.whatsapp.net", group: null },
+    });
+    const turn = calls[0].messages.at(-1).content;
+    assert.match(turn, /They tagged one of my own messages, so I said it:[\s\S]*It's a test group\./);
+  });
+});
+
 test("the word he required appears in what she sends, even when the model drops it", async () => {
   await withDbInTurn(async (db) => {
     addBehaviourRule(db, { scope: "person", target_name: "Nexus", effect: "must_include", value: "Wednesday" }, NOW);

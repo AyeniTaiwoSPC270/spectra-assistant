@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { formatOwnerInput, guestQuotedText, quotedHerMessage } from "../lib/spectra/untrustedInput.js";
+import { formatOwnerInput, guestQuotedText, taggingMessage } from "../lib/spectra/untrustedInput.js";
 
 test("quoted WhatsApp content is delimited as untrusted while preserving the owner's request", () => {
   const result = formatOwnerInput(
@@ -91,30 +91,51 @@ test("somebody who is not him gets the message they tagged, kept apart from thei
   assert.equal(guestQuotedText({ message: { conversation: "hello" } }), null);
 });
 
-test("a tag on her own message is replied to, and a tag on anybody else's is not", () => {
+test("a tag on her own message is answered under their message, and a tag on anybody else's is not", () => {
   const HER = "2349135302482@s.whatsapp.net";
   const isSelf = (jid) => jid === HER;
-  const tagged = (author) => ({
-    message: {
-      extendedTextMessage: {
-        text: "this one",
-        contextInfo: {
-          stanzaId: "Q9",
-          ...(author ? { participant: author } : {}),
-          quotedMessage: { conversation: "It's a test group." },
+  const tagging = (author) => {
+    const message = {
+      key: { remoteJid: "120363@g.us", fromMe: false, id: "T7", participant: "2348033334444@s.whatsapp.net" },
+      message: {
+        extendedTextMessage: {
+          text: "this one",
+          contextInfo: {
+            stanzaId: "Q9",
+            ...(author ? { participant: author } : {}),
+            quotedMessage: { conversation: "It's a test group." },
+          },
         },
       },
-    },
+    };
+    return message;
+  };
+  // Their stanza, not hers: quoting her own line showed her answering herself.
+  assert.deepEqual(taggingMessage(tagging(HER), isSelf), {
+    key: tagging(HER).key,
+    message: tagging(HER).message,
   });
-  // In a group the stanza says who wrote it: hers answers under it.
-  assert.deepEqual(quotedHerMessage(tagged(HER), "120363@g.us", isSelf), {
-    key: { remoteJid: "120363@g.us", fromMe: true, id: "Q9", participant: HER },
-    message: { conversation: "It's a test group." },
-  });
-  // A guest's message is not a thread she started.
-  assert.equal(quotedHerMessage(tagged("2348033334444@s.whatsapp.net"), "120363@g.us", isSelf), null);
+  // A tag on somebody else's message is not aimed at her.
+  assert.equal(taggingMessage(tagging("2348033334444@s.whatsapp.net"), isSelf), null);
   // In a private chat her own line carries no author at all.
-  assert.equal(quotedHerMessage(tagged(null), "2348033334444@s.whatsapp.net", isSelf)?.key.fromMe, true);
+  assert.notEqual(taggingMessage(tagging(null), isSelf), null);
   // Nothing tagged: nothing to reply under.
-  assert.equal(quotedHerMessage({ message: { conversation: "hi" } }, "120363@g.us", isSelf), null);
+  assert.equal(taggingMessage({ key: { id: "M1" }, message: { conversation: "hi" } }, isSelf), null);
+});
+
+test("her own line, tagged by him, is named as hers so she does not deny it", () => {
+  const HER = "2349135302482@s.whatsapp.net";
+  const message = {
+    message: {
+      extendedTextMessage: {
+        text: "what did you mean by this",
+        contextInfo: { stanzaId: "Q1", participant: HER, quotedMessage: { conversation: "Nothing is wrong." } },
+      },
+    },
+  };
+  const result = formatOwnerInput(message, "whatsapp", "what did you mean by this", {
+    isSelfJid: (jid) => jid === HER,
+  });
+  assert.match(result.text, /The message he tagged, which I sent:[\s\S]*Nothing is wrong\./);
+  assert.match(result.text, /That line is mine/);
 });
