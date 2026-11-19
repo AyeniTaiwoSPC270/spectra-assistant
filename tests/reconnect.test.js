@@ -21,10 +21,12 @@ test("WhatsApp reconnect backoff grows exponentially and caps at one minute", ()
   assert.equal(backoff.nextDelay(), 1000);
 });
 
-test("logged-out, forbidden, and bad-session statuses require manual re-link", () => {
+test("only a removed device requires manual re-link", () => {
   assert.equal(requiresManualWhatsAppRelink(401), true);
   assert.equal(requiresManualWhatsAppRelink(403), true);
-  assert.equal(requiresManualWhatsAppRelink(500), true);
+  // 500 is Baileys' fallback for an unrecognised stream error; the session is still
+  // worth retrying, because the same credentials reconnect on the next attempt.
+  assert.equal(requiresManualWhatsAppRelink(500), false);
   assert.equal(requiresManualWhatsAppRelink(408), false);
   assert.equal(requiresManualWhatsAppRelink(undefined), false);
 });

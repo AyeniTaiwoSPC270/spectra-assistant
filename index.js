@@ -290,6 +290,9 @@ async function startBot() {
       if (connectedStabilityTimer) clearTimeout(connectedStabilityTimer);
       connectedStabilityTimer = null;
       const statusCode = lastDisconnect?.error?.output?.statusCode;
+      // The status alone cannot say whether the link is gone, so the message travels
+      // with it; without it a stream error is invisible after the fact.
+      const reason = String(lastDisconnect?.error?.message || "").slice(0, 120);
       const needsManualRelink = requiresManualWhatsAppRelink(statusCode);
       // The reason travels with the status, so the hole she was absent for is on the
       // record with what caused it, not just "disconnected".
@@ -298,11 +301,11 @@ async function startBot() {
       whatsappState.jid = null;
       whatsappState.lastClose = { status: statusCode || null, at: Date.now(), needsManualRelink };
       // The status code is the only evidence of *why* a session dropped, so it is
-      // always logged: 401/403/500 mean logged out, 440 means another device took
-      // the session, 408/428 are ordinary network drops that reconnect fine.
+      // always logged: 401/403 mean the device was removed, 440 means another device
+      // took the session, and 408/428/500 are stream errors that reconnect fine.
       print(
         "connection",
-        `WhatsApp closed${statusCode ? ` (status ${statusCode})` : ""}${needsManualRelink ? "; needs a fresh link" : "; reconnecting"}.`,
+        `WhatsApp closed${statusCode ? ` (status ${statusCode})` : ""}${reason ? ` — ${reason}` : ""}${needsManualRelink ? "; needs a fresh link" : "; reconnecting"}.`,
       );
       if (needsManualRelink) {
         if (reconnectTimer) clearTimeout(reconnectTimer);
