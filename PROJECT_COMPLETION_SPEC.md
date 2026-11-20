@@ -3,6 +3,12 @@
 **Status date:** 2026-11-10  
 **Target GitHub repository:** `spectra-assistant` (private)  
 **Product/display name:** `Spectra`  
+> **Historical (written 2026-11-14). Superseded.** Everything in sections 3.A–3.C and
+> 3.E–3.F is done: the bot is deployed on the Oracle VM, WhatsApp is linked, Telegram is
+> live, and the dashboard is reachable through an SSH tunnel. The current outstanding
+> list — with a fresh audit — is [`docs/REMAINING_WORK.md`](docs/REMAINING_WORK.md);
+> read that instead of this file's "remaining work" sections.
+
 **Purpose:** Record the remaining work, setup requirements, dependencies, and acceptance checks needed to finish the already-agreed Spectra scope. This is a completion plan, not a request to add the optional wishlist features (email, calendar sync, voice input, web search, etc.).
 
 ## 1. Completion definition

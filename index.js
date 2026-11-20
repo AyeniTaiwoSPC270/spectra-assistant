@@ -314,6 +314,12 @@ async function startBot() {
     auth: state,
     creds: state.creds,
     ...versionOption(version),
+    // Baileys calls the line lost once nothing has arrived for keepAlive + 5s. The bundled
+    // default is 30s, so a 35s stall on the link showed up as a drop and a reconnect; every
+    // one of those was a hole in what she received. A minute of patience costs nothing and
+    // does not pretend a genuinely dead line is alive, because the ping still has to return.
+    keepAliveIntervalMs: 60_000,
+    connectTimeoutMs: 60_000,
     keys: makeCacheableSignalKeyStore(state.keys, logger.child({ level: "fatal" })),
     logger: logger.child({ level: "fatal" }),
     generateHighQualityLinkPreview: true,

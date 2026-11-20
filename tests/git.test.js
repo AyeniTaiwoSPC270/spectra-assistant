@@ -89,6 +89,29 @@ test("without a token of her own nothing is ever pushed", async () => {
   }
 });
 
+test("an ssh remote pushes with the machine's key, an https one still needs a token", async () => {
+  const { dir, shell, repo } = repoFixture();
+  try {
+    const git = createGitTools({ env: { SPECTRA_WORKSPACE: dir }, shell });
+    await git.execute("git_branch", { repo: "demo", name: "spectra/ssh" });
+    writeFileSync(path.join(repo, "s.txt"), "ssh\n");
+    await git.execute("git_commit", { repo: "demo", message: "ssh work" });
+
+    // No token anywhere: the key this machine already has is the credential.
+    execFileSync("git", ["remote", "add", "origin", "git@github.com:owner/demo.git"], { cwd: repo });
+    const ssh = await git.execute("git_push", { repo: "demo" });
+    assert.equal(ssh.code, "NEEDS_APPROVAL", "an ssh remote is offered, not refused");
+
+    // The same repo over https is the case that genuinely needs a token.
+    execFileSync("git", ["remote", "set-url", "origin", "https://github.com/owner/demo.git"], { cwd: repo });
+    const https = await git.execute("git_push", { repo: "demo" });
+    assert.equal(https.code, "NO_TOKEN");
+    assert.match(https.message, /ssh remote would use the key/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("a push waits for his go-ahead with the diff in front of him, and never forces", async () => {
   const { dir, shell, repo } = repoFixture();
   try {

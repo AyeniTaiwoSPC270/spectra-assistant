@@ -21,11 +21,19 @@ export const handleMessageRevocation = async (sock, message) => {
       explicitLog(`Original message with ID ${msgID} not found in the database.`);
       return;
     }
+    // A stored message can be missing its key (a LID-addressed chat, a message from before
+    // the store learned the field). Quoting it made jidDecode throw and killed the whole
+    // recovery, so the quote is only offered when the key is complete.
+    const quotable = Boolean(original?.key?.remoteJid && original?.key?.id);
     let jid;
     if (action === "me") {
       jid = sock.user.id.split(":")[0] + "@s.whatsapp.net";
     } else if (isJid(action)) {
       jid = action;
+    }
+    if (!jid) {
+      explicitLog(`No destination for the revoked message ${msgID}, so nothing was resent.`);
+      return;
     }
     if (original.mediaType === "image") {
       const media = await store.getMedia(original);
@@ -40,7 +48,7 @@ export const handleMessageRevocation = async (sock, message) => {
           image: media,
           caption: original.content || "",
         },
-        { quoted: original },
+        { ...(quotable ? { quoted: original } : {}) },
       );
     } else if (original.mediaType === "video") {
       const media = await store.getMedia(original);
@@ -55,7 +63,7 @@ export const handleMessageRevocation = async (sock, message) => {
           video: media,
           caption: original.content || "",
         },
-        { quoted: original },
+        { ...(quotable ? { quoted: original } : {}) },
       );
     } else if (original.mediaType === "sticker") {
       const media = await store.getMedia(original);
@@ -69,7 +77,7 @@ export const handleMessageRevocation = async (sock, message) => {
         {
           sticker: media,
         },
-        { quoted: original },
+        { ...(quotable ? { quoted: original } : {}) },
       );
     } else if (original.mediaType === "document") {
       const media = await store.getMedia(original);
@@ -86,7 +94,7 @@ export const handleMessageRevocation = async (sock, message) => {
           fileName: original.fileName,
           mimetype: original.mimeType,
         },
-        { quoted: original },
+        { ...(quotable ? { quoted: original } : {}) },
       );
     } else if (original.mediaType === "audio") {
       const media = await store.getMedia(original);
@@ -102,7 +110,7 @@ export const handleMessageRevocation = async (sock, message) => {
           caption: original.content || "",
           ptt: original.audioPtt || false,
         },
-        { quoted: original },
+        { ...(quotable ? { quoted: original } : {}) },
       );
     } else {
       await new Promise((r) => setTimeout(r, 1500));
@@ -111,7 +119,7 @@ export const handleMessageRevocation = async (sock, message) => {
         {
           text: original.content || "",
         },
-        { quoted: original },
+        { ...(quotable ? { quoted: original } : {}) },
       );
     }
   } catch (error) {

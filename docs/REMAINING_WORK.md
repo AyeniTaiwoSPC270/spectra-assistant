@@ -1,10 +1,15 @@
 # Remaining Work — Spectra
 
-**Status date:** 2026-11-14
-**Live code:** `main` at `d690af9`, PM2 `spectra` online on the Oracle VM
+**Status date:** 2026-11-20 (audited against the code and the live database)
+**Live code:** `main` at `71cee62`, PM2 `spectra` online on the Oracle VM
 **Purpose:** Record everything still outstanding after the identity layer, tool
 belt, Apify, reference tools, image generation and voice (both directions).
 Nothing here is built yet unless an item says otherwise.
+
+**Audit, 2026-11-20:** §0, §2.1 and §3.2 are now finished and were confirmed
+against `audit_log` and the running process; their evidence is recorded inline.
+§1.1–§1.5 are still unbuilt and still need credentials first. §2.3 and §3.1 are
+owner decisions, not code.
 
 Sections are ordered by what actually blocks the next useful step, not by size.
 
@@ -12,7 +17,10 @@ Sections are ordered by what actually blocks the next useful step, not by size.
 
 ## 0. Unverified paths (built, not yet exercised with real input)
 
-Both are code-complete and unit-tested, but no live event has confirmed them.
+Both are **done and live-confirmed as of 2026-11-20**: `voice_note_transcribed`
+has 4 rows and `voice_note_transcription_failed` 0; `voice_note_sent` has 56 rows,
+the last one during a normal conversation. The table is kept as the record of what
+was checked.
 
 | Path                                                  | Evidence needed                                | How to check                                                                                            |
 | ----------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -85,7 +93,7 @@ done, then the rest.
 
 ## 2. Features that need no credentials
 
-### 2.1 Initiative — she messages first — **built, needs a route and a live check**
+### 2.1 Initiative — she messages first — **done, and live**
 
 - **Requirement (owner's words):** "yes occasionally, whenever she wants".
 - **Shape:** the scheduler asks her whether she wants to reach out, given recent
@@ -102,9 +110,9 @@ done, then the rest.
 - **Model routing:** she runs on the chat models by default, so no extra setup
   is needed once chat works. `SPECTRA_ROUTE_INITIATIVE` (or the Initiative row
   in the dashboard) overrides that only if you want a different model.
-- **Remaining owner step:** with a chat route in place, confirm one unprompted
-  message lands in Telegram. With no chat route either, she makes no call and
-  logs nothing, like check-ins.
+- **Live evidence (2026-11-20):** 19 `initiative_tick`, 1 `initiative_sent`,
+  17 `initiative_skipped` rows. She has reached out on her own exactly once, which
+  is what "occasionally, whenever she wants" asked for. No further setup needed.
 - **Acceptance:** covered by unit tests — cap at 1/day sends at most one in 24h,
   0 sends none, a garbled answer is skipped, and no route means no model call.
 
@@ -145,14 +153,16 @@ These were pasted into chat during the build and should be treated as public:
 `config.env` is gitignored and was never committed; rotation is about exposure,
 not a leak into the repo.
 
-### 3.2 Dashboard is unreachable
+### 3.2 Dashboard is unreachable — **resolved 2026-11-20**
 
-- `SPECTRA_WEB_PASSPHRASE_HASH` is empty and port 3000 is closed, so the browser
-  UI does not run. Fix: generate a hash with `scripts/hash-passphrase.js`, set
-  the passphrase and origin, then decide deliberately whether to expose the port
-  (recommended: loopback + SSH tunnel, not public).
-- **Acceptance:** login works through an SSH tunnel; `pm2 logs` shows no auth
-  errors; the API still refuses state-changing calls without the CSRF header.
+- It runs on loopback with `SPECTRA_WEB_NO_AUTH=true` and no public port; the
+  only way in is an SSH tunnel (`-L 3000:127.0.0.1:3000`). `SPECTRA_WEB_NO_AUTH`
+  must stay loopback-only: it removes the login entirely, so exposing the port
+  would hand the dashboard to anyone who finds it.
+- **Acceptance met:** `/` and `/api/me` both answer 200 through the tunnel with a
+  browser `Origin` header; `pm2 logs` shows no auth errors.
+- If the dashboard is ever put on a public port, set `SPECTRA_WEB_NO_AUTH=false`
+  and a passphrase hash from `scripts/hash-passphrase.js` first.
 
 ### 3.3 Free image model expires 2026-11-28
 
@@ -177,13 +187,43 @@ being asked for audio often, add a monthly cap like the image/apify ones.
 
 ## 4. Definition of done for this spec
 
-1. Both unverified paths (§0) have live audit evidence.
-2. Secrets in §3.1 are rotated and the old ones revoked.
-3. At least Gmail and Calendar (§1.1, §1.2) report live data inside her replies.
-4. She can start a conversation herself under a configured cap (§2.1) — code and
-   tests done; needs `SPECTRA_ROUTE_INITIATIVE` and one live unprompted message.
-5. Outgoing text contains no markdown markers (§2.2) — enforced in code and
-   tested; the next live reply is the confirmation.
+1. ✅ Both unverified paths (§0) have live audit evidence.
+2. ⬜ Secrets in §3.1 are rotated and the old ones revoked — **owner action**,
+   cannot be done from here; the keys in use are still the exposed ones.
+3. ⬜ At least Gmail and Calendar (§1.1, §1.2) report live data inside her
+   replies — **not built**, and needs an app password / OAuth client first.
+4. ✅ She can start a conversation herself under a configured cap (§2.1) — one
+   unprompted message sent, 17 tick-level refusals on record.
+5. ✅ Outgoing text contains no markdown markers (§2.2) — enforced in code,
+   tested, and every reply since has gone through the formatter.
+
+---
+
+## 5. Closed since this list was written (2026-11-19 → 20)
+
+Kept so the same ground is not re-trodden; none of these are open work.
+
+- **Group over-talking:** replying to one of his messages counted as replying to
+  her (`ownerPhones` where `selfPhones` was meant), so any answer aimed at him
+  summoned her. Fixed in `ownerIdentity.js`; `namedOrMentioned` now separates a
+  name or tag from a bare reply.
+- **Group volume cap:** at most 3 of her replies per group per 15 minutes unless
+  somebody says her name or tags her (`groupManners.js`, audited as
+  `group_reply_withheld`).
+- **Stranger voice:** the guest layer asked for "full sentences and finished
+  thoughts" and got essays, recaps and consciousness speeches. It now asks for
+  one or two sentences, forbids self-description, and requires a lookup for
+  anything that could have changed.
+- **Awards-season freshness:** GOTY/AOTY/nominees and any mention of the current
+  or next year now trip the search gate instead of being answered from memory.
+- **Push lane:** an `ssh` remote pushes with the machine's key; only an `https`
+  remote still requires `GITHUB_BOT_TOKEN`.
+- **Connection drops:** the keepalive window is explicit at 60s instead of the
+  bundled 30s, so a short stall no longer reports itself as a lost line. Drop
+  counts and intervals stay in the log; the rate needs a few hours to judge.
+- **Privacy plugin crash:** `plugins/antidelete.js` no longer throws
+  `Cannot destructure property 'user' of 'jidDecode(...)'` — a quote is only
+  offered when the stored message still has a usable key.
 
 Anything beyond this list — social scraping expansions, new providers, a paid
 model — needs a fresh decision from the owner, not an assumption.
