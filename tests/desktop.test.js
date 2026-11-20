@@ -1,0 +1,98 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import { createDesktopService } from "../lib/spectra/desktopService.js";
+import { createDesktopTools } from "../lib/spectra/desktop.js";
+
+function fakeSpawn() {
+  const started = [];
+  const spawnProcess = (command, args) => {
+    const child = new EventEmitter();
+    child.exitCode = null;
+    child.kill = () => {
+      child.exitCode = 0;
+      started.push(`killed:${command}`);
+    };
+    child.stderr = new EventEmitter();
+    started.push(`${command} ${args.join(" ")}`);
+    return child;
+  };
+  return { spawnProcess, started };
+}
+
+test("the screen starts Xvfb, the viewer and her browser, and stops them together", async () => {
+  const { spawnProcess, started } = fakeSpawn();
+  const asked = [];
+  const service = createDesktopService({
+    token: "t",
+    spawnProcess,
+    // The X socket exists the moment Xvfb is launched, as it does in reality after a moment.
+    exists: () => true,
+    browserToken: "bt",
+    idleMs: 60_000,
+  });
+  const result = await service.start();
+  assert.equal(result.ok, true);
+  assert.match(result.url, /vnc\.html\?autoconnect=1/);
+  assert.ok(started.some((line) => line.startsWith("Xvfb :99")));
+  assert.ok(started.some((line) => line.startsWith("x11vnc")));
+  assert.ok(started.some((line) => line.startsWith("websockify")));
+  assert.equal(service.running(), true);
+  await service.stop("test");
+  assert.equal(service.running(), false);
+  assert.ok(started.includes("killed:Xvfb"));
+  assert.ok(asked.length === 0);
+});
+
+test("a screen that never comes up is reported, not pretended", async () => {
+  const { spawnProcess } = fakeSpawn();
+  const service = createDesktopService({ token: "t", spawnProcess, exists: () => false, idleMs: 60_000 });
+  const result = await service.start();
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "XVFB_FAILED");
+});
+
+test("auth is required for everything except health", async () => {
+  const service = createDesktopService({ token: "secret", spawnProcess: fakeSpawn().spawnProcess, exists: () => true });
+  const server = await service.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    assert.equal((await fetch(`${base}/health`)).status, 200);
+    assert.equal((await fetch(`${base}/url`)).status, 401);
+    assert.equal((await fetch(`${base}/start`, { method: "POST" })).status, 401);
+    const ok = await fetch(`${base}/url`, { headers: { "x-spectra-desktop-token": "secret" } });
+    assert.equal(ok.status, 200);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("she can ask for a screen and give it back, and the answer carries the link", async () => {
+  const calls = [];
+  const tools = createDesktopTools({
+    env: { SPECTRA_DESKTOP_TOKEN: "t" },
+    fetchImpl: async (url, options) => {
+      calls.push({ url, body: options.body });
+      return new Response(JSON.stringify({ ok: true, url: "http://127.0.0.1:6080/vnc.html", display: ":99" }));
+    },
+  });
+  const shown = await tools.execute("show_desktop", { reason: "his bank" });
+  assert.equal(shown.ok, true);
+  assert.match(shown.message, /http:\/\/127\.0\.0\.1:6080/);
+  const hidden = await tools.execute("hide_desktop", {});
+  assert.equal(hidden.ok, true);
+  assert.equal(calls.length, 2);
+});
+
+test("an unreachable screen is a refusal, never a claim that it opened", async () => {
+  const tools = createDesktopTools({
+    env: { SPECTRA_DESKTOP_TOKEN: "t" },
+    fetchImpl: async () => {
+      throw new Error("connect ECONNREFUSED");
+    },
+  });
+  const result = await tools.execute("show_desktop", {});
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "DESKTOP_DOWN");
+});

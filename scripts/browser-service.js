@@ -20,12 +20,15 @@ if (!token) {
 
 const port = Number(process.env.SPECTRA_BROWSER_PORT) || 3999;
 const headless = String(process.env.SPECTRA_BROWSER_HEADLESS || "true").toLowerCase() !== "false";
+// Where the visible browser is drawn when he asks to see it.
+const display = String(process.env.SPECTRA_DESKTOP_DISPLAY || ":99").trim();
 
 const service = createBrowserService({
   token,
   port,
   host: "127.0.0.1",
   headless,
+  display,
   log: (message) => console.log(`[${new Date().toISOString()}] ${message}`),
 });
 
