@@ -165,7 +165,7 @@ test("pdf text is extracted from a deflated content stream", async () => {
     stream,
     Buffer.from("\nendstream endobj\n%%EOF", "latin1"),
   ]);
-  const extracted = extractPdfText(pdf);
+  const extracted = await extractPdfText(pdf);
   assert.match(extracted, /Hello Spectra/);
   assert.match(extracted, /Second line/);
 

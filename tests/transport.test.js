@@ -818,9 +818,30 @@ test("a status she posts is addressed to the people who may see it", async () =>
   await transport.postStatus({ text: "today" });
   assert.equal(sent[0].to, "status@broadcast");
   // Only people, plus her own number: a group cannot be in a status audience.
-  assert.deepEqual(sent[0].options, {
-    statusJidList: ["2348011112222@s.whatsapp.net", "2348000000000@s.whatsapp.net"],
+  assert.deepEqual(sent[0].options.statusJidList, ["2348011112222@s.whatsapp.net", "2348000000000@s.whatsapp.net"]);
+  // Words have to travel with a colour: the phone paints a status, it does not pick
+  // one, and a status with nothing to paint is a status nobody sees.
+  assert.equal(typeof sent[0].options.backgroundColor, "string");
+  assert.equal(typeof sent[0].options.font, "number");
+});
+
+test("a picture status is not given a background it would cover", async () => {
+  const sent = [];
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net" },
+    async sendMessage(to, content, options) {
+      sent.push({ to, content, options });
+      return { key: { id: "status-3" } };
+    },
+  };
+  const transport = createWhatsAppTransport({
+    sock,
+    sendQueue: { async sendText() {} },
+    statusRecipients: async () => ["2348011112222@s.whatsapp.net"],
   });
+  transport.setConnected(true);
+  await transport.postStatus({ image: Buffer.from("x"), mimetype: "image/jpeg", caption: "today" });
+  assert.equal(sent[0].options.backgroundColor, undefined);
 });
 
 test("a status with no address book still goes out, not into nothing", async () => {
