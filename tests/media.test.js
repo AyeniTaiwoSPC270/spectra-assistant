@@ -211,3 +211,10 @@ test("a themed deck is a real pptx", async () => {
   assert.equal(deck.format, "pptx");
   assert.ok(deck.buffer.length > 10_000);
 });
+
+test("a whole web page is refused with a reason she can act on", async () => {
+  await assert.rejects(
+    renderPicture({ html: '<style>.a{color:red}</style><div class="a">x</div>' }),
+    (error) => error.code === "NEEDS_INLINE_STYLES" && /inline styles/.test(error.message),
+  );
+});

@@ -17,6 +17,7 @@ import { loadMellowFeatureOverrides } from "./lib/spectra/mellow-settings.js";
 import { hasWhatsAppSession, whatsappCredsPath, whatsappSessionDir } from "./lib/spectra/whatsappSession.js";
 import { archiveDeadSession, normalizePhoneDigits, startWhatsAppPairing } from "./lib/spectra/whatsappLink.js";
 import { renderQrPng } from "./lib/spectra/whatsappQr.js";
+import { webApiEnabled } from "./lib/spectra/api/auth.js";
 import { resolveWaWebVersion, versionOption } from "./lib/spectra/waWebVersion.js";
 print("info", "Automatic updates are disabled. Update this bot manually from a trusted repository.");
 let hasSent = false;
@@ -28,6 +29,9 @@ let connectedStabilityTimer = null;
 let whatsappManualRelinkNotified = false;
 // What the owner can be told from Telegram when WhatsApp is the broken side.
 const whatsappState = { connected: false, jid: null, lastClose: null };
+// Set while the owner unlinks on purpose, so the socket close it causes is not read
+// as a dropped connection and handed to the reconnect loop.
+let whatsappUnlinking = false;
 let pendingWhatsAppLink = null;
 let pendingWhatsAppQr = null;
 // WhatsApp rotates the code every ~20s; sending each one is useful, sending fifty is noise.
@@ -224,15 +228,71 @@ async function reconnectWhatsApp() {
   return "Reconnecting now — send /whatsapp in a few seconds to see the result.";
 }
 
+/** Structured state for the dashboard, where the text form is not enough to render. */
+function whatsappSnapshot() {
+  return {
+    enabled: !whatsappLinkDisabled(),
+    connected: whatsappState.connected,
+    jid: whatsappState.jid,
+    number: whatsappState.jid ? whatsappState.jid.split("@")[0] : null,
+    lastClose: whatsappState.lastClose,
+    hasSession: hasWhatsAppSession(),
+    pairing: pendingWhatsAppLink
+      ? { mode: "code", code: pendingWhatsAppLink.code, at: pendingWhatsAppLink.at }
+      : pendingWhatsAppQr
+        ? { mode: "qr", sent: pendingWhatsAppQr.sent, at: pendingWhatsAppQr.at }
+        : null,
+  };
+}
+
+/**
+ * Forgets the linked device on purpose: the old credentials are archived, not
+ * deleted, and the socket is closed before the folder moves so it cannot write a
+ * fresh creds file into the archived directory.
+ */
+async function unlinkWhatsApp() {
+  if (whatsappLinkDisabled()) return { ok: false, message: whatsappStatusText() };
+  if (pendingWhatsAppLink || pendingWhatsAppQr)
+    return { ok: false, message: "Pairing is in progress; wait for it to finish or lapse before unlinking." };
+  const sessionDir = whatsappSessionDir(process.env);
+  let archived = null;
+  if (hasWhatsAppSession()) {
+    whatsappUnlinking = true;
+    try {
+      sock?.end?.(undefined);
+    } catch {
+      // Closing is best-effort; the archived folder is what makes the device unlinked.
+    }
+    try {
+      archived = archiveDeadSession({ sessionDir });
+    } catch (error) {
+      whatsappUnlinking = false;
+      return { ok: false, message: `The session could not be archived (${error?.message || "unknown error"}).` };
+    }
+  }
+  whatsappState.connected = false;
+  whatsappState.jid = null;
+  whatsappState.lastClose = { status: null, at: Date.now(), needsManualRelink: true };
+  return {
+    ok: true,
+    archived,
+    message: archived
+      ? "This device is unlinked. The old session was archived beside the session folder, not deleted."
+      : "No linked session was stored on this host, so there was nothing to unlink.",
+  };
+}
+
 const whatsappControl = {
   status: whatsappStatusText,
+  snapshot: whatsappSnapshot,
   link: linkWhatsApp,
   qr: linkWhatsAppQr,
   reconnect: reconnectWhatsApp,
+  unlink: unlinkWhatsApp,
 };
 
 async function startBot() {
-  if (process.env.SPECTRA_WEB_PASSPHRASE_HASH) loadMellowFeatureOverrides(openSpectraDb());
+  if (webApiEnabled()) loadMellowFeatureOverrides(openSpectraDb());
   const { state, saveCreds } = await useMultiFileAuthState(whatsappSessionDir(process.env));
   const logger = pino({ level: "fatal" });
   // A stale announced web version is rejected at link time and can drop a valid session.
@@ -285,7 +345,15 @@ async function startBot() {
       print("connection", "Connected to whatsapp");
       // A group's name is whatever WhatsApp calls it now, not a label typed once.
       void spectraRuntime?.refreshGroupLabels?.().catch(() => {});
+      // Statuses are only pushed to a device subscribed to their author, and a fresh
+      // connection starts with no subscriptions at all.
+      void spectraRuntime?.refreshStatusSubscriptions?.().catch(() => {});
     } else if (connection === "close") {
+      if (whatsappUnlinking) {
+        whatsappUnlinking = false;
+        isRestarting = false;
+        return;
+      }
       spectraRuntime?.events.emit("event", { type: "status", ts: Date.now(), transport: "whatsapp", connected: false });
       if (connectedStabilityTimer) clearTimeout(connectedStabilityTimer);
       connectedStabilityTimer = null;
@@ -417,9 +485,9 @@ function scheduleReconnect() {
  * WHATSAPP_ENABLED=false, so Spectra can run without pairing a WhatsApp account.
  * WhatsApp plugins/handlers stay loaded but simply never receive events.
  */
-async function startTelegramOnly() {
-  if (process.env.SPECTRA_WEB_PASSPHRASE_HASH) loadMellowFeatureOverrides(openSpectraDb());
-  print("info", "WHATSAPP_ENABLED=false — starting Spectra with Telegram only.");
+async function startTelegramOnly(reason = "WHATSAPP_ENABLED=false") {
+  if (webApiEnabled()) loadMellowFeatureOverrides(openSpectraDb());
+  print("info", `${reason} — starting Spectra with Telegram and the web dashboard only.`);
   await initSpectra({ contactStore: store, whatsappControl });
 }
 
@@ -428,17 +496,25 @@ if (process.env.WHATSAPP_ENABLED === "false") {
     print("error", "Telegram-only startup failed: " + (error?.message || "unknown error")),
   );
 } else {
-  // A half-start is worse than a refusal: the bot would look alive while no
-  // WhatsApp message can ever arrive. Say what to run instead.
   if (!hasWhatsAppSession()) {
-    print(
-      "error",
-      `WHATSAPP_ENABLED is on but no linked session exists (${whatsappCredsPath()}). Run "node scripts/whatsapp-pair.js" on this host, or set WHATSAPP_ENABLED=false.`,
-    );
-    process.exit(1);
+    // With no linked session the socket has nothing to log in with, but refusing to
+    // start would also take down the dashboard — the only place a QR can be shown.
+    // So the web surface starts empty, and linking fills it in.
+    if (webApiEnabled()) {
+      startTelegramOnly("No WhatsApp session is linked yet").catch((error) =>
+        print("error", "Startup without WhatsApp failed: " + (error?.message || "unknown error")),
+      );
+    } else {
+      print(
+        "error",
+        `WHATSAPP_ENABLED is on but no linked session exists (${whatsappCredsPath()}). Run "node scripts/whatsapp-pair.js" on this host, set WHATSAPP_ENABLED=false, or start the web API to link from the dashboard.`,
+      );
+      process.exit(1);
+    }
+  } else {
+    startBot().catch(() => {
+      print("error", "WhatsApp startup failed; a bounded reconnect will be scheduled.");
+      scheduleReconnect();
+    });
   }
-  startBot().catch(() => {
-    print("error", "WhatsApp startup failed; a bounded reconnect will be scheduled.");
-    scheduleReconnect();
-  });
 }
