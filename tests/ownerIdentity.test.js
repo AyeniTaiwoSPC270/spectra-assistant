@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   addressedToHer,
+  namedOrMentioned,
   asksAboutTaggedMessage,
   isOwnerSelfChat,
   isOwnerSender,
@@ -126,6 +127,26 @@ test("she is only addressed when named, mentioned or replied to", () => {
   assert.equal(addressedToHer(sock, wrapper({}, "ask Specstar")), true);
   assert.equal(addressedToHer(sock, wrapper({ mentionedJid: ["2349999999999@s.whatsapp.net"] }, "hey you")), false);
   assert.equal(addressedToHer(sock, wrapper({}, "just talking amongst ourselves")), false);
+});
+
+test("a guest replying to one of his messages is not talking to her", () => {
+  const wrapper = (contextInfo, text) => ({ message: { extendedTextMessage: { text, contextInfo } } });
+  process.env.OWNER_WHATSAPP_NUMBERS = "2348011112222";
+  try {
+    // His number is on the allowlist, so replying to him used to summon her in a group.
+    assert.equal(addressedToHer(sock, wrapper({ participant: "2348011112222@s.whatsapp.net" }, "exactly")), false);
+    assert.equal(namedOrMentioned(sock, wrapper({ participant: "2348011112222@s.whatsapp.net" }, "exactly")), false);
+  } finally {
+    delete process.env.OWNER_WHATSAPP_NUMBERS;
+  }
+});
+
+test("a tag or her name is a call, a reply to her line alone is not", () => {
+  const wrapper = (contextInfo, text) => ({ message: { extendedTextMessage: { text, contextInfo } } });
+  assert.equal(namedOrMentioned(sock, wrapper({ mentionedJid: ["29584456204522@lid"] }, "look")), true);
+  assert.equal(namedOrMentioned(sock, wrapper({}, "Spectra, what do you think")), true);
+  assert.equal(namedOrMentioned(sock, wrapper({}, "talk amongst yourselves")), false);
+  assert.equal(namedOrMentioned(sock, wrapper({ participant: "2349135302482@s.whatsapp.net" }, "what")), false);
 });
 
 test("a question about the message he tagged is aimed at her, without her name in it", () => {

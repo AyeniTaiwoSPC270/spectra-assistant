@@ -488,9 +488,11 @@ test("a guest may ask her to pass a message on, but gets no music and no control
     assert.ok(!names.includes("send_audio"), "voice notes are his alone");
     for (const denied of ["answer_guest_request", "list_guest_messages", "agenda", "mellow_command", "draft_message"])
       assert.ok(!names.includes(denied), `${denied} stays with the owner`);
-    // His rule for how she treats them: rude on purpose, but a real answer when asked properly.
-    assert.match(requests[0].messages[0].content, /roast them/i);
-    assert.match(requests[0].messages[0].content, /Facts/);
+    // His rule for how she treats them: rude on purpose, short, and a real answer when
+    // asked properly. "Roast them" became "a roast is one line" because the register
+    // had turned every reply into a lecture with teeth.
+    assert.match(requests[0].messages[0].content, /a roast is one line/i);
+    assert.match(requests[0].messages[0].content, /one or two sentences/i);
     // An ordinary reply is not a failed track; those rows used to bury the real ones.
     const musicRows = db.prepare("SELECT COUNT(*) c FROM audit_log WHERE event = 'music_failed'").get().c;
     assert.equal(musicRows, 0);
@@ -575,6 +577,65 @@ test("in the group she answers a named member, and a blocked one gets the flat l
     assert.equal(sent[1].content.text, BLOCKED_REFUSAL);
     assert.deepEqual(lanes, ["guest"], "a refused person must not cost a model call");
     sent.pop();
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("in a busy group she stops answering replies that are not for her", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-group-manners-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  allowGroup(db, GROUP);
+  db.prepare("UPDATE chat_access SET can_read = 1, can_send = 1 WHERE jid = ?").run(GROUP);
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `out-${sent.length}` } };
+    },
+  };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: { async generate() {
+      return { text: "Fine.", toolCalls: [] };
+    } },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    // Three replies to her own lines, then a fourth that only points at one of them.
+    for (let i = 1; i <= 4; i += 1) {
+      await onWhatsAppMessage(sock, {
+        key: { id: `reply-${i}`, fromMe: false, remoteJid: GROUP, participant: TUNDE },
+        pushName: "Tunde",
+        message: {
+          extendedTextMessage: {
+            text: "and this one",
+            contextInfo: { participant: "2349135302482@s.whatsapp.net", stanzaId: "out-1" },
+          },
+        },
+      });
+    }
+    assert.equal(sent.length, 3, "the fourth reply in the window is left alone");
+    const withheld = db.prepare("SELECT COUNT(*) c FROM audit_log WHERE event = 'group_reply_withheld'").get().c;
+    assert.equal(withheld, 1);
+    // A tag still gets her, however much she has been talking.
+    await onWhatsAppMessage(sock, {
+      key: { id: "tagged", fromMe: false, remoteJid: GROUP, participant: TUNDE },
+      pushName: "Tunde",
+      message: {
+        extendedTextMessage: {
+          text: "@2349135302482 come and see",
+          contextInfo: { mentionedJid: ["2349135302482@s.whatsapp.net"] },
+        },
+      },
+    });
+    assert.equal(sent.length, 4, "being tagged is still an invitation");
   } finally {
     await runtime.stop();
     db.close();
