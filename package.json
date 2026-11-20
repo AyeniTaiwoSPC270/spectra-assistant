@@ -24,6 +24,8 @@
     "stop": "pm2 stop mellow",
     "test": "node --test",
     "smoke": "node scripts/smoke.js",
+    "build:web": "npm --prefix web run build",
+    "dev:web": "npm --prefix web run dev",
     "postinstall": "node setup.js",
     "format": "yarn prettier . --write",
     "restart": "pm2 restart mellow --attach --update-env",

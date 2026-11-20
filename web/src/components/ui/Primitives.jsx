@@ -4,7 +4,7 @@ export const Button = forwardRef(function Button({ variant = "primary", classNam
   return (
     <button
       ref={ref}
-      className={`button button-${variant} inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet ${className}`}
+      className={`button button-${variant} ${className}`}
       {...props}
     />
   );

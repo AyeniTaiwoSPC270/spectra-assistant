@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
 import { apiRequest, getSession, login, logout, UNAUTHORIZED_EVENT } from "./lib/api.js";
 import { useAppStore, useAuthStore } from "./store/useAppStore.js";
 import { Icon } from "./components/Icons.jsx";
@@ -14,6 +13,11 @@ import {
   LifePage,
   MoodPage,
 } from "./pages/ConnectedPages.jsx";
+import LandingPage from "./pages/LandingPage.jsx";
+import { SpectrumMark } from "./components/SpectrumMark.jsx";
+import { ThemeToggle } from "./components/ThemeToggle.jsx";
+import { demoMode } from "./lib/demoMode.js";
+import { timeZone } from "./lib/format.js";
 
 const navigation = [
   { to: "/companion", label: "Companion", icon: "companion", section: "Workspace" },
@@ -26,7 +30,6 @@ const navigation = [
 ];
 
 const titleByPath = Object.fromEntries(navigation.map(({ to, label }) => [to, label]));
-const demoMode = import.meta.env.DEV && import.meta.env.VITE_DEMO_MODE !== "false";
 
 function AuthGate({ children }) {
   const state = useAuthStore((store) => store.state);
@@ -53,7 +56,7 @@ function AuthGate({ children }) {
       };
     }
     getSession()
-      .then((session) => alive && setSession(session.csrfToken))
+      .then((session) => alive && setSession(session.csrfToken, Boolean(session.authDisabled)))
       .catch((cause) => {
         if (!alive) return;
         if (cause.status === 401) setUnauthenticated();
@@ -68,9 +71,9 @@ function AuthGate({ children }) {
     return (
       <div className="full-screen-state">
         <div className="loading-mark">
-          <Icon name="sparkle" size={22} />
+          <SpectrumMark size={16} />
         </div>
-        <p>Opening your private workspace…</p>
+        <p>Opening your private workspace</p>
       </div>
     );
   if (state === "unauthenticated") return <LoginPage onLogin={setSession} />;
@@ -78,10 +81,7 @@ function AuthGate({ children }) {
     return (
       <div className="full-screen-state">
         <div className="login-panel">
-          <div className="brand-mark">
-            <Icon name="sparkle" size={21} />
-          </div>
-          <div className="eyebrow">SPECTRA · MELLOW</div>
+          <div className="eyebrow">Workspace</div>
           <h1>Workspace unavailable</h1>
           <p>{error}</p>
           <Button
@@ -122,14 +122,15 @@ function LoginPage({ onLogin }) {
 
   return (
     <div className="login-screen">
-      <div className="login-backdrop" />
-      <div className="login-panel">
-        <div className="brand-mark">
-          <Icon name="sparkle" size={21} />
-        </div>
-        <div className="eyebrow">MELLOW · PRIVATE WORKSPACE</div>
-        <h1>Welcome back.</h1>
-        <p>Sign in to continue to your Spectra workspace.</p>
+      <div className="login-brand">
+        <Brand />
+      </div>      <div className="login-theme">
+        <ThemeToggle />
+      </div>
+      <div className="login-card">
+        <div className="eyebrow">Private workspace</div>
+        <h1>Sign in</h1>
+        <p>Enter the owner passphrase to open Spectra.</p>
         <form onSubmit={submit} className="login-form">
           <label htmlFor="passphrase">Passphrase</label>
           <div className="password-wrap">
@@ -157,12 +158,11 @@ function LoginPage({ onLogin }) {
           </Button>
         </form>
         <div className="login-security">
-          <Icon name="shield" size={15} /> Protected by a private session and CSRF checks.
+          <Icon name="shield" size={15} /> One owner, a private session, and CSRF-checked requests. No accounts, no
+          public signup.
         </div>
       </div>
-      <span className="login-footer">
-        Spectra <i /> Local-first, owner-controlled
-      </span>
+      <div className="login-footer">Local-first · Single owner · No public signup</div>
     </div>
   );
 }
@@ -171,7 +171,7 @@ function Brand() {
   return (
     <Link to="/companion" className="brand-lockup" aria-label="Spectra home">
       <span className="brand-mark">
-        <Icon name="sparkle" size={21} />
+        <SpectrumMark size={16} />
       </span>
       <span>
         <strong>Spectra</strong>
@@ -212,22 +212,26 @@ function SidebarNav({ onNavigate, pendingCount = 0 }) {
 
 function SidebarFooter({ onLogout }) {
   const demo = useAuthStore((store) => store.demo);
+  const authDisabled = useAuthStore((store) => store.authDisabled);
   return (
     <div className="sidebar-footer">
       <div className="sidebar-foot-top">
         <span className="avatar-mark">S</span>
         <div>
           <strong>Private space</strong>
-          <small>{demo ? "Preview session" : "Owner session"}</small>
+          <small>{demo ? "Preview session" : authDisabled ? "Local owner · no sign-in" : "Owner session"}</small>
         </div>
-        {!demo && (
+        {!demo && !authDisabled && (
           <button className="icon-button logout-button" onClick={onLogout} aria-label="Sign out" title="Sign out">
-            <Icon name="more" size={18} />
+            <Icon name="logout" size={17} />
           </button>
         )}
       </div>
       <div className="sidebar-note">
-        <span className="live-dot" /> Local database <span className="note-separator">·</span> Access closed by default
+        <span className="live-dot" />
+        <span>
+          Local DB <span className="note-separator">·</span> Access closed by default
+        </span>
       </div>
     </div>
   );
@@ -236,13 +240,14 @@ function SidebarFooter({ onLogout }) {
 function Topbar() {
   const location = useLocation();
   const demo = useAuthStore((store) => store.demo);
+  const authDisabled = useAuthStore((store) => store.authDisabled);
   const toggleSidebar = useAppStore((store) => store.toggleSidebar);
   const title = titleByPath[location.pathname] || "Companion";
   const date = new Intl.DateTimeFormat("en", {
     weekday: "short",
     month: "short",
     day: "numeric",
-    timeZone: "Africa/Lagos",
+    timeZone,
   }).format(new Date());
   return (
     <header className="topbar">
@@ -257,13 +262,13 @@ function Topbar() {
         </div>
       </div>
       <div className="topbar-right">
+        <ThemeToggle />
         <div className="top-date">
-          <Icon name="calendar" size={15} />
           <span>{date}</span>
         </div>
-        <Badge tone={demo ? "violet" : "green"}>
+        <Badge tone={demo ? "accent" : "green"}>
           <span className="status-dot" />
-          {demo ? "Preview" : "Private"}
+          {demo ? "Preview" : authDisabled ? "Local" : "Private"}
         </Badge>
         <div className="top-avatar" title="Owner session">
           S
@@ -366,6 +371,7 @@ function AppShell() {
       "mood",
       "document",
       "status",
+      "whatsapp",
     ];
     const handlers = eventTypes.map((type) => {
       const handler = (event) => {
@@ -405,7 +411,7 @@ function AppShell() {
   }
 
   return (
-    <div className="app-shell min-h-screen bg-night text-white">
+    <div className="app-shell">
       <aside className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`}>
         <div className="sidebar-brand">
           <Brand />
@@ -428,17 +434,7 @@ function AppShell() {
       <div className="main-area">
         <Topbar />
         <main className="main-content">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 7 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -4 }}
-              transition={{ duration: 0.18 }}
-            >
-              <Outlet context={{ demo }} />
-            </motion.div>
-          </AnimatePresence>
+          <Outlet context={{ demo }} />
         </main>
       </div>
       <BottomNav pendingCount={pendingCount} />
@@ -458,22 +454,26 @@ function ApiFallback() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthGate>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route path="/" element={<ApiFallback />} />
-            <Route path="/companion" element={<CompanionRoute />} />
-            <Route path="/life" element={<LifePage />} />
-            <Route path="/brain" element={<BrainPage />} />
-            <Route path="/mood" element={<MoodPage />} />
-            <Route path="/approvals" element={<ApprovalsPage />} />
-            <Route path="/docs" element={<DocsPage />} />
-            <Route path="/bot" element={<BotPage />} />
-            <Route path="/specstar" element={null} />
-            <Route path="*" element={<ApiFallback />} />
-          </Route>
-        </Routes>
-      </AuthGate>
+      <Routes>
+        <Route path="/" element={<LandingPage />} />
+        <Route
+          element={
+            <AuthGate>
+              <AppShell />
+            </AuthGate>
+          }
+        >
+          <Route path="/companion" element={<CompanionRoute />} />
+          <Route path="/life" element={<LifePage />} />
+          <Route path="/brain" element={<BrainPage />} />
+          <Route path="/mood" element={<MoodPage />} />
+          <Route path="/approvals" element={<ApprovalsPage />} />
+          <Route path="/docs" element={<DocsPage />} />
+          <Route path="/bot" element={<BotPage />} />
+          <Route path="/specstar" element={null} />
+          <Route path="*" element={<ApiFallback />} />
+        </Route>
+      </Routes>
     </BrowserRouter>
   );
 }

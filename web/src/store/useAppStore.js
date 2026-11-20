@@ -11,10 +11,15 @@ export const useAuthStore = create((set) => ({
   setChecking: () => set({ state: "checking", error: "" }),
   csrfToken: null,
   demo: false,
+  authDisabled: false,
   error: "",
-  setSession: (csrfToken) => set({ state: "authenticated", csrfToken, demo: false, error: "" }),
-  setDemo: () => set({ state: "authenticated", csrfToken: null, demo: true, error: "" }),
-  setUnauthenticated: () => set({ state: "unauthenticated", csrfToken: null, demo: false, error: "" }),
-  setAuthError: (error) => set({ state: "unavailable", csrfToken: null, demo: false, error }),
-  clearSession: () => set({ state: "unauthenticated", csrfToken: null, demo: false, error: "" }),
+  setSession: (csrfToken, authDisabled = false) =>
+    set({ state: "authenticated", csrfToken, demo: false, authDisabled, error: "" }),
+  setDemo: () => set({ state: "authenticated", csrfToken: null, demo: true, authDisabled: false, error: "" }),
+  setUnauthenticated: () =>
+    set({ state: "unauthenticated", csrfToken: null, demo: false, authDisabled: false, error: "" }),
+  setAuthError: (error) =>
+    set({ state: "unavailable", csrfToken: null, demo: false, authDisabled: false, error }),
+  clearSession: () =>
+    set({ state: "unauthenticated", csrfToken: null, demo: false, authDisabled: false, error: "" }),
 }));

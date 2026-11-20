@@ -20,11 +20,34 @@ Set `OPENROUTER_API_KEY` only in the server's ignored `config.env`. Leave all `S
 
 ## Web API authentication
 
-The web API does not start until `SPECTRA_WEB_PASSPHRASE_HASH` is set. Generate a scrypt hash with `node scripts/hash-passphrase.js` (the helper reads the passphrase without echoing it), then place the resulting hash in the ignored `config.env`; never put the raw passphrase in the environment or source control. Set `SPECTRA_WEB_ORIGIN` to the exact frontend origin. The API defaults to loopback on `SPECTRA_WEB_PORT` and is intended to sit behind an HTTPS reverse proxy; the session cookie is HttpOnly, Secure, and SameSite=Strict. After login, clients must retain the returned CSRF token and send it in `X-Spectra-CSRF` for every state-changing request. Do not expose the API directly to the public internet without HTTPS and the configured origin.
+The web API starts only when `SPECTRA_WEB_PASSPHRASE_HASH` is set, or when `SPECTRA_WEB_NO_AUTH=true` opts into local mode. Generate a scrypt hash with `node scripts/hash-passphrase.js` (the helper reads the passphrase without echoing it), then place the resulting hash in the ignored `config.env`; never put the raw passphrase in the environment or source control. Set `SPECTRA_WEB_ORIGIN` to the exact frontend origin. The API defaults to loopback on `SPECTRA_WEB_PORT` and is intended to sit behind an HTTPS reverse proxy; the session cookie is HttpOnly, Secure, and SameSite=Strict. After login, clients must retain the returned CSRF token and send it in `X-Spectra-CSRF` for every state-changing request. Do not expose the API directly to the public internet without HTTPS and the configured origin.
+
+### Local mode (no sign-in)
+
+For a dashboard used only by its owner on his own machine, set `SPECTRA_WEB_NO_AUTH=true`. The
+API then issues a fixed local session instead of asking for a passphrase: `/api/me` returns a
+CSRF token and `authDisabled: true`, writes still require `X-Spectra-CSRF`, and cross-origin
+requests are still refused unless they match `SPECTRA_WEB_ORIGIN`. Sign-out is hidden in the UI
+because there is nothing to end.
+
+This mode is an explicit opt-in and is never inferred from a missing passphrase, because
+everything behind `/api` is private and approving a draft can send a real message. Keep the API
+bound to loopback: when it starts on any other host the process prints a warning that everyone
+who can reach the port has owner access. Do not combine it with a public reverse proxy.
+
+### Serving the dashboard
+
+The API process also serves `web/dist` when that build exists, with a client-route fallback so
+a refresh on `/brain` is not a 404. Hashed files under `/assets/` are cached immutably; HTML and
+API responses stay `no-store`. Live updates use server-sent events on `/api/events`, so any
+reverse proxy in front of it must not buffer that response (see the Caddy configuration below).
 
 ## Web workspace data
 
-After authentication is configured, the web app reads and writes the local Spectra database. The Docs view previews and downloads versioned Markdown, DOCX, and PDF exports. Audio files are served only through authenticated `/api/audio/:filename` routes. The Bot settings page writes only the allowlisted Mellow settings, sudo IDs, per-group command permissions, and feature values; it never displays provider secrets.
+After authentication is configured, the web app reads and writes the local Spectra database. The Docs view previews and downloads versioned Markdown, DOCX, and PDF exports, and can be
+renamed or deleted from the list. Companion conversations can be searched, filtered by transport,
+and paged backwards; the audit log can be filtered by event or actor. A dashboard check-in writes
+to the mood log with source `owner_message`. Audio files are served only through authenticated `/api/audio/:filename` routes. The Bot settings page writes only the allowlisted Mellow settings, sudo IDs, per-group command permissions, and feature values; it never displays provider secrets.
 
 ## Mellow automatic-feature safeguards
 
@@ -104,7 +127,8 @@ TELEGRAM_OWNER_ID=<blank for the first run>
 ```
 
 Add `OPENROUTER_API_KEY` and the `SPECTRA_ROUTE_*` model IDs later to enable AI replies;
-direct commands work without them. Leave `SPECTRA_WEB_PASSPHRASE_HASH` empty until you
+direct commands work without them. On a single-owner machine you can skip the passphrase with
+`SPECTRA_WEB_NO_AUTH=true` (see "Web API authentication" below). Leave `SPECTRA_WEB_PASSPHRASE_HASH` empty until you
 intend to expose the dashboard.
 
 ### 4. Verify before starting
@@ -164,7 +188,12 @@ Logrotate is handled by PM2; keep logs free of secrets by never logging message 
 Only if you later want WhatsApp: set `WHATSAPP_ENABLED=true` (default) and
 `SPECTRA_PRIMARY=whatsapp`, restart, then scan the terminal QR with a spare test account
 (WhatsApp → Linked devices). Never use the real personal number for testing, and never
-share the QR or `session/`.
+share the QR or `session/`. Pairing can also be started from the dashboard's Bot page: `Start QR
+pairing` shows the live QR at `/api/whatsapp/qr.png` (authenticated, `no-store`, two-minute max
+age), and `Pair with a code` asks only for the international number, digits included. Neither
+route prints or stores credentials beyond the session directory, and `Unlink` archives the dead
+session instead of leaving the process in a half-connected state. With the web API enabled the
+bot now starts without a session, so first-time pairing does not require a terminal.
 
 ### 8. HTTPS dashboard
 
@@ -172,16 +201,25 @@ share the QR or `session/`.
    in `config.env` as `SPECTRA_WEB_PASSPHRASE_HASH`.
 2. Set `SPECTRA_WEB_ORIGIN=https://spectra.example.com` and keep `SPECTRA_WEB_PORT=3000`
    loopback-only.
-3. Build the frontend: `cd web && npm ci && npm run build && cd ..`.
+3. Build the frontend: `cd web && npm ci && npm run build && cd ..`. Set `VITE_TIMEZONE` at
+   build time if the browser's zone should not decide how dates are shown and edited, and set
+   `VITE_DEMO_MODE=true` only when you want the read-only preview data instead of the local API
+   (development defaults to the real API).
 4. Point a DNS record at the VM and write `/etc/caddy/Caddyfile`:
 
 ```
 spectra.example.com {
   root * /opt/spectra/web/dist
   handle /api/* {
-    reverse_proxy 127.0.0.1:3000
+    reverse_proxy 127.0.0.1:3000 {
+      # Live updates are server-sent events; buffering would stall them.
+      flush_interval -1
+    }
   }
-  file_server
+  handle {
+    try_files {path} /index.html
+    file_server
+  }
 }
 ```
 

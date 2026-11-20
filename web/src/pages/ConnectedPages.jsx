@@ -4,6 +4,7 @@ import { useApiResource } from "../lib/useApiResource.js";
 import { useAuthStore } from "../store/useAppStore.js";
 import { Badge, Button, Card, EmptyState } from "../components/ui/Primitives.jsx";
 import { Icon } from "../components/Icons.jsx";
+import { fromDateTimeInput, localDate, toDateTimeInput } from "../lib/format.js";
 import "./ConnectedPages.css";
 
 const SpectraAvatar = lazy(() =>
@@ -53,13 +54,59 @@ function useDemo() {
   return useAuthStore((state) => state.demo);
 }
 
-function localDate(value, withTime = false) {
-  if (!value) return "—";
-  return new Intl.DateTimeFormat("en", {
-    timeZone: "Africa/Lagos",
-    dateStyle: "medium",
-    ...(withTime ? { timeStyle: "short" } : {}),
-  }).format(new Date(Number(value)));
+function InlineEdit({ value, onSubmit, busy, disabled, multiline = false, maxLength = 1000, label = "Edit" }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(value);
+  if (!editing)
+    return (
+      <Button
+        variant="ghost"
+        onClick={() => {
+          setText(value);
+          setEditing(true);
+        }}
+        disabled={disabled}
+      >
+        {label}
+      </Button>
+    );
+  return (
+    <form
+      className="inline-edit-form"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        if (!text.trim()) return;
+        if (await onSubmit(text.trim())) setEditing(false);
+      }}
+    >
+      {multiline ? (
+        <textarea
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          maxLength={maxLength}
+          rows={2}
+          required
+          disabled={disabled || busy}
+        />
+      ) : (
+        <input
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          maxLength={maxLength}
+          required
+          disabled={disabled || busy}
+        />
+      )}
+      <div className="inline-edit-actions">
+        <Button type="submit" variant="soft" disabled={disabled || busy}>
+          {busy ? "Saving…" : "Save"}
+        </Button>
+        <Button type="button" variant="ghost" onClick={() => setEditing(false)} disabled={busy}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  );
 }
 
 function ErrorText({ children }) {
@@ -103,16 +150,45 @@ function useSaveAction() {
 export function CompanionPage() {
   const demo = useDemo();
   const status = useApiResource("/api/status");
-  const conversations = useApiResource("/api/conversations?limit=30", { events: ["conversation", "message"] });
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [transportFilter, setTransportFilter] = useState("");
+  const conversationQuery = useMemo(() => {
+    const params = new URLSearchParams({ limit: "30" });
+    if (search) params.set("q", search);
+    if (transportFilter) params.set("transport", transportFilter);
+    return params.toString();
+  }, [search, transportFilter]);
+  const conversations = useApiResource(`/api/conversations?${conversationQuery}`, {
+    events: ["conversation", "message"],
+  });
   const goals = useApiResource("/api/goals", { events: ["goal"] });
   const reminders = useApiResource("/api/reminders", { events: ["reminder"] });
   const [text, setText] = useState("");
   const [reply, setReply] = useState("");
   const [emotionEvent, setEmotionEvent] = useState(null);
   const [audioElement, setAudioElement] = useState(null);
+  const [older, setOlder] = useState([]);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const avatarSrc = import.meta.env.VITE_SPECTRA_VRM_URL;
   const chatAction = useSaveAction();
   const items = conversations.data?.items || [];
+  const visibleItems = [...older, ...items];
+  useEffect(() => setOlder([]), [conversationQuery]);
+  const loadOlder = async () => {
+    if (!visibleItems.length) return;
+    setLoadingOlder(true);
+    try {
+      const params = new URLSearchParams(conversationQuery);
+      params.set("beforeId", String(visibleItems[0].id));
+      const result = await apiRequest(`/api/conversations?${params.toString()}`);
+      setOlder((current) => [...(result.items || []), ...current]);
+    } catch {
+      /* Leave the loaded window in place if an older page cannot be fetched. */
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
   const send = async (event) => {
     event.preventDefault();
     if (!text.trim()) return;
@@ -128,39 +204,47 @@ export function CompanionPage() {
   return (
     <div className="page-content">
       <Header
-        eyebrow="COMPANION · OVERVIEW"
-        title="Your workspace, at a glance"
-        description="A private place for conversations, reminders, and the things you want to keep moving."
+        eyebrow="Companion"
+        title="Everything in one quiet place"
+        description="A private room for the conversation, the week ahead, and the one thing waiting on your judgment."
       />
       <DataNotice demo={demo} loading={status.loading} error={status.error} onRetry={status.reload} />
-      <div className="metrics-grid">
-        <Card className="metric-card">
-          <div className="metric-value">
-            {goals.data?.items?.filter((item) => item.status === "open").length ?? "—"}
-          </div>
+      <Card className="metrics-grid">
+        <div className="metric-card">
+          <div className="metric-value">{goals.data?.items?.filter((item) => item.status === "open").length ?? "—"}</div>
           <div className="metric-label">Open goals</div>
-        </Card>
-        <Card className="metric-card">
+          <div className="metric-footnote">in your ledger</div>
+        </div>
+        <div className="metric-card">
           <div className="metric-value">{reminders.data?.items?.filter((item) => !item.sent_at).length ?? "—"}</div>
-          <div className="metric-label">Upcoming reminders</div>
-        </Card>
-        <Card className="metric-card">
-          <div className="metric-value">{status.data?.transports?.whatsapp ? "Online" : "—"}</div>
+          <div className="metric-label">Reminders ahead</div>
+          <div className="metric-footnote">still waiting</div>
+        </div>
+        <div className="metric-card">
+          <span className={`metric-status ${status.data?.transports?.whatsapp ? "is-on" : ""}`}>
+            <i />
+            {status.data ? (status.data.transports.whatsapp ? "Connected" : "Offline") : "—"}
+          </span>
           <div className="metric-label">WhatsApp</div>
-        </Card>
-        <Card className="metric-card">
-          <div className="metric-value">{status.data?.transports?.telegram ? "Online" : "—"}</div>
+          <div className="metric-footnote">owner self-chat</div>
+        </div>
+        <div className="metric-card">
+          <span className={`metric-status ${status.data?.transports?.telegram ? "is-on" : ""}`}>
+            <i />
+            {status.data ? (status.data.transports.telegram ? "Connected" : "Offline") : "—"}
+          </span>
           <div className="metric-label">Telegram</div>
-        </Card>
-      </div>
+          <div className="metric-footnote">optional fallback</div>
+        </div>
+      </Card>
       <div className="connected-grid">
         <Card className="connected-panel companion-chat-panel">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">COMPANION CHAT</div>
-              <h3>Talk in your private lane</h3>
+              <div className="eyebrow">Companion chat</div>
+              <h3>The conversation, kept</h3>
             </div>
-            <Badge tone="green">Owner-only</Badge>
+            <Badge tone="green">Owner only</Badge>
           </div>
           <DataNotice
             demo={demo}
@@ -180,14 +264,68 @@ export function CompanionPage() {
             </Suspense>
           ) : (
             <div className="spectra-avatar-fallback" role="img" aria-label="3D avatar not configured">
-              <span className="avatar-orb" aria-hidden="true" />
-              <strong>Text companion</strong>
-              <small>Provide a VRM model and set VITE_SPECTRA_VRM_URL to enable the avatar.</small>
+              <span className="avatar-stage" aria-hidden="true">
+                <span />
+              </span>
+              <div>
+                <strong>Text companion</strong>
+                <small>
+                  The room is open and chat works now. Add a VRM model with VITE_SPECTRA_VRM_URL to bring the avatar in.
+                </small>
+              </div>
             </div>
           )}
+          <div className="conversation-toolbar">
+            <form
+              className="conversation-search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                setSearch(searchInput.trim());
+              }}
+            >
+              <input
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Search this conversation"
+                maxLength={200}
+                aria-label="Search conversation"
+              />
+              <Button type="submit" variant="ghost" disabled={demo}>
+                Search
+              </Button>
+              {search && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setSearchInput("");
+                    setSearch("");
+                  }}
+                >
+                  Clear
+                </Button>
+              )}
+            </form>
+            <select
+              value={transportFilter}
+              onChange={(event) => setTransportFilter(event.target.value)}
+              aria-label="Filter by transport"
+              disabled={demo}
+            >
+              <option value="">All transports</option>
+              <option value="web">Web</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="telegram">Telegram</option>
+            </select>
+          </div>
+          {conversations.data?.hasMore || older.length ? (
+            <Button variant="ghost" onClick={loadOlder} disabled={demo || loadingOlder || !visibleItems.length}>
+              {loadingOlder ? "Loading older…" : "Load older messages"}
+            </Button>
+          ) : null}
           <div className="conversation-list" aria-live="polite">
-            {items.length ? (
-              items.map((item) => (
+            {visibleItems.length ? (
+              visibleItems.map((item) => (
                 <div
                   className={`conversation-bubble ${item.role === "assistant" ? "assistant-bubble" : "owner-bubble"}`}
                   key={item.id}
@@ -201,8 +339,12 @@ export function CompanionPage() {
             ) : (
               <EmptyState
                 icon={<Icon name="companion" size={20} />}
-                title="No conversation yet"
-                description="Your private conversation history will appear here."
+                title={search || transportFilter ? "Nothing matches" : "No conversation yet"}
+                description={
+                  search || transportFilter
+                    ? "Try a different phrase or transport."
+                    : "Your private conversation history will appear here."
+                }
               />
             )}
           </div>
@@ -240,7 +382,7 @@ export function CompanionPage() {
         <Card className="connected-panel">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">CONNECTIONS</div>
+              <div className="eyebrow">Connections</div>
               <h3>Transport status</h3>
             </div>
             <Badge tone="neutral">Local session</Badge>
@@ -288,6 +430,44 @@ export function LifePage() {
   const [reminderTime, setReminderTime] = useState("");
   const [eventTitle, setEventTitle] = useState("");
   const [eventTime, setEventTime] = useState("");
+  const [reminderEdit, setReminderEdit] = useState(null);
+  const [eventEdit, setEventEdit] = useState(null);
+  const renameGoal = async (item, title) => {
+    const result = await goalSave.run(`/api/goals/${item.id}`, { method: "PATCH", body: JSON.stringify({ title }) });
+    if (result) goals.reload();
+    return Boolean(result);
+  };
+  const renameWin = async (item, value) => {
+    const result = await winSave.run(`/api/wins/${item.id}`, { method: "PATCH", body: JSON.stringify({ text: value }) });
+    if (result) wins.reload();
+    return Boolean(result);
+  };
+  const saveReminder = async (event, item) => {
+    event.preventDefault();
+    const dueAt = fromDateTimeInput(reminderEdit.time);
+    if (!Number.isFinite(dueAt)) return;
+    const result = await reminderSave.run(`/api/reminders/${item.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ text: reminderEdit.text.trim(), dueAt }),
+    });
+    if (result) {
+      setReminderEdit(null);
+      reminders.reload();
+    }
+  };
+  const saveEvent = async (event, item) => {
+    event.preventDefault();
+    const startsAt = fromDateTimeInput(eventEdit.time);
+    if (!Number.isFinite(startsAt)) return;
+    const result = await eventSave.run(`/api/events-schedule/${item.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title: eventEdit.title.trim(), startsAt }),
+    });
+    if (result) {
+      setEventEdit(null);
+      events.reload();
+    }
+  };
   const create = async (event, action, path, body, clear) => {
     event.preventDefault();
     const result = await action.run(path, { method: "POST", body: JSON.stringify(body) });
@@ -312,15 +492,15 @@ export function LifePage() {
   return (
     <div className="page-content">
       <Header
-        eyebrow="LIFE · PLANNING"
-        title="Make room for what matters"
-        description="Goals, small wins, reminders, and the schedule ahead."
+        eyebrow="Life"
+        title="The week, on one ledger"
+        description="Goals, small wins, reminders, and the schedule ahead, all kept where you can see them."
       />
       <div className="life-grid connected-life-grid">
         <Card className="life-panel">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">FOCUS</div>
+              <div className="eyebrow">Focus</div>
               <h3>Goals</h3>
             </div>
             <span className="count-pill">
@@ -352,16 +532,29 @@ export function LifePage() {
                   <strong>{item.title}</strong>
                   <small>{item.status === "done" ? "Completed" : "Open"}</small>
                 </div>
-                {item.status === "open" && (
-                  <div className="row-actions">
-                    <Button variant="ghost" onClick={() => updateGoal(item, "done")} disabled={demo || goalSave.busy}>
-                      Mark done
-                    </Button>
-                    <Button variant="ghost" onClick={() => removeGoal(item)} disabled={demo || goalSave.busy}>
-                      Drop
-                    </Button>
-                  </div>
-                )}
+                <div className="row-actions">
+                  <InlineEdit
+                    value={item.title}
+                    maxLength={300}
+                    onSubmit={(title) => renameGoal(item, title)}
+                    busy={goalSave.busy}
+                    disabled={demo}
+                  />
+                  {item.status === "open" && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        onClick={() => updateGoal(item, "done")}
+                        disabled={demo || goalSave.busy}
+                      >
+                        Mark done
+                      </Button>
+                      <Button variant="ghost" onClick={() => removeGoal(item)} disabled={demo || goalSave.busy}>
+                        Drop
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
             )}
           />
@@ -369,7 +562,7 @@ export function LifePage() {
         <Card className="life-panel">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">UP NEXT</div>
+              <div className="eyebrow">Up next</div>
               <h3>Reminders</h3>
             </div>
             <span className="count-pill">{reminders.data?.items?.filter((item) => !item.sent_at).length ?? "—"}</span>
@@ -383,7 +576,7 @@ export function LifePage() {
                 event,
                 reminderSave,
                 "/api/reminders",
-                { text: reminderText, dueAt: new Date(reminderTime).getTime() },
+                { text: reminderText, dueAt: fromDateTimeInput(reminderTime) },
                 () => {
                   setReminderText("");
                   setReminderTime("");
@@ -421,10 +614,52 @@ export function LifePage() {
                     {item.sent_at ? " · Sent" : ""}
                   </small>
                 </div>
+                {reminderEdit?.id === item.id && (
+                  <form className="inline-edit-form" onSubmit={(event) => saveReminder(event, item)}>
+                    <input
+                      value={reminderEdit.text}
+                      onChange={(event) => setReminderEdit({ ...reminderEdit, text: event.target.value })}
+                      maxLength={1000}
+                      required
+                      disabled={reminderSave.busy}
+                    />
+                    <input
+                      type="datetime-local"
+                      value={reminderEdit.time}
+                      onChange={(event) => setReminderEdit({ ...reminderEdit, time: event.target.value })}
+                      required
+                      aria-label="Reminder date and time"
+                      disabled={reminderSave.busy}
+                    />
+                    <div className="inline-edit-actions">
+                      <Button type="submit" variant="soft" disabled={reminderSave.busy}>
+                        Save
+                      </Button>
+                      <Button type="button" variant="ghost" onClick={() => setReminderEdit(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                )}
                 {!item.sent_at && (
-                  <Button variant="ghost" onClick={() => removeReminder(item)} disabled={demo || reminderSave.busy}>
-                    Remove
-                  </Button>
+                  <div className="row-actions">
+                    <Button
+                      variant="ghost"
+                      onClick={() =>
+                        setReminderEdit({
+                          id: item.id,
+                          text: item.text,
+                          time: toDateTimeInput(item.due_at),
+                        })
+                      }
+                      disabled={demo || reminderSave.busy}
+                    >
+                      Reschedule
+                    </Button>
+                    <Button variant="ghost" onClick={() => removeReminder(item)} disabled={demo || reminderSave.busy}>
+                      Remove
+                    </Button>
+                  </div>
                 )}
               </div>
             )}
@@ -433,7 +668,7 @@ export function LifePage() {
         <Card className="life-panel">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">ON THE CALENDAR</div>
+              <div className="eyebrow">On the calendar</div>
               <h3>Schedule</h3>
             </div>
             <span className="count-pill">{events.data?.items?.length ?? "—"}</span>
@@ -447,7 +682,7 @@ export function LifePage() {
                 event,
                 eventSave,
                 "/api/events-schedule",
-                { title: eventTitle, startsAt: new Date(eventTime).getTime() },
+                { title: eventTitle, startsAt: fromDateTimeInput(eventTime) },
                 () => {
                   setEventTitle("");
                   setEventTime("");
@@ -482,9 +717,47 @@ export function LifePage() {
                   <strong>{item.title}</strong>
                   <small>{localDate(item.starts_at, true)}</small>
                 </div>
-                <Button variant="ghost" onClick={() => removeEvent(item)} disabled={demo || eventSave.busy}>
-                  Remove
-                </Button>
+                {eventEdit?.id === item.id && (
+                  <form className="inline-edit-form" onSubmit={(event) => saveEvent(event, item)}>
+                    <input
+                      value={eventEdit.title}
+                      onChange={(event) => setEventEdit({ ...eventEdit, title: event.target.value })}
+                      maxLength={300}
+                      required
+                      disabled={eventSave.busy}
+                    />
+                    <input
+                      type="datetime-local"
+                      value={eventEdit.time}
+                      onChange={(event) => setEventEdit({ ...eventEdit, time: event.target.value })}
+                      required
+                      aria-label="Event start time"
+                      disabled={eventSave.busy}
+                    />
+                    <div className="inline-edit-actions">
+                      <Button type="submit" variant="soft" disabled={eventSave.busy}>
+                        Save
+                      </Button>
+                      <Button type="button" variant="ghost" onClick={() => setEventEdit(null)}>
+                        Cancel
+                      </Button>
+                    </div>
+                  </form>
+                )}
+                <div className="row-actions">
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      setEventEdit({ id: item.id, title: item.title, time: toDateTimeInput(item.starts_at) })
+                    }
+                    disabled={demo || eventSave.busy}
+                  >
+                    Edit
+                  </Button>
+                  <Button variant="ghost" onClick={() => removeEvent(item)} disabled={demo || eventSave.busy}>
+                    Remove
+                  </Button>
+                </div>
               </div>
             )}
           />
@@ -492,7 +765,7 @@ export function LifePage() {
         <Card className="life-panel">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">MOMENTUM</div>
+              <div className="eyebrow">Momentum</div>
               <h3>Recent wins</h3>
             </div>
             <span className="count-pill">{wins.data?.items?.length ?? "—"}</span>
@@ -522,6 +795,12 @@ export function LifePage() {
                   <strong>{item.text}</strong>
                   <small>{localDate(item.created_at)}</small>
                 </div>
+                <InlineEdit
+                  value={item.text}
+                  onSubmit={(value) => renameWin(item, value)}
+                  busy={winSave.busy}
+                  disabled={demo}
+                />
               </div>
             )}
           />
@@ -567,6 +846,14 @@ export function BrainPage() {
   };
   const deleteMemory = async (id) => {
     if (await save.run(`/api/memories/${id}`, { method: "DELETE" })) memories.reload();
+  };
+  const editMemory = async (item, content) => {
+    const result = await save.run(`/api/memories/${item.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ content }),
+    });
+    if (result) memories.reload();
+    return Boolean(result);
   };
   const saveRoutes = async (event) => {
     event.preventDefault();
@@ -624,15 +911,15 @@ export function BrainPage() {
   return (
     <div className="page-content">
       <Header
-        eyebrow="BRAIN · PRIVATE CONTEXT"
-        title="A memory you can manage"
-        description="Review saved context and model routing. Credential values stay on the server."
+        eyebrow="Brain"
+        title="What she remembers, and why"
+        description="Review what she remembers and how each task is routed. Credential values never leave the server."
       />
       <div className="brain-grid connected-brain-grid">
         <Card className="brain-main">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">MEMORY</div>
+              <div className="eyebrow">Memory</div>
               <h3>Saved memories</h3>
             </div>
             <Badge tone="neutral">Owner controlled</Badge>
@@ -664,15 +951,25 @@ export function BrainPage() {
                     {item.tags || "No tags"} · Updated {localDate(item.updated_at)}
                   </small>
                 </div>
-                <Button variant="ghost" onClick={() => deleteMemory(item.id)} disabled={demo || save.busy}>
-                  Delete
-                </Button>
+                <div className="row-actions">
+                  <InlineEdit
+                    value={item.content}
+                    multiline
+                    maxLength={4000}
+                    onSubmit={(content) => editMemory(item, content)}
+                    busy={save.busy}
+                    disabled={demo}
+                  />
+                  <Button variant="ghost" onClick={() => deleteMemory(item.id)} disabled={demo || save.busy}>
+                    Delete
+                  </Button>
+                </div>
               </div>
             )}
           />
         </Card>
         <Card className="route-card">
-          <div className="eyebrow">MODEL ROUTING</div>
+          <div className="eyebrow">Model routing</div>
           <h3>Provider routes</h3>
           <p className="muted-copy">
             Enter model IDs separated by commas. API keys are never displayed or edited here.
@@ -709,7 +1006,7 @@ export function BrainPage() {
           </form>
         </Card>
         <Card className="privacy-card">
-          <div className="eyebrow">CHAT ACCESS</div>
+          <div className="eyebrow">Chat access</div>
           <h3>Access starts closed</h3>
           <p className="muted-copy">
             Other people’s messages are stored locally only when read access is enabled. Sending stays off unless you
@@ -785,23 +1082,86 @@ export function BrainPage() {
 export function MoodPage() {
   const demo = useDemo();
   const mood = useApiResource("/api/mood", { events: ["mood"] });
+  const save = useSaveAction();
+  const [label, setLabel] = useState("");
+  const [intensity, setIntensity] = useState(60);
+  const addCheckin = async (event) => {
+    event.preventDefault();
+    const result = await save.run("/api/mood", {
+      method: "POST",
+      body: JSON.stringify({ label: label.trim(), intensity: intensity / 100 }),
+    });
+    if (result) {
+      setLabel("");
+      setIntensity(60);
+      mood.reload();
+    }
+  };
   const entries = mood.data?.items || [];
+  const intensities = entries.map((item) => Number(item.intensity)).filter((value) => Number.isFinite(value));
+  const average = intensities.length
+    ? Math.round((intensities.reduce((sum, value) => sum + value, 0) / intensities.length) * 100)
+    : null;
   return (
     <div className="page-content">
       <Header
-        eyebrow="MOOD · REFLECTION"
-        title="Notice the patterns"
-        description="A gentle view of emotion check-ins over time. Only recorded entries are shown."
+        eyebrow="Mood"
+        title="A record of how the days felt"
+        description="Emotion check-ins over time, drawn only from entries that were actually recorded."
       />
       <Card className="mood-card">
         <div className="section-heading">
           <div>
-            <div className="eyebrow">RECENT HISTORY</div>
+            <div className="eyebrow">Recent history</div>
             <h3>Emotion log</h3>
           </div>
           <Badge tone="neutral">{entries.length} entries</Badge>
         </div>
         <DataNotice demo={demo} loading={mood.loading} error={mood.error} onRetry={mood.reload} />
+        <form className="mood-checkin-form" onSubmit={addCheckin}>
+          <input
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+            placeholder="How did the day feel?"
+            maxLength={40}
+            required
+            disabled={demo}
+            aria-label="Mood label"
+          />
+          <label className="mood-range">
+            <span>{intensity}%</span>
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              value={intensity}
+              onChange={(event) => setIntensity(Number(event.target.value))}
+              disabled={demo}
+              aria-label="Mood intensity"
+            />
+          </label>
+          <Button type="submit" variant="soft" disabled={demo || save.busy || !label.trim()}>
+            <Icon name="plus" size={15} /> Log check-in
+          </Button>
+        </form>
+        <ErrorText>{save.error}</ErrorText>
+        {entries.length > 0 && (
+          <div className="mood-summary">
+            <div>
+              <strong>{entries.length}</strong>
+              <span>entries kept</span>
+            </div>
+            <div>
+              <strong>{average === null ? "—" : `${average}%`}</strong>
+              <span>average intensity</span>
+            </div>
+            <div>
+              <strong className="mood-summary-word">{entries[0]?.label || "—"}</strong>
+              <span>most recent</span>
+            </div>
+          </div>
+        )}
         {entries.length ? (
           <div className="data-list mood-list">
             {entries.map((item) => {
@@ -844,7 +1204,16 @@ export function MoodPage() {
 export function ApprovalsPage() {
   const demo = useDemo();
   const actions = useApiResource("/api/pending-actions", { events: ["pending_action"] });
-  const audit = useApiResource("/api/audit-log?limit=100", {
+  const [eventFilterInput, setEventFilterInput] = useState("");
+  const [eventFilter, setEventFilter] = useState("");
+  const [auditOlder, setAuditOlder] = useState([]);
+  const [loadingAudit, setLoadingAudit] = useState(false);
+  const auditPath = useMemo(() => {
+    const params = new URLSearchParams({ limit: "50" });
+    if (eventFilter) params.set("event", eventFilter);
+    return `/api/audit-log?${params.toString()}`;
+  }, [eventFilter]);
+  const audit = useApiResource(auditPath, {
     events: [
       "pending_action",
       "memory",
@@ -858,12 +1227,14 @@ export function ApprovalsPage() {
       "document",
       "status",
       "mood",
+      "whatsapp",
     ],
   });
   const save = useSaveAction();
   const [editingId, setEditingId] = useState(null);
   const [editedText, setEditedText] = useState("");
   const [now, setNow] = useState(Date.now());
+  useEffect(() => setAuditOlder([]), [auditPath]);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
@@ -871,6 +1242,29 @@ export function ApprovalsPage() {
   const items = actions.data?.items || [];
   const isExpired = (item) => item.status === "pending" && item.expires_at <= now;
   const pendingCount = items.filter((item) => item.status === "pending" && !isExpired(item)).length;
+  const expiredCount = items.filter((item) => isExpired(item)).length;
+  const auditItems = [...auditOlder, ...(audit.data?.items || [])];
+  const loadOlderAudit = async () => {
+    if (!auditItems.length) return;
+    setLoadingAudit(true);
+    try {
+      const params = new URLSearchParams({ limit: "50", beforeId: String(auditItems[0].id) });
+      if (eventFilter) params.set("event", eventFilter);
+      const result = await apiRequest(`/api/audit-log?${params.toString()}`);
+      setAuditOlder((current) => [...(result.items || []), ...current]);
+    } catch {
+      /* Keep the audit window already on screen. */
+    } finally {
+      setLoadingAudit(false);
+    }
+  };
+  const purgeExpired = async () => {
+    if (!window.confirm(`Delete ${expiredCount} expired draft${expiredCount === 1 ? "" : "s"}?`)) return;
+    if (await save.run("/api/pending-actions/purge-expired", { method: "POST", body: JSON.stringify({}) })) {
+      actions.reload();
+      audit.reload();
+    }
+  };
   const decide = async (item, decision) => {
     if (await save.run(`/api/pending-actions/${item.id}/${decision}`, { method: "POST", body: JSON.stringify({}) })) {
       actions.reload();
@@ -896,18 +1290,25 @@ export function ApprovalsPage() {
   return (
     <div className="page-content">
       <Header
-        eyebrow="APPROVALS · OUTBOUND SAFETY"
+        eyebrow="Approvals"
         title="Nothing leaves without your say"
-        description="Review, edit, approve, or reject drafts. Approval requires an explicitly allowed recipient and a connected WhatsApp transport."
+        description="Every outbound message is a draft first. Approval needs an explicitly allowed recipient and a connected transport."
       />
       <DataNotice demo={demo} loading={actions.loading} error={actions.error} onRetry={actions.reload} />
       <Card className="approval-card">
         <div className="section-heading">
           <div>
-            <div className="eyebrow">PENDING ACTIONS</div>
+            <div className="eyebrow">Pending actions</div>
             <h3>Review queue</h3>
           </div>
-          <Badge tone="violet">{pendingCount} pending</Badge>
+          <div className="row-actions">
+            {expiredCount > 0 && (
+              <Button variant="ghost" onClick={purgeExpired} disabled={demo || save.busy}>
+                Clear {expiredCount} expired
+              </Button>
+            )}
+            <Badge tone="accent">{pendingCount} pending</Badge>
+          </div>
         </div>
         <ErrorText>{save.error}</ErrorText>
         <ItemList
@@ -926,7 +1327,7 @@ export function ApprovalsPage() {
                           : "neutral"
                         : isExpired(item)
                           ? "neutral"
-                          : "violet"
+                          : "accent"
                     }
                   >
                     {isExpired(item) ? "expired" : item.status}
@@ -991,15 +1392,52 @@ export function ApprovalsPage() {
       <Card className="approval-history-card">
         <div className="section-heading">
           <div>
-            <div className="eyebrow">AUDIT TRAIL</div>
+            <div className="eyebrow">Audit trail</div>
             <h3>Recent decisions and changes</h3>
           </div>
           <Badge tone="neutral">Metadata only</Badge>
         </div>
         <DataNotice demo={demo} loading={audit.loading} error={audit.error} onRetry={audit.reload} />
+        <div className="conversation-toolbar">
+          <form
+            className="conversation-search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setEventFilter(eventFilterInput.trim());
+            }}
+          >
+            <input
+              value={eventFilterInput}
+              onChange={(event) => setEventFilterInput(event.target.value)}
+              placeholder="Filter by event, e.g. memory"
+              maxLength={80}
+              aria-label="Filter audit events"
+            />
+            <Button type="submit" variant="ghost" disabled={demo}>
+              Filter
+            </Button>
+            {eventFilter && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setEventFilterInput("");
+                  setEventFilter("");
+                }}
+              >
+                Clear
+              </Button>
+            )}
+          </form>
+        </div>
+        {audit.data?.hasMore || auditOlder.length ? (
+          <Button variant="ghost" onClick={loadOlderAudit} disabled={demo || loadingAudit || !auditItems.length}>
+            {loadingAudit ? "Loading older…" : "Load older entries"}
+          </Button>
+        ) : null}
         <ItemList
-          items={audit.data?.items || []}
-          empty="No audit entries yet."
+          items={auditItems}
+          empty={eventFilter ? "No audit entries match that filter." : "No audit entries yet."}
           render={(entry) => (
             <div className="data-row" key={entry.id}>
               <div>
@@ -1007,6 +1445,9 @@ export function ApprovalsPage() {
                 <small>
                   {entry.actor} · {localDate(entry.ts, true)}
                 </small>
+                {entry.detail && entry.detail !== "{}" && (
+                  <code className="audit-detail">{String(entry.detail).slice(0, 400)}</code>
+                )}
               </div>
             </div>
           )}
@@ -1021,6 +1462,8 @@ export function DocsPage() {
   const docs = useApiResource("/api/docs", { events: ["document"] });
   const createAction = useSaveAction();
   const reviseAction = useSaveAction();
+  const renameAction = useSaveAction();
+  const deleteAction = useSaveAction();
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(null);
   const [selectedId, setSelectedId] = useState(null);
@@ -1059,6 +1502,24 @@ export function DocsPage() {
       docs.reload();
     }
   };
+  const renameDocument = async (item, nextTitle) => {
+    const result = await renameAction.run(`/api/docs/${item.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title: nextTitle }),
+    });
+    if (result) {
+      docs.reload();
+      if (selectedId === item.id) detail.reload();
+    }
+    return Boolean(result);
+  };
+  const deleteDocument = async (item) => {
+    if (!window.confirm(`Delete "${item.title}" and every saved version? This cannot be undone.`)) return;
+    if (await deleteAction.run(`/api/docs/${item.id}`, { method: "DELETE" })) {
+      if (selectedId === item.id) setSelectedId(null);
+      docs.reload();
+    }
+  };
   const download = async (id, version, selectedFormat) => {
     setError("");
     const key = `${id}-${version}-${selectedFormat}`;
@@ -1082,18 +1543,18 @@ export function DocsPage() {
   return (
     <div className="page-content">
       <Header
-        eyebrow="DOCS · VERSIONS"
-        title="Documents, with a clear history"
-        description="Create Markdown-first documents, revise them safely, and export versioned Markdown, DOCX, or PDF files."
+        eyebrow="Docs"
+        title="Documents that keep their history"
+        description="Start from a brief, revise it in the open, and export versioned Markdown, DOCX, or PDF files."
       />
       <DataNotice demo={demo} loading={docs.loading} error={docs.error} onRetry={docs.reload} />
       <Card className="docs-card">
         <div className="section-heading">
           <div>
-            <div className="eyebrow">NEW DOCUMENT</div>
+            <div className="eyebrow">New document</div>
             <h3>Start from a brief</h3>
           </div>
-          <Badge tone="neutral">No unsupported facts</Badge>
+          <Badge tone="neutral">From your brief</Badge>
         </div>
         <form className="inline-create-form docs-create-form" onSubmit={createDocument}>
           <input
@@ -1134,12 +1595,12 @@ export function DocsPage() {
       <Card className="docs-card">
         <div className="section-heading">
           <div>
-            <div className="eyebrow">LIBRARY</div>
+            <div className="eyebrow">Library</div>
             <h3>Saved documents</h3>
           </div>
           <Badge tone="neutral">{docs.data?.items?.length ?? "—"}</Badge>
         </div>
-        <ErrorText>{error}</ErrorText>
+        <ErrorText>{error || renameAction.error || deleteAction.error}</ErrorText>
         <ItemList
           items={docs.data?.items || []}
           empty="No documents have been saved yet."
@@ -1149,9 +1610,26 @@ export function DocsPage() {
                 <strong>{item.title}</strong>
                 <small>Updated {localDate(item.updated_at)} · View versions</small>
               </button>
-              <Button variant="soft" onClick={() => setSelectedId(item.id)} disabled={demo}>
-                Details
-              </Button>
+              <div className="row-actions">
+                <InlineEdit
+                  value={item.title}
+                  maxLength={300}
+                  label="Rename"
+                  onSubmit={(title) => renameDocument(item, title)}
+                  busy={renameAction.busy}
+                  disabled={demo}
+                />
+                <Button variant="soft" onClick={() => setSelectedId(item.id)} disabled={demo}>
+                  Details
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => deleteDocument(item)}
+                  disabled={demo || deleteAction.busy}
+                >
+                  Delete
+                </Button>
+              </div>
             </div>
           )}
         />
@@ -1160,7 +1638,7 @@ export function DocsPage() {
         <Card className="doc-detail-card">
           <div className="section-heading">
             <div>
-              <div className="eyebrow">VERSION HISTORY</div>
+              <div className="eyebrow">Version history</div>
               <h3>{selected?.title || "Loading document…"}</h3>
             </div>
             <Button variant="ghost" onClick={() => setSelectedId(null)}>
@@ -1237,6 +1715,162 @@ export function DocsPage() {
   );
 }
 
+function WhatsAppLinkCard({ demo }) {
+  const wa = useApiResource("/api/whatsapp", { events: ["whatsapp", "status"] });
+  const action = useSaveAction();
+  const [phone, setPhone] = useState("");
+  const [message, setMessage] = useState("");
+  const [snapshot, setSnapshot] = useState(null);
+  const [qrTick, setQrTick] = useState(Date.now());
+  const [qrFailed, setQrFailed] = useState(false);
+  const [polling, setPolling] = useState(false);
+  const status = snapshot || wa.data?.status;
+  const pairing = status?.pairing;
+  const pairingMode = pairing?.mode;
+  const pairingAt = pairing?.at;
+
+  useEffect(() => {
+    if (wa.data?.status) setSnapshot(wa.data.status);
+  }, [wa.data]);
+  useEffect(() => {
+    setQrFailed(false);
+    setQrTick(Date.now());
+  }, [pairingAt]);
+  // The pairing child rotates its code in the background, so the screen has to ask
+  // again instead of trusting the snapshot it started with.
+  useEffect(() => {
+    if (!pairingMode) return undefined;
+    setPolling(true);
+    const timer = window.setInterval(async () => {
+      setQrTick(Date.now());
+      try {
+        const next = await apiRequest("/api/whatsapp");
+        setSnapshot(next.status);
+      } catch {
+        /* A failed poll must not tear down the code that is on screen. */
+      }
+    }, 5_000);
+    return () => {
+      setPolling(false);
+      window.clearInterval(timer);
+    };
+  }, [pairingMode, pairingAt]);
+
+  const run = async (path, body) => {
+    const result = await action.run(path, { method: "POST", body: JSON.stringify(body || {}) });
+    if (result) {
+      setMessage(result.message || "");
+      if (result.status) setSnapshot(result.status);
+      wa.reload();
+    }
+  };
+
+  return (
+    <Card className="settings-wide whatsapp-link-card">
+      <div className="section-heading">
+        <div>
+          <div className="eyebrow">WhatsApp device</div>
+          <h3>Link or replace the phone</h3>
+        </div>
+        <Badge tone={status?.connected ? "green" : "neutral"}>
+          {status?.connected ? "Connected" : status?.enabled === false ? "Disabled" : "Not linked"}
+        </Badge>
+      </div>
+      <p className="muted-copy">
+        {status?.connected
+          ? `This host is linked${status.number ? ` as ${status.number}` : ""}. Unlinking forgets the saved device; the old session is archived, not deleted.`
+          : credentialsNote(status)}
+      </p>
+      {status?.lastClose?.needsManualRelink && !status?.connected && (
+        <p className="muted-copy">
+          The last session was logged out{status.lastClose.status ? ` (status ${status.lastClose.status})` : ""}. Link again to
+          bring messaging back.
+        </p>
+      )}
+      {status?.enabled === false && (
+        <p className="muted-copy">WhatsApp is off in config.env (WHATSAPP_ENABLED=false). Turn it on and restart.</p>
+      )}
+      {status?.enabled !== false && (
+        <div className="whatsapp-link-actions">
+          <Button variant="soft" onClick={() => run("/api/whatsapp/pair/qr")} disabled={demo || action.busy || Boolean(pairing)}>
+            {pairingMode === "qr" ? "QR pairing running…" : "Link with QR"}
+          </Button>
+          <form
+            className="whatsapp-code-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              run("/api/whatsapp/pair/code", { phone: phone.trim() });
+            }}
+          >
+            <input
+              value={phone}
+              onChange={(event) => setPhone(event.target.value)}
+              placeholder="Phone in international form"
+              maxLength={40}
+              disabled={demo || Boolean(pairing)}
+              aria-label="WhatsApp phone number"
+            />
+            <Button type="submit" variant="ghost" disabled={demo || action.busy || !phone.trim() || Boolean(pairing)}>
+              Use a code
+            </Button>
+          </form>
+          {status?.hasSession && !status?.connected && (
+            <Button variant="ghost" onClick={() => run("/api/whatsapp/reconnect")} disabled={demo || action.busy}>
+              Reconnect
+            </Button>
+          )}
+          {status?.connected && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (window.confirm("Unlink this WhatsApp device? The saved session is archived."))
+                  run("/api/whatsapp/logout");
+              }}
+              disabled={demo || action.busy}
+            >
+              Unlink device
+            </Button>
+          )}
+        </div>
+      )}
+      {pairingMode === "code" && pairing?.code && (
+        <div className="whatsapp-pair-notice">
+          <strong>Pairing code</strong>
+          <code className="pairing-code">{pairing.code}</code>
+          <small>WhatsApp → Settings → Linked devices → Link with phone number.</small>
+        </div>
+      )}
+      {pairingMode === "qr" && (
+        <div className="whatsapp-qr">
+          {qrFailed ? (
+            <p className="muted-copy">Waiting for the first QR image. WhatsApp rotates it every 20 seconds.</p>
+          ) : (
+            <img
+              src={`/api/whatsapp/qr.png?t=${qrTick}`}
+              alt="WhatsApp pairing QR code"
+              width={260}
+              height={260}
+              onError={() => setQrFailed(true)}
+            />
+          )}
+          <small>
+            Scan with WhatsApp → Settings → Linked devices → Link a device.{polling ? " This screen refreshes the code." : ""}
+          </small>
+        </div>
+      )}
+      {message && <p className="muted-copy whatsapp-pair-message">{message}</p>}
+      <ErrorText>{action.error}</ErrorText>
+      {!demo && wa.error && <ErrorText>{wa.error}</ErrorText>}
+    </Card>
+  );
+}
+
+function credentialsNote(status) {
+  if (!status) return "Checking the linked device…";
+  if (status.hasSession) return "A saved session exists but the socket is not connected. Try Reconnect, or link again if it was logged out.";
+  return "No device is linked yet. Use a QR code, or a pairing code when the phone is not in hand.";
+}
+
 export function BotPage() {
   const demo = useDemo();
   const settings = useApiResource("/api/mellow/settings", { events: ["mellow_settings"] });
@@ -1292,9 +1926,9 @@ export function BotPage() {
   return (
     <div className="page-content">
       <Header
-        eyebrow="BOT · MELLOW SETTINGS"
-        title="Keep the controls close"
-        description="Manage owner access, per-group commands, connection health, and automatic features."
+        eyebrow="Bot settings"
+        title="The controls stay with you"
+        description="Owner access, per-group commands, connection health, and the automatic features you choose to keep on."
       />
       <DataNotice
         demo={demo}
@@ -1309,10 +1943,10 @@ export function BotPage() {
         <Card>
           <div className="section-heading">
             <div>
-              <div className="eyebrow">TRANSPORTS</div>
+              <div className="eyebrow">Transports</div>
               <h3>Connection status</h3>
             </div>
-            <Badge tone="violet">Local session</Badge>
+            <Badge tone="accent">Local session</Badge>
           </div>
           <div className="connection-list">
             <Connection
@@ -1335,8 +1969,9 @@ export function BotPage() {
             </Badge>
           </div>
         </Card>
+        <WhatsAppLinkCard demo={demo} />
         <Card className="feature-card">
-          <div className="eyebrow">AUTOMATIC FEATURES</div>
+          <div className="eyebrow">Automatic features</div>
           <h3>Owner-controlled defaults</h3>
           <p className="muted-copy">
             Turn off behavior you do not want. Always-online presence may take effect on the next WhatsApp reconnect;
@@ -1378,7 +2013,7 @@ export function BotPage() {
           )}
         </Card>
         <Card className="settings-wide">
-          <div className="eyebrow">SUDO ACCESS</div>
+          <div className="eyebrow">Sudo access</div>
           <h3>Owner-approved sudo users</h3>
           <p className="muted-copy">
             Use a WhatsApp phone JID or LID. Only add people you trust with owner-level commands.
@@ -1417,7 +2052,7 @@ export function BotPage() {
           )}
         </Card>
         <Card className="settings-wide">
-          <div className="eyebrow">GROUP COMMANDS</div>
+          <div className="eyebrow">Group commands</div>
           <h3>Per-group command access</h3>
           <p className="muted-copy">
             A group only receives the commands selected below. Owner-only commands cannot be enabled here.
@@ -1483,7 +2118,7 @@ export function BotPage() {
         </Card>
         <Card className="settings-save-card">
           <div>
-            <div className="eyebrow">SAVE CHANGES</div>
+            <div className="eyebrow">Save changes</div>
             <p className="muted-copy">Settings apply to this Mellow instance and are stored locally.</p>
             <ErrorText>{save.error}</ErrorText>
           </div>
