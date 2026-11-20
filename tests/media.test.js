@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
+import { mkdir, writeFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
+import path from "node:path";
 import test from "node:test";
 import JSZip from "jszip";
 import sharp from "sharp";
 import {
+  buildPdf,
   buildSlides,
   convertDocument,
   convertImage,
   createMediaTools,
+  readDocumentText,
   removeFlatColour,
   renderPicture,
 } from "../lib/spectra/media.js";
@@ -32,6 +36,27 @@ function serve(files) {
     });
   });
 }
+
+test("a code file he sends is read as words, not turned away as binary", async () => {
+  const source = Buffer.from("<!doctype html>\n<html><body><h1>Hi</h1></body></html>\n", "utf8");
+  const read = await readDocumentText(source, { name: "page.html", mimetype: "text/html" });
+  assert.equal(read.kind, "text");
+  assert.match(read.text, /<h1>Hi<\/h1>/);
+});
+
+test("a document she already has on disk can be converted by its path", async () => {
+  const folder = path.join(process.cwd(), "tmp");
+  await mkdir(folder, { recursive: true });
+  const file = path.join(folder, `spectra-note-${Date.now()}.md`);
+  await writeFile(file, "# Title\n\nHello from a file.\n", "utf8");
+  try {
+    const converted = await convertDocument({ source: file, format: "txt", title: "Note" });
+    assert.equal(converted.format, "txt");
+    assert.match(converted.buffer.toString("utf8"), /Hello from a file/);
+  } finally {
+    await rm(file, { force: true });
+  }
+});
 
 test("HTML is laid out and comes back as a real PNG at the size I asked for", async () => {
   const picture = await renderPicture({
@@ -160,4 +185,29 @@ test("the tool refuses nothing-to-draw and bad arguments instead of inventing a 
   // The bytes wait for the sender, and are handed over exactly once.
   assert.ok(tools.take(made.id)?.buffer?.length);
   assert.equal(tools.take(made.id), null);
+});
+
+test("designed pages come back as a real multi-page PDF", async () => {
+  const pdf = await buildPdf({
+    title: "Invoice",
+    pages: [
+      { html: '<div style="padding:60px;background:#ffffff"><h1 style="font-size:64px;color:#111">Invoice</h1></div>' },
+      { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400"><rect width="600" height="400" fill="#0055ff"/></svg>' },
+    ],
+  });
+  assert.equal(pdf.format, "pdf");
+  assert.equal(pdf.mimetype, "application/pdf");
+  assert.deepEqual(pdf.buffer.subarray(0, 5).toString(), "%PDF-");
+  // Two page objects means two sheets, not one page with the second drawing lost.
+  assert.equal(pdf.buffer.toString("latin1").match(/\/Type\s*\/Page[^s]/g).length, 2);
+});
+
+test("a themed deck is a real pptx", async () => {
+  const deck = await buildSlides({
+    title: "Launch",
+    theme: { background: "#101828", accent: "#f79009", text: "#ffffff" },
+    slides: [{ title: "What we ship", bullets: ["One", "Two"] }],
+  });
+  assert.equal(deck.format, "pptx");
+  assert.ok(deck.buffer.length > 10_000);
 });
