@@ -222,7 +222,9 @@ test("the model can call a web tool and read its result inside the conversation"
       web,
       now: () => 1_800_000_000_000,
     });
-    assert.equal(fetched, 1);
+    // Two requests: the check made for her before she speaks, and the one she asks for
+    // herself with a different query. A repeat of the same query is served from the first.
+    assert.equal(fetched, 2);
     assert.equal(response.text, "Found it.");
     const offered = provider.requests[0].tools.map((tool) => tool.function.name);
     assert.ok(offered.includes("web_search"));
