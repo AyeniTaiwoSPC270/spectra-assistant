@@ -321,7 +321,11 @@ async function startBot() {
     keepAliveIntervalMs: 60_000,
     connectTimeoutMs: 60_000,
     keys: makeCacheableSignalKeyStore(state.keys, logger.child({ level: "fatal" })),
-    logger: logger.child({ level: "fatal" }),
+    // Warnings only: the socket logger used to be silenced at fatal, so every
+    // "WhatsApp closed (status 500) — Stream Errored (ack)" arrived with no reason
+    // attached. Baileys' warnings are a few lines per incident, and they name the
+    // stanza the server objected to.
+    logger: logger.child({ level: "warn" }),
     generateHighQualityLinkPreview: true,
     syncFullHistory: false,
     getMessage: async (key) => {
