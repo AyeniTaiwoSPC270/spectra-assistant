@@ -1,0 +1,119 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createShellTools } from "../lib/spectra/shell.js";
+import { createGitTools } from "../lib/spectra/git.js";
+
+function repoFixture() {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-git-test-"));
+  const repo = path.join(dir, "demo");
+  const run = (args, cwd) => execFileSync("git", args, { cwd, stdio: "pipe" });
+  run(["init", "-q", "-b", "main", repo]);
+  run(["config", "user.email", "test@example.invalid"], repo);
+  run(["config", "user.name", "Test"], repo);
+  writeFileSync(path.join(repo, "a.txt"), "one\n");
+  run(["add", "-A"], repo);
+  run(["commit", "-qm", "first"], repo);
+  const shell = createShellTools({ env: { SPECTRA_WORKSPACE: dir } });
+  return { dir, repo, shell, run };
+}
+
+test("she cannot commit or push on the default branch", async () => {
+  const { dir, shell, repo } = repoFixture();
+  try {
+    const git = createGitTools({ env: { SPECTRA_WORKSPACE: dir, GITHUB_BOT_TOKEN: "tok" }, shell });
+    const commit = await git.execute("git_commit", { repo: "demo", message: "nope" });
+    assert.equal(commit.ok, false);
+    assert.equal(commit.code, "PROTECTED_BRANCH");
+    const push = await git.execute("git_push", { repo: "demo" });
+    assert.equal(push.ok, false);
+    assert.equal(push.code, "PROTECTED_BRANCH");
+    const branch = await git.execute("git_branch", { repo: "demo", name: "main" });
+    assert.equal(branch.ok, false);
+    assert.equal(branch.code, "PROTECTED_BRANCH");
+    // The default branch is untouched.
+    assert.match(execFileSync("git", ["log", "--oneline"], { cwd: repo }).toString(), /first/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("branches of her own are the only ones she makes, and only with the prefix", async () => {
+  const { dir, shell } = repoFixture();
+  try {
+    const git = createGitTools({ env: { SPECTRA_WORKSPACE: dir }, shell });
+    const outside = await git.execute("git_branch", { repo: "demo", name: "fix/login" });
+    assert.equal(outside.ok, false);
+    assert.equal(outside.code, "OUTSIDE_PREFIX");
+    const made = await git.execute("git_branch", { repo: "demo", name: "spectra/fix-login" });
+    assert.equal(made.ok, true);
+    assert.match(execFileSync("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: path.join(dir, "demo") }).toString(), /spectra\/fix-login/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("she commits her work on her branch and can read the change back", async () => {
+  const { dir, shell } = repoFixture();
+  try {
+    const git = createGitTools({ env: { SPECTRA_WORKSPACE: dir }, shell });
+    await git.execute("git_branch", { repo: "demo", name: "spectra/add-b" });
+    writeFileSync(path.join(dir, "demo", "b.txt"), "two\n");
+    // A brand new file is untracked, not a modification: it is reported as its own thing
+    // so she never reviews an empty diff and calls it done.
+    const diff = await git.execute("git_diff", { repo: "demo" });
+    assert.match(diff.untracked, /b\.txt/);
+    const commit = await git.execute("git_commit", { repo: "demo", message: "add b" });
+    assert.equal(commit.ok, true);
+    const status = await git.execute("git_status", { repo: "demo" });
+    assert.match(status.status, /spectra\/add-b/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("without a token of her own nothing is ever pushed", async () => {
+  const { dir, shell } = repoFixture();
+  try {
+    const git = createGitTools({ env: { SPECTRA_WORKSPACE: dir }, shell });
+    await git.execute("git_branch", { repo: "demo", name: "spectra/no-token" });
+    const push = await git.execute("git_push", { repo: "demo" });
+    assert.equal(push.ok, false);
+    assert.equal(push.code, "NO_TOKEN");
+    assert.match(push.message, /Nothing left the machine/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("a push waits for his go-ahead with the diff in front of him, and never forces", async () => {
+  const { dir, shell, repo } = repoFixture();
+  try {
+    // A bare remote on disk stands in for GitHub: the test proves the flow, not the network.
+    const remote = path.join(dir, "remote.git");
+    execFileSync("git", ["init", "-q", "--bare", remote]);
+    execFileSync("git", ["remote", "add", "origin", remote], { cwd: repo });
+    const git = createGitTools({ env: { SPECTRA_WORKSPACE: dir, GITHUB_BOT_TOKEN: "tok" }, shell });
+    await git.execute("git_branch", { repo: "demo", name: "spectra/offered" });
+    writeFileSync(path.join(repo, "c.txt"), "three\n");
+    await git.execute("git_commit", { repo: "demo", message: "add c" });
+
+    const asked = await git.execute("git_push", { repo: "demo" });
+    assert.equal(asked.code, "NEEDS_APPROVAL");
+    assert.equal(typeof asked.id, "number");
+    assert.match(asked.message, /go ahead/);
+    // Nothing is on the remote until he says so.
+    const before = execFileSync("git", ["branch", "--list"], { cwd: remote }).toString();
+    assert.doesNotMatch(before, /spectra\/offered/);
+
+    const done = await shell.approve(asked.id);
+    assert.equal(done.ok, true);
+    const after = execFileSync("git", ["branch", "--list"], { cwd: remote }).toString();
+    assert.match(after, /spectra\/offered/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
