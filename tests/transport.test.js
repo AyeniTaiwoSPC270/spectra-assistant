@@ -774,3 +774,70 @@ test("Spectra runs Telegram-only when no WhatsApp socket is present", async () =
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a file sent with a caption reaches her, wrapper and all", async () => {
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net", lid: "999@lid" },
+    signalRepository: { lidMapping: { async getPNForLID() { return "2348000000000@s.whatsapp.net"; } } },
+  };
+  const queue = { async sendText() {}, async sendDocument() {}, async sendAudio() {} };
+  const transport = createWhatsAppTransport({ sock, sendQueue: queue });
+  transport.setConnected(true);
+  const seen = [];
+  transport.onOwnerDocument(async (_message, meta) => seen.push(meta.fileName));
+
+  // What a phone actually sends when a PDF is shared with a caption: the document is
+  // nested one level down, and the old reader looked only at the outer shell.
+  const handled = await transport.handleIncoming({
+    key: { id: "doc-1", fromMe: true, remoteJid: "2348000000000@s.whatsapp.net" },
+    message: {
+      documentWithCaptionMessage: {
+        message: { documentMessage: { fileName: "invoice.pdf", mimetype: "application/pdf", caption: "look", fileLength: 2048 } },
+      },
+    },
+  });
+  assert.equal(handled, true);
+  assert.deepEqual(seen, ["invoice.pdf"]);
+});
+
+test("a status she posts is addressed to the people who may see it", async () => {
+  const sent = [];
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net" },
+    async sendMessage(to, content, options) {
+      sent.push({ to, content, options });
+      return { key: { id: "status-1" } };
+    },
+  };
+  const transport = createWhatsAppTransport({
+    sock,
+    sendQueue: { async sendText() {} },
+    statusRecipients: async () => ["2348011112222@s.whatsapp.net", "120363@g.us", ""],
+  });
+  transport.setConnected(true);
+  await transport.postStatus({ text: "today" });
+  assert.equal(sent[0].to, "status@broadcast");
+  // Only people, plus her own number: a group cannot be in a status audience.
+  assert.deepEqual(sent[0].options, {
+    statusJidList: ["2348011112222@s.whatsapp.net", "2348000000000@s.whatsapp.net"],
+  });
+});
+
+test("a status with no address book still goes out, not into nothing", async () => {
+  const sent = [];
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net" },
+    store: { contacts: { "2348033334444@s.whatsapp.net": { id: "2348033334444@s.whatsapp.net" } } },
+    async sendMessage(to, content, options) {
+      sent.push({ to, content, options });
+      return { key: { id: "status-2" } };
+    },
+  };
+  const transport = createWhatsAppTransport({ sock, sendQueue: { async sendText() {} } });
+  transport.setConnected(true);
+  await transport.postStatus({ text: "today" });
+  assert.deepEqual(sent[0].options.statusJidList.sort(), [
+    "2348000000000@s.whatsapp.net",
+    "2348033334444@s.whatsapp.net",
+  ]);
+});

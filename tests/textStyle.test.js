@@ -36,10 +36,12 @@ test("plain text and empty input come back unchanged", () => {
   assert.equal(stripMarkdown(null), "");
 });
 
-test("emoji never reach the chat, and the gap they leave closes behind them", () => {
-  assert.equal(stripMarkdown("Fair point. 😂"), "Fair point.");
-  assert.equal(stripMarkdown("Real talk 🔥🔥 no cap"), "Real talk no cap");
-  assert.equal(stripMarkdown("ok ✅"), "ok");
+test("an emoji she wrote is kept, exactly as written", () => {
+  assert.equal(stripMarkdown("Fair point. 😂"), "Fair point. 😂");
+  assert.equal(stripMarkdown("Real talk 🔥 no cap"), "Real talk 🔥 no cap");
+  assert.equal(stripMarkdown("ok ✅"), "ok ✅");
+  // A joined emoji is several code points; taking any of them apart breaks it.
+  assert.equal(stripMarkdown("family 👨‍👩‍👧 time"), "family 👨‍👩‍👧 time");
 });
 
 test("the hour a line was said never leaks into her reply", () => {
