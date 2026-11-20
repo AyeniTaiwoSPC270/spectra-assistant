@@ -348,6 +348,9 @@ async function startBot() {
       // Statuses are only pushed to a device subscribed to their author, and a fresh
       // connection starts with no subscriptions at all.
       void spectraRuntime?.refreshStatusSubscriptions?.().catch(() => {});
+      // A week's worth of failures becomes lessons once, quietly, on a fresh line —
+      // nothing is due most of the time, so this costs one query.
+      void spectraRuntime?.runSelfReview?.().catch(() => {});
     } else if (connection === "close") {
       if (whatsappUnlinking) {
         whatsappUnlinking = false;

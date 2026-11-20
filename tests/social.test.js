@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdtemp, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import sharp from "sharp";
+import { createAttachments } from "../lib/spectra/attachments.js";
 import { createSocialTools } from "../lib/spectra/social.js";
 
 async function picture() {
@@ -79,4 +83,59 @@ test("a sticker that was never sent is refused, not invented", async () => {
   const result = await social.execute("save_sticker", {});
   assert.equal(result.ok, false);
   assert.equal(result.code, "NO_STICKER");
+});
+
+test("a picture he tagged becomes her display picture", async () => {
+  const bytes = await picture();
+  const turn = {
+    message: {
+      key: { remoteJid: "2348000000000@s.whatsapp.net", id: "msg-4" },
+      message: { extendedTextMessage: { text: "change your dp to this", contextInfo: { quotedMessage: { imageMessage: {} } } } },
+    },
+  };
+  const whatsapp = transportFor(bytes);
+  whatsapp.downloadQuotedImage = async () => bytes;
+  const { social } = tools({ turn, whatsapp });
+  const result = await social.execute("set_profile_picture", {});
+  assert.equal(result.ok, true);
+  const dp = whatsapp.calls.find((call) => call.what === "dp");
+  assert.ok(dp);
+  const meta = await sharp(dp.buffer).metadata();
+  assert.equal(meta.format, "jpeg");
+});
+
+test("a tagged picture can be posted to his status without a link", async () => {
+  const bytes = await picture();
+  const turn = {
+    message: {
+      key: { remoteJid: "2348000000000@s.whatsapp.net", id: "msg-5" },
+      message: { extendedTextMessage: { text: "post this", contextInfo: { quotedMessage: { imageMessage: {} } } } },
+    },
+  };
+  const whatsapp = transportFor(bytes);
+  whatsapp.downloadQuotedImage = async () => bytes;
+  const { social } = tools({ turn, whatsapp });
+  const result = await social.execute("post_status", { use_picture: true, text: "Today" });
+  assert.equal(result.ok, true);
+  const status = whatsapp.calls.find((call) => call.what === "status");
+  assert.ok(status.content.image);
+  assert.equal(status.content.caption, "Today");
+});
+
+test("her display picture falls back to the last picture he sent", async () => {
+  const bytes = await picture();
+  const folder = await mkdtemp(path.join(os.tmpdir(), "spectra-dp-"));
+  const file = path.join(folder, "last.png");
+  await writeFile(file, bytes);
+  const whatsapp = transportFor(bytes);
+  const attachments = createAttachments({ now: () => Date.now() });
+  attachments.remember({ path: file, kind: "picture", mimetype: "image/png" });
+  const social = createSocialTools({
+    whatsapp,
+    currentTurn: () => ({ message: { key: { remoteJid: "2348000000000@s.whatsapp.net", id: "msg-6" } } }),
+    attachments,
+  });
+  const result = await social.execute("set_profile_picture", {});
+  assert.equal(result.ok, true);
+  assert.ok(whatsapp.calls.some((call) => call.what === "dp"));
 });

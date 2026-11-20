@@ -1079,6 +1079,125 @@ export function BrainPage() {
   );
 }
 
+/**
+ * Work that happens without him watching: the workers a message just handed out, runs
+ * that are in flight, and what is scheduled next. Read-only.
+ */
+export function MissionsPage() {
+  const demo = useDemo();
+  const missions = useApiResource("/api/missions", { events: ["schedule", "message", "agent"] });
+  const tasks = missions.data?.tasks || [];
+  const runs = missions.data?.runs || [];
+  const workers = missions.data?.workers || [];
+  const zone = missions.data?.timezone || timeZone;
+  const stamp = (value) =>
+    value
+      ? new Intl.DateTimeFormat("en-GB", {
+          timeZone: zone,
+          day: "numeric",
+          month: "short",
+          hour: "2-digit",
+          minute: "2-digit",
+        }).format(Number(value))
+      : "—";
+  const since = (value) => {
+    const minutes = Math.max(0, Math.round((Date.now() - Number(value || 0)) / 60_000));
+    return minutes < 1 ? "just now" : minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  };
+  return (
+    <div className="page-content">
+      <Header
+        eyebrow="Missions"
+        title="What she is doing without being asked"
+        description="Workers from this conversation, scheduled runs in flight, and what comes next."
+      />
+      <Card className="connected-panel">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">Live</div>
+            <h3>Workers</h3>
+          </div>
+          <Badge tone={workers.length ? "positive" : "neutral"}>{workers.length} running</Badge>
+        </div>
+        <DataNotice demo={demo} loading={missions.loading} error={missions.error} onRetry={missions.reload} />
+        {workers.length ? (
+          <ul className="missions-list">
+            {workers.map((job) => (
+              <li key={job.id}>
+                <div className="missions-line">
+                  <strong>{job.titles?.join(" · ") || "job"}</strong>
+                  <Badge tone="positive">started {since(job.startedAt)} ago</Badge>
+                </div>
+                <p className="muted">{job.destination || "no destination"}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">No workers are running right now. A big request starts them, and their report arrives as its own message.</p>
+        )}
+      </Card>
+      <Card className="connected-panel">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">In flight</div>
+            <h3>Scheduled runs</h3>
+          </div>
+          <Badge tone={runs.length ? "positive" : "neutral"}>{runs.length} running</Badge>
+        </div>
+        {runs.length ? (
+          <ul className="missions-list">
+            {runs.map((run) => (
+              <li key={run.id}>
+                <div className="missions-line">
+                  <strong>{run.title}</strong>
+                  <Badge tone="positive">step {run.step}</Badge>
+                </div>
+                <p className="muted">
+                  started {since(run.started_at)} ago{run.note ? ` — ${run.note}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">Nothing is mid-run. One long job at a time, on purpose.</p>
+        )}
+      </Card>
+      <Card className="connected-panel">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">On the clock</div>
+            <h3>Scheduled tasks</h3>
+          </div>
+          <Badge tone="neutral">{tasks.length} shown</Badge>
+        </div>
+        {tasks.length ? (
+          <ul className="missions-list">
+            {tasks.map((task) => (
+              <li key={task.id}>
+                <div className="missions-line">
+                  <strong>{task.title}</strong>
+                  <Badge tone={task.status === "active" ? "positive" : "neutral"}>{task.status}</Badge>
+                </div>
+                <p className="muted">
+                  {task.when} · next {stamp(task.next_run_at)} · last {stamp(task.last_run_at)}
+                  {task.last_status ? ` (${task.last_status})` : ""}
+                  {task.waiting_for_approval ? " · waiting for approval" : ""}
+                  {task.where_it_got_to ? ` · got to: ${task.where_it_got_to}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">Nothing is scheduled. Ask her to run something every morning and it appears here.</p>
+        )}
+        <Button variant="secondary" onClick={missions.reload} disabled={missions.loading}>
+          Refresh
+        </Button>
+      </Card>
+    </div>
+  );
+}
+
 export function MoodPage() {
   const demo = useDemo();
   const mood = useApiResource("/api/mood", { events: ["mood"] });

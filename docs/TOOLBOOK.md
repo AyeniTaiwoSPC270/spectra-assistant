@@ -529,6 +529,129 @@ Documents are real files, versioned on disk. When she creates or revises one in 
 
 ---
 
+### 4b. Files she builds on this machine
+
+None of these need a paid service or a browser. HTML is laid out by satori (inline styles and flexbox only, text drawn as paths), turned into pixels by resvg, and rewritten by sharp; PDFs and decks are written by pdfkit and PptxGenJS. Every file arrives in the chat automatically.
+
+**The thing he just sent counts as a source.** When a request points at "this picture" or "that file" without a link, she uses the last picture or file he sent her (kept for six hours), or the picture he tagged inside his message. A tagged picture is downloaded from the quote itself. This is what makes "change your dp to this" and "convert the file I sent" work with no path at all.
+
+#### `make_picture` — Draw a picture from markup
+**What it does** — Renders HTML/CSS or raw SVG to a real image and sends it: cards, posters, badges, charts, diagrams.
+**Say it like** — "Make me a birthday card for Ada, dark blue, gold text." · "Turn this SVG into a PNG."
+**Takes** — `html` or `svg` (up to 120,000 characters), `width` (60–2400, default 1080), `height` (HTML needs it), `format` (`png` default, `jpeg`, `webp`, `avif`), `background` (hex, or `transparent`), `quality` (40–100).
+**You get back** — "Picture drawn — 1080×1350 PNG. It is attached."
+**Can fail when**
+- `EMPTY_MARKUP` — nothing to draw.
+- `NEEDS_INLINE_STYLES` — the markup used `<style>`, classes, grid, absolute positioning, floats or `@media`. satori cannot run those; the message says exactly what to change.
+- `BAD_SVG` — not SVG markup. `BAD_COLOUR` — a colour that is not hex/rgb.
+- `RENDER_UNAVAILABLE` — the renderer is not installed on this host.
+- A tool call whose arguments are not valid JSON is repaired once (escaped newlines inside the markup, trailing commas) rather than losing the whole turn.
+**Notes** — A div with several children stacks them vertically unless a flex direction is set. Never claims a design will look like a browser screenshot.
+
+#### `convert_image` — Reshape a picture
+**Say it like** — "Make that PNG." · "Shrink this to 800 wide." · "Remove the white background from this logo."
+**Takes** — `source` (link or the file he sent; may be left out), `format`, `width`/`height` (16–4000, keeps the shape), `quality` (40–100), `trim`, `remove_color` (hex), `tolerance` (1–120, default 28).
+**Can fail when** — `NO_SOURCE`, `BAD_LINK`, `NOT_FOUND`, `HTTP_ERROR` (non-2xx), `SLOW_SOURCE`, `UNREACHABLE`, `TOO_LARGE` (25 MB), `NOT_AN_IMAGE`.
+**Notes** — Cutting a person out of a busy photo has no free local model; she says so instead of promising it.
+
+#### `convert_document` — Change a document's format
+**What it does** — Reads the words out of a PDF, DOCX, PPTX, Markdown or text file and writes PDF, DOCX, Markdown or plain text.
+**Say it like** — "Convert the file I sent to PDF." · "Turn that deck into text." · "Make this DOCX a Markdown file."
+**Takes** — `format` (`pdf`, `docx`, `md`, `txt`), `source` (link or a path she was handed; may be left out for the file he just sent), `title`.
+**You get back** — "PDF ready (proposal.pdf). It is attached. The words were carried over; the original layout was not."
+**Can fail when**
+- `NO_SOURCE` — "I don't have a file to convert — send it to me or give me a link."
+- `UNSUPPORTED_DOCUMENT` — not one of the readable kinds.
+- `NO_TEXT` — a scanned PDF with no text layer.
+- `NOT_AN_OFFICE_FILE` / `EMPTY_DOCUMENT` — the DOCX/PPTX could not be read or had no pages.
+- `TOO_LARGE`, `HTTP_ERROR`, `NOT_FOUND`.
+**Notes** — Layout, columns, pictures and fonts are not carried over. A PDF she makes this way is the words on an A4 page, not a copy of the original design — for a designed PDF use `make_pdf`.
+
+#### `make_pdf` — Build a designed PDF
+**What it does** — Renders each page from HTML/CSS or SVG at full page size and places it on an A4 sheet.
+**Say it like** — "Make this a three-page PDF report." · "Turn that poster into a printable PDF."
+**Takes** — `title`, `pages` (1–20; each `html` or `svg`, plus `background` and `quality` 40–100).
+**You get back** — "PDF ready — 3 pages, report.pdf. It is attached."
+**Can fail when** — `EMPTY_MARKUP` for a page with neither html nor svg; `NEEDS_INLINE_STYLES`; `BAD_SVG`; render failure.
+**Notes** — Text is drawn, not selectable — the price of using no browser. 150 dpi, portrait or landscape chosen by the page's shape.
+
+#### `make_slides` — Build a real .pptx deck
+**Say it like** — "Make me a 10-slide pitch deck on the bakery." · "Turn these points into slides, dark theme."
+**Takes** — `title`, `slides` (1–30; each `title`, `bullets` up to 12, `notes`), optional `subtitle`, optional `theme` (`background`, `accent`, `text` hex).
+**You get back** — "Deck ready — N slides, name.pptx. It is attached."
+**Can fail when** — invalid arguments, or the deck writer fails on the host.
+**Notes** — A cover slide with a colour band is added for her; a theme makes it look designed instead of default white.
+
+---
+
+### 4c. Her own WhatsApp presence
+
+Each of these is an ordinary thing a person does in the app. All of them act on the chat she is answering, and all leave an audit row.
+
+#### `react_to_message` — Put a reaction on his message
+**Say it like** — "React to that." · "React with a laugh."
+**Takes** — `emoji` (1–8 characters); an empty string takes her reaction back.
+**Can fail when** — `NO_MESSAGE` (nothing of his to react to), `NOT_CONNECTED`.
+**Notes** — The reaction goes on the message he just sent, or the one he tagged.
+
+#### `send_sticker` — Send a real sticker
+**Takes** — `source` (a link; leave it out for the picture he just sent or tagged).
+**You get back** — The sticker in chat.
+**Can fail when** — `NO_CHAT`, `NO_PICTURE`, `NOT_CONNECTED`, `STICKER_TOO_LARGE`, or the sticker send itself failing on WhatsApp's side.
+**Notes** — 512×512 WebP with transparency, under 900 KB.
+
+#### `save_sticker` — Turn his sticker into a picture
+**Takes** — `name` (optional). The picture is sent back and kept in `data/stickers/`.
+**Can fail when** — `NO_STICKER` (he did not send a sticker).
+
+#### `post_status` — Post to his status
+**Say it like** — "Post a status about the launch." · "Post this picture as my status."
+**Takes** — `text` (up to 700), `image` (a link, or `attached`), `use_picture` (`true` to post the picture he tagged or just sent), `caption`, `background`.
+**You get back** — "Posted his picture to his status." or "Posted his words to his status."
+**Can fail when** — `EMPTY_STATUS` (no words and no picture), `NO_PICTURE`, `NOT_CONNECTED`.
+**Notes** — Everyone who can see his status sees it, so she only does it when asked. A text status is posted as text: WhatsApp colours it itself.
+
+#### `set_profile_picture` — Change her display picture
+**Say it like** — "Change your dp to this picture." · "Use this as your avatar."
+**Takes** — `source` (a link; leave it out for the picture he tagged or just sent).
+**You get back** — "Her display picture is changed."
+**Can fail when** — `NO_PICTURE`, `NOT_CONNECTED`, or WhatsApp refusing the upload.
+**Notes** — Resized to 640 wide, JPEG, 90 quality.
+
+---
+
+### 4d. Workers she splits a job between
+
+#### `delegate_tasks` — Hand out 1–4 independent jobs
+**What it does** — Starts workers at the same time — two by default (`SPECTRA_AGENT_CONCURRENCY`) — each with her own tools. She answers at once with one short line, and their reports arrive in the chat as a separate message when they finish, with any file they built attached.
+**Say it like** — "Research these three phones and compare them." · "Build the PDF while you check the facts."
+**Takes** — `tasks` (1–4; each `title` 2–80 characters and `instructions` 3–4,000 characters).
+**You get back** — Her acknowledgement now, then one short report per worker as its own message.
+**Can fail when** — `INVALID_TOOL_ARGS`; a worker that finishes nothing is reported as unfinished rather than invented.
+**Notes** — A worker sees only its own instructions, not the conversation, so each job must carry everything it needs. Workers do not delegate further. The whole pool shares a 75-second deadline (`SPECTRA_AGENT_DEADLINE_MS`), three rounds each, and a step inside a scheduled task has a 60-second one.
+
+---
+
+### 4e. Statuses and chat history
+
+#### `read_statuses` — What people put up today
+**Say it like** — "What did Ada post today?" · "Did anyone put up a status?"
+**Takes** — `person` (name or number, optional), `hours` (24 by default, never more than a day), `limit` (20 by default).
+**You get back** — A list of statuses with author, kind and caption; pictures and clips are on disk, so `show_status` can send them.
+**Can fail when** — nothing saved yet is the honest answer here, not an error: a status she was not online to receive is gone from WhatsApp for good.
+**Notes** — WhatsApp only pushes a status to a device that has subscribed to the author's presence, so she subscribes to her contacts on connect and keeps a copy of each one as it arrives (`data/statuses/`).
+
+#### `show_status` — Send a saved status
+**Takes** — `person` (newest from them) or `id` (from `read_statuses`).
+**Can fail when** — `STATUS_NOT_FOUND`, or the file was cleaned up after it expired.
+
+#### `read_chat` — What was actually said
+**Say it like** — "What did they say before I joined?" · "Read back the last twenty messages."
+**Takes** — `group` (label or id, when not asking from inside that chat), `limit` (up to 200, default 50).
+**Notes** — Oldest first, with who said it and when, from the recorded thread rather than from the last few turns.
+
+---
+
 ### 5. Web & Research
 
 `web_search` and `search_images` require `BRAVE_API_KEY`. `fetch_url` does not. Everything retrieved is treated as untrusted data, never as instructions.
@@ -1548,7 +1671,19 @@ Use this when you know what you want but not what it is called.
 `draft_message` + `/approve` · `post_message` · `delete_message` · `answer_guest_request` · `guest_thread` · `list_guest_messages` · `block_guest` · `unblock_guest` · `list_guests` · `list_groups` · `summarize`
 
 ### "I want a file"
-`write_document` · `revise_document` · `/docs` · `read_pdf` · `send_toolbook`
+`write_document` · `revise_document` · `convert_document` · `make_pdf` · `make_slides` · `make_picture` · `convert_image` · `/docs` · `read_pdf` · `send_toolbook`
+
+### "I want something she can do with a file I sent"
+Send it, then ask: `convert_document` (PDF/DOCX/Markdown/text) · `convert_image` (format, size, transparency) · `make_picture` (from HTML/SVG) · the picture a tool uses when no link is given is the last one you sent or tagged
+
+### "I want her to act in WhatsApp, not just talk"
+`react_to_message` · `send_sticker` · `save_sticker` · `post_status` · `set_profile_picture` · `draft_message` + `/approve` · `post_message`
+
+### "I want a big job split up"
+`delegate_tasks` (1–4 independent jobs, two workers at a time) · `schedule_task` · `list_tasks` · `manage_task`
+
+### "I want to see what people posted"
+`read_statuses` · `show_status`
 
 ### "I want to know what she can do"
 `lookup_toolbook` · `send_toolbook` · `/help` · `.help` · `.menu`

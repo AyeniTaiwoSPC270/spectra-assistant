@@ -11,6 +11,7 @@ import {
   CompanionPage,
   DocsPage,
   LifePage,
+  MissionsPage,
   MoodPage,
 } from "./pages/ConnectedPages.jsx";
 import LandingPage from "./pages/LandingPage.jsx";
@@ -24,6 +25,7 @@ const navigation = [
   { to: "/life", label: "Life", icon: "life", section: "Workspace" },
   { to: "/brain", label: "Brain", icon: "brain", section: "Workspace" },
   { to: "/mood", label: "Mood", icon: "mood", section: "Workspace" },
+  { to: "/missions", label: "Missions", icon: "companion", section: "Workspace" },
   { to: "/approvals", label: "Approvals", icon: "approvals", section: "Manage" },
   { to: "/docs", label: "Docs", icon: "docs", section: "Manage" },
   { to: "/bot", label: "Bot settings", icon: "bot", section: "Manage" },
@@ -467,6 +469,7 @@ export default function App() {
           <Route path="/life" element={<LifePage />} />
           <Route path="/brain" element={<BrainPage />} />
           <Route path="/mood" element={<MoodPage />} />
+          <Route path="/missions" element={<MissionsPage />} />
           <Route path="/approvals" element={<ApprovalsPage />} />
           <Route path="/docs" element={<DocsPage />} />
           <Route path="/bot" element={<BotPage />} />

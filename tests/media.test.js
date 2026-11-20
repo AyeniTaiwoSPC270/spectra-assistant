@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import test from "node:test";
@@ -217,4 +217,33 @@ test("a whole web page is refused with a reason she can act on", async () => {
     renderPicture({ html: '<style>.a{color:red}</style><div class="a">x</div>' }),
     (error) => error.code === "NEEDS_INLINE_STYLES" && /inline styles/.test(error.message),
   );
+});
+
+test("the file he just sent converts without him naming a path", async () => {
+  const { createAttachments } = await import("../lib/spectra/attachments.js");
+  // Inside the project on purpose: only paths under the working directory are read.
+  const folder = await mkdtemp(path.join(process.cwd(), "tmp", "spectra-convert-"));
+  const file = path.join(folder, "notes.md");
+  await writeFile(file, "# Notes\n\nA paragraph of real words to convert.");
+  const attachments = createAttachments();
+  attachments.remember({ path: file, kind: "document", mimetype: "text/markdown", name: "notes.md" });
+  const tools = createMediaTools({ attachments });
+  try {
+    const result = await tools.execute("convert_document", { format: "pdf" });
+    assert.equal(result.ok, true, result.message);
+    assert.equal(result.format, "pdf");
+    const file2 = tools.take(result.id);
+    assert.equal(file2.mimetype, "application/pdf");
+    assert.equal(file2.buffer.subarray(0, 4).toString(), "%PDF");
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("with no file sent, converting says so instead of guessing a source", async () => {
+    const { createAttachments } = await import("../lib/spectra/attachments.js");
+  const tools = createMediaTools({ attachments: createAttachments() });
+  const result = await tools.execute("convert_document", { format: "pdf" });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "NO_SOURCE");
 });
