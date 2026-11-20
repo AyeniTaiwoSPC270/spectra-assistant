@@ -62,6 +62,19 @@ test("a review writes lessons from the week's failures through the lesson store"
   });
 });
 
+test("a lesson about the machine is not written down", () => {
+  return withTemp(async ({ db }) => {
+    auditRow(db, NOW - 1000, "provider_call_error", { code: "TIMEOUT" });
+    const provider = fakeProvider(
+      '[{"lesson":"Add exponential backoff and retry when the provider times out."},{"lesson":"Inline every style before drawing a picture."}]',
+    );
+    const review = createSelfReview({ db, provider, now: () => NOW });
+    const result = await review.review();
+    assert.equal(result.lessons.length, 1);
+    assert.match(db.prepare("SELECT text FROM lessons").get().text, /Inline every style/);
+  });
+});
+
 test("a second review inside the week does not run again", () => {
   return withTemp(async ({ db }) => {
     auditRow(db, NOW - 1000, "make_picture_failed", { code: "EMPTY_MARKUP" });
