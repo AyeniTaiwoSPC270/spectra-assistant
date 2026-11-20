@@ -33,6 +33,7 @@
     "lint": "yarn eslint ."
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@resvg/resvg-js": "^2.6.2",
     "@whiskeysockets/baileys": "^7.0.0-rc14",
     "axios": "^1.13.5",
@@ -46,6 +47,7 @@
     "file-type": "^22.0.1",
     "fs-extra": "^11.3.3",
     "genius-lyrics": "^4.4.7",
+    "imapflow": "^2.12.1",
     "is-emoji": "^0.1.1",
     "jszip": "^3.10.2",
     "link-preview-js": "^4.0.3",
@@ -55,6 +57,7 @@
     "node-addon-api": "^8.9.2",
     "node-catbox": "^4.2.0",
     "node-id3": "^0.2.9",
+    "nodemailer": "^10.6.0",
     "patch-package": "^8.0.1",
     "pdfjs-dist": "^6.5.438",
     "pdfkit": "^0.20.2",
