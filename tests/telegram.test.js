@@ -81,6 +81,62 @@ test("Telegram long polling handles only the configured owner and advances offse
   });
 });
 
+test("a photo or a document on Telegram reaches her instead of being dropped", async () => {
+  await withDb(async (db) => {
+    const seen = [];
+    await withApi(
+      async (request) => {
+        if (request.url.endsWith("/getUpdates")) {
+          return [
+            {
+              update_id: 20,
+              message: {
+                from: { id: 100 },
+                chat: { id: 100, type: "private" },
+                photo: [
+                  { file_id: "small", width: 90, height: 90 },
+                  { file_id: "large", width: 1280, height: 1280 },
+                ],
+              },
+            },
+            {
+              update_id: 21,
+              message: {
+                from: { id: 100 },
+                chat: { id: 100, type: "private" },
+                caption: "read this",
+                document: { file_id: "doc-1", file_name: "brief.pdf", mime_type: "application/pdf" },
+              },
+            },
+            {
+              update_id: 22,
+              message: {
+                from: { id: 100 },
+                chat: { id: 100, type: "private" },
+                sticker: { file_id: "sticker-1", emoji: "😂" },
+              },
+            },
+          ];
+        }
+        return true;
+      },
+      async (apiBase) => {
+        const transport = createTelegramTransport({ token: "test-token", ownerId: "100", db, apiBase });
+        transport.onOwnerMessage(async (message, text) =>
+          seen.push({ photo: Boolean(message.photo), document: Boolean(message.document), text }),
+        );
+        await transport.pollOnce();
+        // A picture with no words still has to reach her; a sticker still has nothing
+        // for her to answer.
+        assert.deepEqual(seen, [
+          { photo: true, document: false, text: "" },
+          { photo: false, document: true, text: "read this" },
+        ]);
+      },
+    );
+  });
+});
+
 test("when owner ID is unset Telegram reveals the sender's ID once and processes no messages", async () => {
   await withDb(async (db) => {
     const sent = [];

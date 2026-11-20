@@ -42,8 +42,10 @@ test("identity names her, keeps her loyal, and sets dispositions rather than scr
   assert.match(IDENTITY_LAYER, /Loyalty is not agreement/);
   assert.match(IDENTITY_LAYER, /stubborn/);
   assert.match(IDENTITY_LAYER, /never about family or real loss/);
-  assert.match(IDENTITY_LAYER, /no emoji/);
-  assert.doesNotMatch(IDENTITY_LAYER, /\p{Extended_Pictographic}/u, "her own voice never uses emoji");
+  // Her emoji were once banned here, and the ban outlived the reason for it: the account
+  // sends them fine, so nothing in her identity tells her to drop them.
+  assert.doesNotMatch(IDENTITY_LAYER, /no emoji|never use emoji/i, "emoji are not forbidden");
+  assert.doesNotMatch(IDENTITY_LAYER, /\p{Extended_Pictographic}/u, "the identity text carries no emoji of its own");
 });
 
 test("she is told never to recite her rules as a list, and to avoid markdown and repeat lines", () => {

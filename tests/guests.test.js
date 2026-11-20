@@ -627,10 +627,21 @@ test("a guest who tags her own message gets the answer under it", async () => {
     );
     assert.equal(sent.length, 1);
     assert.equal(sent[0].content.text, "Because it was a test.");
+    // Under their message, not under the line they pointed at: quoting her own line
+    // back made WhatsApp show her answering herself.
     assert.deepEqual(sent[0].options, {
       quoted: {
-        key: { remoteJid: GROUP, fromMe: true, id: "HER-LINE-1", participant: "2349135302482@s.whatsapp.net" },
-        message: { conversation: "It's a test group." },
+        key: { remoteJid: GROUP, fromMe: false, id: "guest-quote-1", participant: TUNDE },
+        message: {
+          extendedTextMessage: {
+            text: "Spectra why did you say that",
+            contextInfo: {
+              stanzaId: "HER-LINE-1",
+              participant: "2349135302482@s.whatsapp.net",
+              quotedMessage: { conversation: "It's a test group." },
+            },
+          },
+        },
       },
     });
   } finally {

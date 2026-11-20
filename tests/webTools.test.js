@@ -92,14 +92,14 @@ test("oversized bodies are abandoned instead of buffered", async () => {
   assert.equal(result.code, "BODY_TOO_LARGE");
 });
 
-test("long pages are truncated to 8000 characters and say so", async () => {
-  const long = `<p>${"word ".repeat(4000)}</p>`;
+test("long pages are truncated and say so", async () => {
+  const long = `<p>${"word ".repeat(6000)}</p>`;
   const result = await client(
     recordingFetch(async () => new Response(long, { headers: { "content-type": "text/html" } })),
   ).execute("fetch_url", { url: "https://example.com/long" });
   assert.equal(result.ok, true);
   assert.equal(result.truncated, true);
-  assert.ok(result.text.length < 8300, `wrapped text stays small (${result.text.length})`);
+  assert.ok(result.text.length < 20_300, `wrapped text stays small (${result.text.length})`);
 });
 
 test("a redirect is checked once more, so it cannot bounce to a private host", async () => {

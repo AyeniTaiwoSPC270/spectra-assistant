@@ -825,6 +825,31 @@ test("a status she posts is addressed to the people who may see it", async () =>
   assert.equal(typeof sent[0].options.font, "number");
 });
 
+test("a status audience keeps the people WhatsApp knows by lid", async () => {
+  const sent = [];
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net", lid: "12345678901234:1@lid" },
+    async sendMessage(to, content, options) {
+      sent.push({ to, content, options });
+      return { key: { id: "status-4" } };
+    },
+  };
+  const transport = createWhatsAppTransport({
+    sock,
+    sendQueue: { async sendText() {} },
+    statusRecipients: async () => ["2348011112222@s.whatsapp.net", "99887766554433@lid"],
+  });
+  transport.setConnected(true);
+  const result = await transport.postStatus({ text: "today" });
+  const audience = sent[0].options.statusJidList;
+  assert.ok(audience.includes("99887766554433@lid"), "the lid contact is addressed");
+  // Her own number in both forms, so her own phone can read its own status.
+  assert.ok(audience.includes("2348000000000@s.whatsapp.net"));
+  assert.ok(audience.includes("12345678901234@lid"));
+  assert.equal(result.audience, audience.length);
+  assert.equal(result.audienceLid, 2);
+});
+
 test("a picture status is not given a background it would cover", async () => {
   const sent = [];
   const sock = {
