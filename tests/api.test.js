@@ -55,6 +55,21 @@ test("passphrase hashes verify without storing or returning the passphrase", asy
   assert.equal(await verifyPassphrase("anything", "malformed"), false);
 });
 
+test("the page may fetch its own files from the server that served it", async () => {
+  // Chrome sends Origin even for a module script it asks the same server for. Refusing
+  // that left the dashboard a blank screen with 403s in the console.
+  await withApi(async ({ base }) => {
+    const ownOrigin = new URL(base).origin;
+    const response = await fetch(`${base}/api/me`, { headers: { Origin: ownOrigin } });
+    // Past the origin gate: without a session this is 401, never 403.
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get("access-control-allow-origin"), ownOrigin);
+    // A different origin is still turned away.
+    const foreign = await fetch(`${base}/api/me`, { headers: { Origin: "https://elsewhere.invalid" } });
+    assert.equal(foreign.status, 403);
+  });
+});
+
 test("login, HttpOnly session, CSRF protection, CORS, CRUD, and logout work", async () => {
   await withApi(async ({ base, db }) => {
     const response = await login(base);
