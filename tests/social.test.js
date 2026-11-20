@@ -30,13 +30,33 @@ function tools(overrides = {}) {
   const whatsapp = overrides.whatsapp || transportFor(overrides.picture || Buffer.alloc(0));
   return {
     whatsapp,
+    telegram: overrides.telegram || null,
     social: createSocialTools({
       whatsapp,
+      telegram: overrides.telegram || null,
+      turnOrigin: () => overrides.origin || null,
       currentTurn: () => overrides.turn || null,
       now: () => 1_700_000_000_000,
     }),
   };
 }
+
+test("a reaction he gets while writing on Telegram lands there, not in WhatsApp", async () => {
+  const reacted = [];
+  const telegram = {
+    isConnected: () => true,
+    react: async (message, emoji) => reacted.push({ id: message.message_id, emoji }),
+  };
+  const { social, whatsapp } = tools({
+    telegram,
+    origin: { origin: "telegram", message: { message_id: 44, chat: { id: 6836789658 } } },
+  });
+  const result = await social.execute("react_to_message", { emoji: "😂" });
+  assert.equal(result.ok, true);
+  assert.deepEqual(reacted, [{ id: 44, emoji: "😂" }]);
+  // The WhatsApp transport is not touched for a Telegram turn.
+  assert.equal(whatsapp.calls.length, 0);
+});
 
 test("a reaction lands on the message he just sent", async () => {
   const turn = { message: { key: { remoteJid: "2348000000000@s.whatsapp.net", id: "msg-1", fromMe: false } } };
