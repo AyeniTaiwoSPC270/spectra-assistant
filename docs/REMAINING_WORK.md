@@ -32,11 +32,14 @@ If either fails, the audit row's `code` names the cause; no silent failures.
 
 ---
 
-## 1. Integrations waiting on credentials
+## 1. Integrations waiting on credentials — **built 2026-11-20, waiting on keys**
 
-Each of these is one commit: module + tests with an injected fetcher + dormant
-when the key is absent (same shape as `lib/spectra/apify.js`). No key means no
-tool is offered, so she never claims a capability she lacks.
+All of §1.1–§1.5 are now implemented in `lib/spectra/integrations.js` (+ `mail.js` for
+reply drafting), unit-tested with injected fetchers, and dormant exactly as described
+below: no key, no tool. The only thing left is the credentials themselves.
+
+**Setup instructions for every service, including MCP, are in
+[`docs/INTEGRATIONS_SETUP.md`](INTEGRATIONS_SETUP.md).**
 
 Priority order is the owner's stated preference: inbox, calendar, voice already
 done, then the rest.

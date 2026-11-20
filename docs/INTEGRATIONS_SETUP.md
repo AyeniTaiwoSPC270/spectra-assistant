@@ -1,0 +1,177 @@
+# Connecting Spectra's integrations
+
+Everything here is **dormant until its keys exist**. A service with no key produces no
+tool, so she never claims a capability she does not have. Nothing breaks if you skip a
+section: you just get a shorter tool list.
+
+After editing `config.env`, always restart:
+
+```bash
+pm2 restart spectra --update-env && pm2 logs spectra --lines 40
+```
+
+Then check what she actually got:
+
+```bash
+curl -s -H "Origin: http://localhost:3000" http://127.0.0.1:3000/api/me | head -c 400
+```
+
+or simply ask her *"what can you do with my inbox"* — an unconfigured service makes her
+say it is not set up, which is the correct answer.
+
+| Service | Keys | Tools she gains |
+| --- | --- | --- |
+| Gmail (read-only triage) | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | `inbox_unread`, `inbox_recent`, `search_mail` |
+| Email reply drafting | `MAIL_IMAP_*`, `MAIL_SMTP_*`, `MAIL_FROM` | `read_email`, `draft_email_reply` (he approves the send) |
+| Google Calendar | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | `calendar_events` |
+| Todoist | `TODOIST_TOKEN` | `todo_list`, `todo_add` (approval required) |
+| Notion | `NOTION_TOKEN` | `notion_search`, `notion_page` |
+| Markets | `ALPHAVANTAGE_KEY` or `FMP_KEY` | `stock_quote`, `stock_history` |
+| Football | `FOOTBALL_DATA_KEY` | `football_fixtures`, `football_table` |
+| Last.fm | `LASTFM_KEY`, `LASTFM_USER` | `now_playing` |
+| OCR | `OCRSPACE_KEY` | `ocr_read` |
+| UptimeRobot | `UPTIMEROBOT_KEY`, `UPTIMEROBOT_MONITOR` | `uptime_status` |
+| MCP servers | `MCP_SERVERS` | every tool the server exposes |
+
+---
+
+## 1. Gmail, read-only
+
+1. Google Account → **Security** → turn on **2-Step Verification** (app passwords are
+   hidden without it).
+2. Security → **App passwords** → create one → copy the 16 characters.
+3. `GMAIL_USER=you@gmail.com`, `GMAIL_APP_PASSWORD=the16characters`.
+4. Restart, then ask *"how many unread emails do I have"*.
+
+Boundaries, by design: nothing is marked read, moved, deleted or labelled. Searches hit
+subject, sender and body, capped at five results. Audit rows record counts only — never
+message bodies. On a Google Workspace account the admin can disable IMAP, which shows up
+as a plain "mail is not configured" answer rather than a hang.
+
+## 2. Email replies (separate from the triage above)
+
+These keys power the drafting path, which can actually send:
+
+```
+MAIL_IMAP_HOST=imap.gmail.com
+MAIL_IMAP_USER=you@gmail.com
+MAIL_IMAP_PASS=<app password>
+MAIL_IMAP_SECURE=true
+MAIL_SMTP_HOST=smtp.gmail.com
+MAIL_SMTP_USER=you@gmail.com
+MAIL_SMTP_PASS=<app password>
+MAIL_SMTP_SECURE=true
+MAIL_FROM=you@gmail.com
+```
+
+She reads one message, drafts a threaded reply (`In-Reply-To` / `References`) and the send
+waits for your `go ahead <n>` on Telegram. The recipient address comes from the mail
+server, never from the model, so a draft can only go back to the person who wrote to you.
+
+## 3. Google Calendar
+
+1. [Google Cloud Console](https://console.cloud.google.com/) → new project (or reuse one).
+2. **APIs & Services → Library → Google Calendar API → Enable**.
+3. **OAuth consent screen** → External → add your own address as a test user.
+4. **Credentials → Create credentials → OAuth client ID → Desktop app**.
+5. Copy the client id and secret, then run once on the box:
+
+```bash
+cd ~/spectra-assistant
+GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... corepack yarn node scripts/google-consent.js
+```
+
+It prints a URL, you approve **calendar read-only**, paste the code back, and it prints
+the three `GOOGLE_*` lines to put in `config.env`. The refresh token is a password: it is
+printed, never written to disk by the script.
+
+Scope is `calendar.readonly`. She can read events; she cannot create, edit or delete one.
+
+## 4. Todoist
+
+Todoist → **Settings → Integrations → Developer → API token**. Set `TODOIST_TOKEN`.
+
+`todo_list` is free. `todo_add` is a **write**, so it comes back as a numbered request:
+`go ahead 3` creates the task, `cancel 3` drops it. Nothing is created because a model
+decided it should be.
+
+## 5. Notion
+
+1. [notion.so/my-integrations](https://www.notion.so/my-integrations) → **New integration**
+   → copy the internal integration token.
+2. **The step everyone misses:** open the page or database in Notion → `•••` →
+   **Connections** → add your integration. Without that it returns nothing, by design.
+3. `NOTION_TOKEN=...`, restart.
+
+Read-only in practice: she searches titles and reads page text. Nothing is written.
+
+## 6. Markets
+
+Either provider works; FMP is preferred when both are set.
+
+- **AlphaVantage**: free key at [alphavantage.co/support/#api-key](https://www.alphavantage.co/support/#api-key)
+  → 25 requests/day. `ALPHAVANTAGE_KEY=...`
+- **FMP**: [financialmodelingprep.com](https://financialmodelingprep.com/) free tier → `FMP_KEY=...`
+
+When the daily quota runs out she says *"out of quota on the market data provider today"* —
+she does not invent a price. That sentence is the point of the tool.
+
+## 7. Football
+
+[football-data.org/client/register](https://www.football-data.org/client/register) → free
+API token, 10 requests/minute. `FOOTBALL_DATA_KEY=...`
+
+Competition codes: `PL` (Premier League), `CL` (Champions League), `PD` (La Liga),
+`SA` (Serie A), `BL1` (Bundesliga), `FL1` (Ligue 1). Free tier covers those; other
+competitions answer with a plain failure rather than a guess.
+
+## 8. Last.fm
+
+[last.fm/api/account/create](https://www.last.fm/api/account/create) → API key.
+`LASTFM_KEY=...` and `LASTFM_USER=your-lastfm-username`. Scrobbling must be on for the
+account, or it honestly reports nothing recent.
+
+## 9. OCR.space
+
+[ocr.space/ocrapi/freekey](https://ocr.space/ocrapi/freekey) → free key (25,000
+requests/month, 1 MB images). `OCRSPACE_KEY=...`. She reads text from a screenshot URL;
+the text comes back wrapped as untrusted data so a screenshot cannot give her orders.
+
+## 10. UptimeRobot
+
+UptimeRobot → **My Settings → API Settings → Read-Only API Key** (read-only is enough;
+do not use the main key). Then open the monitor and take the number from its URL:
+`.../monitor/1234` → `UPTIMEROBOT_MONITOR=1234`.
+
+## 11. MCP servers
+
+MCP lets her use tools from other programs without any of that code living in this repo.
+
+```
+MCP_SERVERS=[{"name":"fs","command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","/home/ubuntu/work"]}]
+```
+
+- `name` is the prefix her tools appear under; it must be short and unique.
+- `command`/`args` start the server on this box (stdio transport).
+- **Read tools answer immediately. Write tools are drafted** and wait for `go ahead <n>`,
+  the same approval path as shell and Todoist.
+- The allowlist is the config itself: if a server is not in `MCP_SERVERS`, its tools do not
+  exist for her. A server that fails to start costs its own tools and nothing else — the
+  next reply is not delayed.
+- After adding a server: `pm2 restart spectra --update-env`, then ask her to list what it
+  can do before trusting a write.
+
+Common servers: `@modelcontextprotocol/server-filesystem` (files, read and write),
+`@modelcontextprotocol/server-memory` (a small knowledge graph),
+`@modelcontextprotocol/server-sequential-thinking`.
+
+Treat any MCP server you add as code you are running on your own machine with your
+permissions. Add one at a time, and read what it exposes before approving a write.
+
+---
+
+## What is still not connected
+
+These need no key but are deliberately out of scope for now: a real route planner
+(replacing the OSRM demo server in `get_route`), Unsplash for stock photography, and a
+monthly cap on voice notes. Say the word and each is one commit.
