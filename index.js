@@ -515,8 +515,11 @@ if (process.env.WHATSAPP_ENABLED === "false") {
       process.exit(1);
     }
   } else {
-    startBot().catch(() => {
+    startBot().catch((error) => {
+      // The reason has to be on the record: a bare "startup failed" made a crash
+      // loop look like a network problem.
       print("error", "WhatsApp startup failed; a bounded reconnect will be scheduled.");
+      if (error?.stack) print("error", String(error.stack).split("\n").slice(0, 6).join("\n"));
       scheduleReconnect();
     });
   }
