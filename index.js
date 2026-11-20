@@ -12,6 +12,7 @@ import { explicitLog } from "./lib/log.js";
 import messagem from "./lib/message.js";
 import { initSpectra, onWhatsAppCall } from "./lib/spectra/index.js";
 import { createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spectra/reconnect.js";
+import { createDropLog, createLagMonitor, formatUptime } from "./lib/spectra/stability.js";
 import { openSpectraDb } from "./lib/spectra/db.js";
 import { loadMellowFeatureOverrides } from "./lib/spectra/mellow-settings.js";
 import { hasWhatsAppSession, whatsappCredsPath, whatsappSessionDir } from "./lib/spectra/whatsappSession.js";
@@ -24,6 +25,17 @@ let hasSent = false;
 let sock;
 let isRestarting = false;
 const reconnectBackoff = createReconnectBackoff();
+// Every drop is counted, and a stalled event loop is reported: together they say whether
+// the fifty-minute disconnects come from this machine or from WhatsApp's side.
+const whatsappDrops = createDropLog();
+let lastOpenAt = null;
+const lagMonitor = createLagMonitor({
+  onStall: ({ lateMs, at }) =>
+    print(
+      "connection",
+      `Event loop was blocked for ${(lateMs / 1000).toFixed(1)}s at ${new Date(at).toISOString()}; WhatsApp cannot acknowledge anything while that happens.`,
+    ),
+});
 let reconnectTimer = null;
 let connectedStabilityTimer = null;
 let whatsappManualRelinkNotified = false;
@@ -328,6 +340,8 @@ async function startBot() {
       whatsappState.connected = true;
       whatsappState.jid = sock.user?.id ? sock.user.id.split(":")[0] + "@s.whatsapp.net" : null;
       whatsappState.lastClose = null;
+      lastOpenAt = Date.now();
+      lagMonitor.start();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       reconnectTimer = null;
       if (connectedStabilityTimer) clearTimeout(connectedStabilityTimer);
@@ -374,9 +388,12 @@ async function startBot() {
       // The status code is the only evidence of *why* a session dropped, so it is
       // always logged: 401/403 mean the device was removed, 440 means another device
       // took the session, and 408/428/500 are stream errors that reconnect fine.
+      const uptime = lastOpenAt ? formatUptime(Date.now() - lastOpenAt) : "unknown";
+      const drops = whatsappDrops.record({ status: statusCode || null, reason });
+      lagMonitor.stop();
       print(
         "connection",
-        `WhatsApp closed${statusCode ? ` (status ${statusCode})` : ""}${reason ? ` — ${reason}` : ""}${needsManualRelink ? "; needs a fresh link" : "; reconnecting"}.`,
+        `WhatsApp closed${statusCode ? ` (status ${statusCode})` : ""}${reason ? ` — ${reason}` : ""} after ${uptime} up (${drops} drop${drops === 1 ? "" : "s"} this hour)${needsManualRelink ? "; needs a fresh link" : "; reconnecting"}.`,
       );
       if (needsManualRelink) {
         if (reconnectTimer) clearTimeout(reconnectTimer);
