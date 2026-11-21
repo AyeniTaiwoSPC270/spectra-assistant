@@ -359,6 +359,20 @@ test("a logged bet is stored in units, settles, and rolls up", () => {
   assert.match(betting.formatLog(list), /1W 1L/);
 });
 
+test("a slip keeps its legs in a price band instead of paying 264", () => {
+  const pick = (fixtureKey, price, probability, edge) => ({ fixtureKey, price, probability, edge, selection: fixtureKey });
+  const slip = buildSlip([
+    pick("a", 13, 0.17, 1.2),
+    pick("b", 1.9, 0.56, 0.06),
+    pick("c", 2.1, 0.5, 0.05),
+    pick("d", 1.8, 0.55, 0.04),
+  ]);
+  assert.ok(slip);
+  assert.ok(slip.legs.every((leg) => leg.price <= 5));
+  assert.ok(slip.odds <= 25);
+  assert.ok(slip.legs.length >= 2);
+});
+
 test("an away handicap is priced on the away line, not its complement", () => {
   const markets = scoreMarkets(scoreGrid(0.8, 1.7));
   // Away -1 lands exactly where home +1 loses, which is the only way the two agree.
