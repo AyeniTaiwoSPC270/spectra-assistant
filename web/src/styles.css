@@ -941,6 +941,28 @@ select:disabled {
   background: var(--raised);
 }
 
+.avatar-loading {
+  align-items: flex-start;
+}
+
+.avatar-progress {
+  margin-top: 8px;
+  width: 100%;
+  min-width: 160px;
+  height: 4px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--accent-soft);
+}
+
+.avatar-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 180ms linear;
+}
+
 .conversation-list {
   display: flex;
   flex-direction: column;

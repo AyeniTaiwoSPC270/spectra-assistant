@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, requestBlob } from "../lib/api.js";
 import { useApiResource } from "../lib/useApiResource.js";
 import { useAuthStore } from "../store/useAppStore.js";
@@ -168,6 +168,10 @@ export function CompanionPage() {
   const [reply, setReply] = useState("");
   const [emotionEvent, setEmotionEvent] = useState(null);
   const [audioElement, setAudioElement] = useState(null);
+  const [reaction, setReaction] = useState(0);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [voiceNotice, setVoiceNotice] = useState("");
+  const audioRef = useRef(null);
   const [older, setOlder] = useState([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const avatarSrc = import.meta.env.VITE_SPECTRA_VRM_URL;
@@ -175,6 +179,26 @@ export function CompanionPage() {
   const items = conversations.data?.items || [];
   const visibleItems = [...older, ...items];
   useEffect(() => setOlder([]), [conversationQuery]);
+  useEffect(() => setAudioElement(audioRef.current), []);
+  const speakReply = async (spoken, emotion) => {
+    if (!voiceOn || !spoken) return;
+    try {
+      const spokenResult = await apiRequest("/api/voice", {
+        method: "POST",
+        body: JSON.stringify({ text: spoken, ...(emotion?.emotion ? { emotion: emotion.emotion } : {}) }),
+      });
+      const audio = audioRef.current;
+      if (!audio || !spokenResult?.url) return;
+      audio.src = spokenResult.url;
+      await audio.play().catch(() => {});
+      setVoiceNotice("");
+    } catch (error) {
+      if (["TTS_NOT_CONFIGURED", "TTS_UPSTREAM_ERROR", "TTS_QUOTA_EXCEEDED"].includes(error?.code)) {
+        setVoiceOn(false);
+        setVoiceNotice(error.message);
+      }
+    }
+  };
   const loadOlder = async () => {
     if (!visibleItems.length) return;
     setLoadingOlder(true);
@@ -196,9 +220,12 @@ export function CompanionPage() {
     setText("");
     setReply("");
     setEmotionEvent(null);
+    setReaction((count) => count + 1);
     const result = await chatAction.run("/api/chat", { method: "POST", body: JSON.stringify({ text: sent }) });
     if (result?.text) setReply(result.text);
     if (result?.emotion) setEmotionEvent(result.emotion);
+    setReaction((count) => count + 1);
+    speakReply(result?.text, result?.emotion);
     if (result) conversations.reload();
   };
   return (
@@ -244,12 +271,23 @@ export function CompanionPage() {
               <div className="eyebrow">Companion chat</div>
               <h3>The conversation, kept</h3>
             </div>
-            <Badge tone="green">Owner only</Badge>
+            <div className="inline-edit-actions">
+              <button
+                type="button"
+                className={voiceOn ? "voice-toggle is-on" : "voice-toggle"}
+                aria-pressed={voiceOn}
+                onClick={() => setVoiceOn((on) => !on)}
+              >
+                {voiceOn ? "Voice on" : "Voice off"}
+              </button>
+              <Badge tone="green">Owner only</Badge>
+            </div>
           </div>
+          <audio ref={audioRef} hidden preload="none" />
           <DataNotice
             demo={demo}
             loading={conversations.loading}
-            error={conversations.error}
+            error={conversations.error || voiceNotice}
             onRetry={conversations.reload}
           />
           {avatarSrc ? (
@@ -260,7 +298,12 @@ export function CompanionPage() {
                 </div>
               }
             >
-              <SpectraAvatar src={avatarSrc} emotion={emotionEvent} audioElement={audioElement} />
+              <SpectraAvatar
+                src={avatarSrc}
+                emotion={emotionEvent}
+                audioElement={audioElement}
+                reaction={reaction}
+              />
             </Suspense>
           ) : (
             <div className="spectra-avatar-fallback" role="img" aria-label="3D avatar not configured">
