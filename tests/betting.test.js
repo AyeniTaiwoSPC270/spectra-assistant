@@ -365,3 +365,118 @@ test("a bet without a sensible price is refused", () => {
   assert.equal(betting.addBet({ selection: "Arsenal", odds: 0.8 }).ok, false);
   assert.equal(betting.addBet({ selection: "", odds: 2 }).ok, false);
 });
+
+/* ------------------------------------------- the five-dollar feed, no signup --- */
+
+const fdFixture = (overrides = {}) => ({
+  id: 1001,
+  league: { id: 4160026622, name: "England Premier League" },
+  teams: { home: { id: 3103334772, name: "Man City" }, away: { id: 248206832, name: "Fulham" } },
+  kickoff_utc: "2026-11-21T15:00:00+00:00",
+  kickoff_ts: 1795282800,
+  status: "scheduled",
+  status_code: null,
+  goals: { home: null, away: null, half_home: null, half_away: null },
+  corners: null,
+  cards: null,
+  ...overrides,
+});
+
+const fdTable = (rows) => ({ success: 1, data: { league_id: 4160026622, type: "total", table: rows } });
+
+const fdOddsPayload = () => ({
+  success: 1,
+  data: {
+    fixture_id: 1001,
+    bookmakers: [
+      {
+        name: "Bet 365",
+        slug: "bet365",
+        odds: {
+          "1x2": { opening: { home: 2.4, draw: 3.5, away: 3.1 }, closing: { home: 2.5, draw: 3.4, away: 3.0 }, inplay: null },
+          goal_line: { opening: { line: 2.5, over: 1.9, under: 1.9 }, closing: { line: 2.5, over: 1.9, under: 1.9 }, inplay: null },
+          goal_line_fixed: [
+            { line: 1.5, opening: { over: 1.3, under: 3.6 }, closing: { over: 1.3, under: 3.6 }, inplay: null },
+            { line: 2.5, opening: { over: 1.9, under: 1.9 }, closing: { over: 1.9, under: 1.9 }, inplay: null },
+          ],
+          btts: { opening: { yes: 1.8, no: 2.0 }, closing: { yes: 1.8, no: 2.0 }, inplay: null },
+          corner_line: { opening: { line: 10.5, over: 1.95, under: 1.85 }, closing: { line: 10.5, over: 1.95, under: 1.85 }, inplay: null },
+          card_line: { opening: { line: 3.5, over: 1.9, under: 1.9 }, closing: { line: 3.5, over: 1.9, under: 1.9 }, inplay: null },
+          asian_handicap: { opening: { line: 0.75, home: 1.95, away: 1.85 }, closing: { line: 0.75, home: 1.95, away: 1.85 }, inplay: null },
+        },
+      },
+    ],
+  },
+});
+
+const fdRoutes = () => ({
+  "fixtures/1001/odds": { body: fdOddsPayload() },
+  "fixtures?start_time=": { body: { success: 1, data: [fdFixture()] } },
+  "type=card": {
+    body: { success: 1, data: { type: "card", table: [{ team: { id: 3103334772, name: "Man City" }, played: 11, yellow: 18, red: 1 }] } },
+  },
+  "type=total": {
+    body: fdTable([
+      { team: { id: 3103334772, name: "Man City" }, played: 11, goals_for: 22, goals_against: 14 },
+      { team: { id: 248206832, name: "Fulham" }, played: 11, goals_for: 12, goals_against: 18 },
+    ]),
+  },
+});
+
+test("the five-dollar key alone is enough to price a card", async () => {
+  const db = openSpectraDb(":memory:");
+  const betting = createBetting({
+    env: { FIVE_DOLLAR_FOOTBALL_KEY: "fb_test", BETTING_DAILY_CALLS: "40" },
+    db,
+    fetchImpl: fakeFetch(fdRoutes()),
+    now: () => Date.parse("2026-11-21T06:00:00Z"),
+    timezone: "Africa/Lagos",
+  });
+  assert.equal(betting.enabled, true);
+  assert.equal(betting.source, "five-dollar");
+  assert.equal(betting.has.fiveDollar, true);
+  assert.ok(betting.toolDefinitions.some((tool) => tool.function.name === "betting_preview"));
+
+  const card = await betting.preview({ date: "2026-11-21" });
+  assert.equal(card.ok, true);
+  assert.equal(card.fixtures.length, 1);
+  assert.equal(card.fixtures[0].home, "Man City");
+  assert.ok(card.fixtures[0].homeXg > 1 && card.fixtures[0].awayXg > 0.5);
+  assert.ok(card.fixtures[0].picks.length > 0);
+  // The free plan only carries five divisions, and the card says so rather than guessing.
+  assert.match(card.message, /five leagues/);
+});
+
+test("five-dollar odds become picks the model can argue with", async () => {
+  const betting = createBetting({
+    env: { FIVE_DOLLAR_FOOTBALL_KEY: "fb_test" },
+    fetchImpl: fakeFetch(fdRoutes()),
+    now: () => Date.parse("2026-11-21T06:00:00Z"),
+    timezone: "Africa/Lagos",
+  });
+  const analysis = await betting.analyse({ match: "Man City" });
+  assert.equal(analysis.ok, true);
+  assert.equal(analysis.books, 1);
+  assert.ok(analysis.picks.length > 0);
+  const markets = new Set(analysis.picks.map((pick) => pick.market));
+  assert.ok(markets.has("1x2"));
+  assert.ok(analysis.picks.every((pick) => pick.price > 1 && pick.edge >= 0.03));
+});
+
+test("a table the plan refuses leaves the model at the league baseline", async () => {
+  const betting = createBetting({
+    env: { FIVE_DOLLAR_FOOTBALL_KEY: "fb_test" },
+    fetchImpl: fakeFetch({
+      "standings?league": { status: 403, body: { success: 0, error: { code: "insufficient_plan", message: "Pro plan required." } } },
+      ...fdRoutes(),
+    }),
+    now: () => Date.parse("2026-11-21T06:00:00Z"),
+    timezone: "Africa/Lagos",
+  });
+  // A refused table is a missing season, not a crash: the model falls back to the baseline
+  // rather than inventing a record for a team it could not read.
+  const analysis = await betting.analyse({ match: "Man City" });
+  assert.equal(analysis.ok, true);
+  assert.ok(Math.abs(analysis.model.homeXg - 1.45) < 1e-9);
+  assert.ok(Math.abs(analysis.model.awayXg - 1.15) < 1e-9);
+});
