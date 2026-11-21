@@ -30,3 +30,11 @@ baileys_store.db-shm
 __pycache__/
 *.pyc
 audio-service/.venv/
+
+# Her model: a personal asset, built into web/dist and shipped, never committed
+docs/*.vrm
+docs/*.vroid
+web/public/*.vrm
+
+# A live Chrome profile holds real cookies and logins, so it never leaves the machine
+data/browser-profile/

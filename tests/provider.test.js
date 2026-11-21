@@ -492,6 +492,51 @@ test("Groq's over-limit 413 is a skip this model, not a dead turn", async () => 
   );
 });
 
+test("a model that mangles its tool-call JSON hands the turn on instead of ending it", async () => {
+  await assert.rejects(
+    requestOpenRouterCompletion({
+      model: "some/free",
+      messages: [{ role: "user", content: "open the dashboard" }],
+      env: { OPENROUTER_API_KEY: "test-key" },
+      fetchImpl: async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: null,
+                  tool_calls: [{ id: "c1", function: { name: "browser_open", arguments: '{"url":' } }],
+                },
+              },
+            ],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+    }),
+    (error) => {
+      assert.equal(error.code, "INVALID_TOOL_ARGUMENTS");
+      assert.equal(error.retryable, true, "a broken call is this model's fault, so the next one gets a try");
+      return true;
+    },
+  );
+});
+
+test("a delisted model is skipped rather than going silent", async () => {
+  await assert.rejects(
+    requestOpenRouterCompletion({
+      model: "retired/slug:free",
+      messages: [{ role: "user", content: "hi" }],
+      env: { OPENROUTER_API_KEY: "test-key" },
+      fetchImpl: async () => new Response(JSON.stringify({ error: { message: "No such model" } }), { status: 404 }),
+    }),
+    (error) => {
+      assert.equal(error.code, "HTTP_404");
+      assert.equal(error.retryable, true);
+      return true;
+    },
+  );
+});
+
 test("a groq model over its limit hands the turn to the next route", async () => {
   const provider = createProvider({
     env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b,backup/model" },

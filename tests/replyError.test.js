@@ -30,6 +30,15 @@ test("a voice note that failed is reported as unsent, never as sent", () => {
   assert.doesNotMatch(unknown, /sent/i);
 });
 
+test("an empty or fumbled model answer says what happened, not that it was unsafe", () => {
+  const empty = describeReplyFailure({ code: "EMPTY_COMPLETION" });
+  assert.match(empty, /answered with nothing/);
+  assert.doesNotMatch(empty, /safely/);
+  const fumbled = describeReplyFailure({ code: "INVALID_TOOL_ARGUMENTS" });
+  assert.match(fumbled, /fumbled the details/);
+  assert.match(describeReplyFailure({ code: "INVALID_PROVIDER_RESPONSE" }), /fumbled the details/);
+});
+
 test("unknown failures keep the safe generic wording", () => {
   assert.equal(
     describeReplyFailure(new Error("boom")),

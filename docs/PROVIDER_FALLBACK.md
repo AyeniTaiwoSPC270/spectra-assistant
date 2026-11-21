@@ -1,7 +1,12 @@
 # Provider fallback — options under discussion
 
-Status: **not implemented.** Notes for a later decision.
-Written 2026-11-14.
+Status: **partly done.** The two classification bugs below were fixed on 2026-11-21; the
+model-chain choices are still open. Written 2026-11-14, updated 2026-11-21.
+
+Fixed since: `INVALID_TOOL_ARGUMENTS`, `INVALID_PROVIDER_RESPONSE` and a delisted slug
+(HTTP 404/400/422) are now retryable, so one malformed or empty reply from a free model
+falls through to the next instead of ending the turn. The owner-facing text for those
+failures no longer says it could not "safely" reply — nothing unsafe happened.
 
 ## Where we are
 
