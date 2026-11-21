@@ -969,9 +969,17 @@ when the model disagrees with the price by at least 3%. Nothing places a bet.
 Divisions followed: Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Eredivisie,
 Primeira Liga, Süper Lig, Scottish Premiership, Belgian Pro League, Saudi Pro League.
 
-**Budget** — 90 of the free plan's 100 requests a day (`BETTING_DAILY_CALLS`), ten a
-minute, with every response cached. A day's card costs about 35 requests cold and
-nothing once cached. Fixtures are read for the whole day in one call, not per league.
+**Which feed answers** — API-Football when `RAPIDAPI_KEY` or `API_FOOTBALL_KEY` is set,
+because its plan carries all eleven divisions. Otherwise the five-dollar feed that
+already pays for live scores is read through `FIVE_DOLLAR_FOOTBALL_KEY`: fixtures, league
+tables and Bet365 prices in the same shapes. Its free plan carries the five big European
+leagues only, and the card says so instead of treating a missing league as a missing
+match.
+
+**Budget** — 90 requests a day (`BETTING_DAILY_CALLS`), with every response cached: nine
+a minute on API-Football, eighteen on the five-dollar feed, which allows twenty. A day's
+card costs under twenty requests cold and nothing once cached. Fixtures are read for the
+whole day in one call, not per league.
 
 **Corners** stay shut until four samples per team exist, because corners are not in the
 season statistics and guessing them would be worse than saying nothing.
@@ -1594,7 +1602,8 @@ Spectra degrades honestly: a tool whose key is missing is simply not offered, an
 | Variable | Unlocks | Without it |
 |---|---|---|
 | `BRAVE_API_KEY` | `web_search`, `search_images` | `NO_SEARCH_KEY`; she says she has no search key. `fetch_url` still works. |
-| `RAPIDAPI_KEY` | The seven betting tools and the 08:00 card (API-Football on RapidAPI) | The priced tools are not offered; `betting_log`, `betting_bets` and `betting_settle` still work. |
+| `RAPIDAPI_KEY` / `API_FOOTBALL_KEY` | The seven betting tools and the 08:00 card, across eleven divisions (API-Football) | Falls back to `FIVE_DOLLAR_FOOTBALL_KEY`; without both, the priced tools are not offered and `betting_log`, `betting_bets` and `betting_settle` still work. |
+| `FIVE_DOLLAR_FOOTBALL_KEY` | The same tools on the five big leagues, Bet365 prices included | Live scores still work; the card needs one of the two keys. |
 | `BETTING_DAILY_CALLS`, `SPECTRA_BETTING_PREVIEW_AT` | Football request budget (cap 90) and card time | Defaults: 90 calls, 08:00. |
 | `GITHUB_TOKEN` | Higher GitHub rate limit for `github_repo` | Works, but hits 60 req/hour. |
 | `APIFY_TOKEN` | All five scraping tools | The tools are not offered. |
