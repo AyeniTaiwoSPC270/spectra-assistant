@@ -5,6 +5,8 @@ import {
   mailSearchCriteria,
   shapeCalendarEvent,
   shapeFixture,
+  shapeLiveMatch,
+  shapeMatchOdds,
   shapeNowPlaying,
   shapeOcr,
   shapeQuote,
@@ -22,6 +24,7 @@ const ALL_KEYS = {
   NOTION_TOKEN: "notion",
   FMP_KEY: "fmp",
   FOOTBALL_DATA_KEY: "football",
+  FIVE_DOLLAR_FOOTBALL_KEY: "fb_live_test",
   LASTFM_KEY: "lastfm",
   LASTFM_USER: "listener",
   OCRSPACE_KEY: "ocr",
@@ -188,6 +191,110 @@ test("adding a task waits for his go-ahead and creates nothing until then", asyn
   assert.equal(done.ok, true);
   assert.equal(fetchImpl.calls.length, 1);
   assert.equal(fetchImpl.calls[0].options.method, "POST");
+});
+
+test("a live match carries the stats that came with it, and its odds prefer in-play", () => {
+  const match = shapeLiveMatch({
+    id: 422841891,
+    league: { id: 3120672213, name: "Premier League" },
+    teams: { home: { name: "Arsenal" }, away: { name: "Chelsea" } },
+    status: "in_play",
+    status_code: "67",
+    goals: { home: 2, away: 1 },
+    corners: { home: 7, away: 3 },
+    statistics: {
+      possession: { home: 58, away: 42 },
+      shots_on_target: { home: 6, away: 3 },
+      dangerous_attacks: { home: 54, away: 39 },
+    },
+  });
+  assert.equal(match.minute, "67'");
+  assert.equal(match.score, "2-1");
+  assert.equal(match.possession, "58-42");
+  assert.equal(match.shotsOnTarget, "6-3");
+  assert.equal(shapeLiveMatch({ status: "in_play", status_code: "half" }).minute, "half-time");
+  const odds = shapeMatchOdds({
+    data: {
+      fixture_id: 422841891,
+      bookmakers: [
+        {
+          name: "Bet 365",
+          slug: "bet365",
+          odds: {
+            "1x2": { opening: { home: 1.53, draw: 3.75, away: 5.0 }, closing: { home: 1.18, draw: 5.5, away: 15.0 }, inplay: null },
+            goal_line: { opening: { line: 2.5, over: 1.9, under: 1.9 }, closing: { line: 2.75, over: 1.85, under: 1.95 }, inplay: { line: 3.0, over: 2.05, under: 1.75 } },
+            btts: { opening: { yes: 1.8, no: 1.95 }, closing: null, inplay: null },
+          },
+        },
+      ],
+    },
+  });
+  assert.equal(odds.bookmaker, "Bet 365");
+  assert.equal(odds.oneXtwo.phase, "closing", "a market with no in-play price quotes its closing one");
+  assert.equal(odds.goalLine.phase, "in-play");
+  assert.equal(odds.goalLine.line, 3.0);
+  assert.equal(odds.cornerLine, null);
+});
+
+test("the live list asks for stats and can be narrowed to one competition", async () => {
+  const fetchImpl = fakeFetch({
+    "fixtures?status=live": {
+      data: [
+        { id: 1, league: { name: "Premier League" }, teams: { home: { name: "Arsenal" }, away: { name: "Chelsea" } }, status_code: "67", goals: { home: 2, away: 1 }, corners: { home: 7, away: 3 }, statistics: { possession: { home: 58, away: 42 } } },
+        { id: 2, league: { name: "La Liga" }, teams: { home: { name: "Real Madrid" }, away: { name: "Sevilla" } }, status_code: "12", goals: { home: 0, away: 0 } },
+      ],
+    },
+  });
+  const integrations = createIntegrations({ env: { FIVE_DOLLAR_FOOTBALL_KEY: "fb_live_test" }, fetchImpl });
+  const result = await integrations.execute("football_live", { league: "premier" });
+  assert.equal(result.ok, true);
+  assert.equal(result.matches.length, 1);
+  assert.match(result.message, /Arsenal 2-1 Chelsea/);
+  assert.match(result.message, /possession 58-42/);
+  assert.match(fetchImpl.calls[0].url, /status=live/);
+  assert.match(fetchImpl.calls[0].url, /include=stats/);
+  assert.equal(fetchImpl.calls[0].options.headers.authorization, "Bearer fb_live_test");
+});
+
+test("odds fall back from the live list to today's fixtures and quote the in-play price", async () => {
+  const fetchImpl = fakeFetch({
+    "fixtures?status=live": { data: [] },
+    "fixtures?per_page=100": {
+      data: [
+        { id: 9, league: { name: "Premier League" }, teams: { home: { name: "Arsenal" }, away: { name: "Chelsea" } }, kickoff_utc: "2026-11-22T16:30:00+00:00", status: "scheduled" },
+      ],
+    },
+    "/odds": {
+      data: {
+        fixture_id: 9,
+        bookmakers: [
+          {
+            name: "Bet 365",
+            odds: {
+              "1x2": { opening: { home: 1.53, draw: 3.75, away: 5.0 }, closing: null, inplay: { home: 1.4, draw: 4.5, away: 8.0 } },
+              goal_line: { inplay: { line: 2.5, over: 1.95, under: 1.85 } },
+            },
+          },
+        ],
+      },
+    },
+  });
+  const integrations = createIntegrations({ env: { FIVE_DOLLAR_FOOTBALL_KEY: "fb_live_test" }, fetchImpl });
+  const result = await integrations.execute("football_odds", { team: "arsenal" });
+  assert.equal(result.ok, true);
+  assert.equal(result.match.home, "Arsenal");
+  assert.equal(result.odds.oneXtwo.phase, "in-play");
+  assert.match(result.message, /Arsenal 1\.4/);
+  assert.match(result.message, /in-play/);
+  assert.match(fetchImpl.calls[2].url, /fixtures\/9\/odds/);
+});
+
+test("an exhausted football quota is said plainly, not guessed around", async () => {
+  const fetchImpl = fakeFetch({ "fixtures?status=live": { __status: 429, error: { code: "rate_limited" } } });
+  const integrations = createIntegrations({ env: { FIVE_DOLLAR_FOOTBALL_KEY: "fb_live_test" }, fetchImpl });
+  const result = await integrations.execute("football_live", {});
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "QUOTA");
 });
 
 test("a bad argument is refused without touching the network", async () => {

@@ -28,6 +28,7 @@ say it is not set up, which is the correct answer.
 | Notion | `NOTION_TOKEN` | `notion_search`, `notion_page` |
 | Markets | `ALPHAVANTAGE_KEY` or `FMP_KEY` | `stock_quote`, `stock_history` |
 | Football | `FOOTBALL_DATA_KEY` | `football_fixtures`, `football_table` |
+| Live football and odds | `FIVE_DOLLAR_FOOTBALL_KEY` | `football_live`, `football_odds` |
 | Last.fm | `LASTFM_KEY`, `LASTFM_USER` | `now_playing` |
 | OCR | `OCRSPACE_KEY` | `ocr_read` |
 | UptimeRobot | `UPTIMEROBOT_KEY`, `UPTIMEROBOT_MONITOR` | `uptime_status` |
@@ -131,6 +132,24 @@ API token, 10 requests/minute. `FOOTBALL_DATA_KEY=...`
 Competition codes: `PL` (Premier League), `CL` (Champions League), `PD` (La Liga),
 `SA` (Serie A), `BL1` (Bundesliga), `FL1` (Ligue 1). Free tier covers those; other
 competitions answer with a plain failure rather than a guess.
+
+
+### Live scores, in-play statistics and Bet365 odds
+
+football-data.org has no live minute-by-minute data and no odds. Those come from
+[5dollarfootballapi.com](https://5dollarfootballapi.com/) instead: create a free account
+(no card), copy the `fb_live_...` key, and set `FIVE_DOLLAR_FOOTBALL_KEY=...`.
+
+The free plan is 60 requests/hour with a 20/minute ceiling, and covers the Premier League,
+La Liga, Serie A, Bundesliga and Ligue 1 — live scores, in-play statistics (possession,
+shots, attacks) and every Bet365 market, pre-match and in-play. A competition outside
+those five answers `PLAN_LIMIT` rather than inventing a price, and an exhausted hour
+answers `QUOTA`. The free plan permits private use without attribution; if the data is
+ever shown in a public product, credit "Football data by 5DollarFootballAPI".
+
+`football_live` takes an optional `league` name to narrow the list. `football_odds` takes
+a team name, looks for that team in play first and then in today's fixtures, and quotes
+the freshest price for 1X2, the goal line and both-teams-to-score.
 
 ## 8. Last.fm
 
