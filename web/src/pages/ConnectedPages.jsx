@@ -171,6 +171,7 @@ export function CompanionPage() {
   const [reaction, setReaction] = useState(0);
   const [voiceOn, setVoiceOn] = useState(true);
   const [voiceNotice, setVoiceNotice] = useState("");
+  const [theater, setTheater] = useState(false);
   const audioRef = useRef(null);
   const [speechContext, setSpeechContext] = useState(null);
   /* Browsers only start audio from a click, so the send button opens the context the
@@ -192,6 +193,19 @@ export function CompanionPage() {
   const visibleItems = [...older, ...items];
   useEffect(() => setOlder([]), [conversationQuery]);
   useEffect(() => setAudioElement(audioRef.current), []);
+  useEffect(() => {
+    if (!theater) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") setTheater(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [theater]);
   const speakReply = async (spoken, emotion) => {
     if (!voiceOn || !spoken) return;
     try {
@@ -278,13 +292,21 @@ export function CompanionPage() {
         </div>
       </Card>
       <div className="connected-grid">
-        <Card className="connected-panel companion-chat-panel">
+        <Card className={`connected-panel companion-chat-panel${theater ? " is-theater" : ""}`}>
           <div className="section-heading">
             <div>
               <div className="eyebrow">Companion chat</div>
               <h3>The conversation, kept</h3>
             </div>
             <div className="inline-edit-actions">
+              <button
+                type="button"
+                className={theater ? "voice-toggle is-on" : "voice-toggle"}
+                aria-pressed={theater}
+                onClick={() => setTheater((on) => !on)}
+              >
+                {theater ? "Exit full screen" : "Full screen"}
+              </button>
               <button
                 type="button"
                 className={voiceOn ? "voice-toggle is-on" : "voice-toggle"}
@@ -313,6 +335,7 @@ export function CompanionPage() {
             >
               <SpectraAvatar
                 src={avatarSrc}
+                fullscreen={theater}
                 emotion={emotionEvent}
                 audioElement={audioElement}
                 audioContext={speechContext}

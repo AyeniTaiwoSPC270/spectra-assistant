@@ -4,6 +4,13 @@
   animation: page-enter 0.28s var(--ease) both;
 }
 
+/* The entry animation leaves a transform on the page, which would trap the
+   full-screen chat panel inside the content column. */
+.page-content:has(.companion-chat-panel.is-theater) {
+  animation: none;
+  transform: none;
+}
+
 @keyframes page-enter {
   from {
     opacity: 0;

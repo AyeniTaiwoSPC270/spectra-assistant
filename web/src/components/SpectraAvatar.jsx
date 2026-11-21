@@ -1,6 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
@@ -244,7 +244,18 @@ function AvatarProgress({ progress }) {
   );
 }
 
-function AvatarStage({ src, emotion, audioElement, audioContext, reaction }) {
+/* The canvas keeps its first camera position, so the framing is moved here when the stage grows. */
+function CameraFraming({ fullscreen }) {
+  const { camera } = useThree();
+  useEffect(() => {
+    camera.position.set(0, fullscreen ? 0.05 : 0.02, fullscreen ? 1.75 : 2.3);
+    camera.lookAt(0, 0, 0);
+    camera.updateProjectionMatrix();
+  }, [camera, fullscreen]);
+  return null;
+}
+
+function AvatarStage({ src, emotion, audioElement, audioContext, reaction, fullscreen }) {
   const { status, progress, model } = useVrm(src);
   const unavailable = (
     <div className="spectra-avatar-fallback" role="status">
@@ -259,6 +270,7 @@ function AvatarStage({ src, emotion, audioElement, audioContext, reaction }) {
     <div className="spectra-avatar" aria-label="Spectra avatar">
       <AvatarErrorBoundary fallback={unavailable}>
         <Canvas camera={{ position: [0, 0.02, 2.3], fov: 30 }} dpr={[1, 1.5]}>
+          <CameraFraming fullscreen={fullscreen} />
           <ambientLight intensity={1.1} />
           <directionalLight position={[2, 4, 3]} intensity={1.6} />
           <VRMModel
@@ -281,6 +293,7 @@ export function SpectraAvatar({
   audioElement = null,
   audioContext = null,
   reaction = 0,
+  fullscreen = false,
 }) {
   if (!src)
     return (
@@ -297,6 +310,7 @@ export function SpectraAvatar({
       audioElement={audioElement}
       audioContext={audioContext}
       reaction={reaction}
+      fullscreen={fullscreen}
     />
   );
 }

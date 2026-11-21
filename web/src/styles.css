@@ -941,6 +941,46 @@ select:disabled {
   background: var(--raised);
 }
 
+.companion-chat-panel.is-theater {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 16px 20px 18px;
+  background: var(--page);
+  color: var(--text);
+}
+
+.companion-chat-panel.is-theater > .live-notice,
+.companion-chat-panel.is-theater > .conversation-toolbar,
+.companion-chat-panel.is-theater > .button {
+  display: none;
+}
+
+.companion-chat-panel.is-theater .spectra-avatar,
+.companion-chat-panel.is-theater .spectra-avatar-fallback {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
+}
+
+.companion-chat-panel.is-theater .conversation-list {
+  flex: 0 1 auto;
+  min-height: 96px;
+  max-height: 30vh;
+  margin-top: 10px;
+}
+
+.companion-chat-panel.is-theater .chat-compose {
+  margin-top: 10px;
+}
+
+.companion-chat-panel.is-theater .chat-compose textarea {
+  min-height: 46px;
+}
+
 .avatar-loading {
   align-items: flex-start;
 }
