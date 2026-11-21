@@ -359,6 +359,37 @@ test("a logged bet is stored in units, settles, and rolls up", () => {
   assert.match(betting.formatLog(list), /1W 1L/);
 });
 
+test("an away handicap is priced on the away line, not its complement", () => {
+  const markets = scoreMarkets(scoreGrid(0.8, 1.7));
+  // Away -1 lands exactly where home +1 loses, which is the only way the two agree.
+  assert.ok(Math.abs(markets.awayHandicaps["-1"].win - markets.handicaps["1"].lose) < 1e-12);
+  // The old code read away -1 as the complement of home -1, which for an away favourite
+  // claimed more than ninety per cent. The away line itself is nowhere near that.
+  assert.ok(markets.awayHandicaps["-1"].fair < 0.5);
+  assert.ok(1 - markets.handicaps["-1"].fair > 0.7);
+  const books = [
+    {
+      name: "Bet365",
+      markets: [
+        {
+          name: "Asian Handicap",
+          selections: [
+            { label: "Away -1", price: 6 },
+            { label: "Home +1", price: 1.4 },
+          ],
+        },
+      ],
+    },
+  ];
+  const picks = buildPicks({ homeName: "Newcastle", awayName: "Arsenal", markets, books });
+  const away = picks.find((pick) => pick.selection === "Arsenal -1");
+  assert.ok(away, "the away pick is still offered when the price is big enough");
+  // A team winning away by two is not a near-certainty, which is what the old
+  // complement-based probability claimed.
+  assert.ok(away.probability < 0.5);
+  assert.ok(Math.abs(away.probability - markets.awayHandicaps["-1"].fair) < 1e-12);
+});
+
 test("a bet without a sensible price is refused", () => {
   const db = openSpectraDb(":memory:");
   const betting = createBetting({ env: {}, db });
