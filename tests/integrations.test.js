@@ -199,7 +199,7 @@ test("a live match carries the stats that came with it, and its odds prefer in-p
     league: { id: 3120672213, name: "Premier League" },
     teams: { home: { name: "Arsenal" }, away: { name: "Chelsea" } },
     status: "in_play",
-    status_code: "67",
+    status_code: "2h",
     goals: { home: 2, away: 1 },
     corners: { home: 7, away: 3 },
     statistics: {
@@ -208,11 +208,12 @@ test("a live match carries the stats that came with it, and its odds prefer in-p
       dangerous_attacks: { home: 54, away: 39 },
     },
   });
-  assert.equal(match.minute, "67'");
+  assert.equal(match.phase, "second half");
   assert.equal(match.score, "2-1");
   assert.equal(match.possession, "58-42");
   assert.equal(match.shotsOnTarget, "6-3");
-  assert.equal(shapeLiveMatch({ status: "in_play", status_code: "half" }).minute, "half-time");
+  assert.equal(shapeLiveMatch({ status: "in_play", status_code: "half" }).phase, "half-time");
+  assert.equal(shapeLiveMatch({ status: "in_play", status_code: "full" }).phase, "", "a code it does not know is not turned into a clock");
   const odds = shapeMatchOdds({
     data: {
       fixture_id: 422841891,
@@ -240,8 +241,8 @@ test("the live list asks for stats and can be narrowed to one competition", asyn
   const fetchImpl = fakeFetch({
     "fixtures?status=live": {
       data: [
-        { id: 1, league: { name: "Premier League" }, teams: { home: { name: "Arsenal" }, away: { name: "Chelsea" } }, status_code: "67", goals: { home: 2, away: 1 }, corners: { home: 7, away: 3 }, statistics: { possession: { home: 58, away: 42 } } },
-        { id: 2, league: { name: "La Liga" }, teams: { home: { name: "Real Madrid" }, away: { name: "Sevilla" } }, status_code: "12", goals: { home: 0, away: 0 } },
+        { id: 1, league: { name: "Premier League" }, teams: { home: { name: "Arsenal" }, away: { name: "Chelsea" } }, status_code: "2h", goals: { home: 2, away: 1 }, corners: { home: 7, away: 3 }, statistics: { possession: { home: 58, away: 42 } } },
+        { id: 2, league: { name: "La Liga" }, teams: { home: { name: "Real Madrid" }, away: { name: "Sevilla" } }, status_code: "1h", goals: { home: 0, away: 0 } },
       ],
     },
   });
@@ -249,19 +250,20 @@ test("the live list asks for stats and can be narrowed to one competition", asyn
   const result = await integrations.execute("football_live", { league: "premier" });
   assert.equal(result.ok, true);
   assert.equal(result.matches.length, 1);
-  assert.match(result.message, /Arsenal 2-1 Chelsea/);
+  assert.match(result.message, /Arsenal 2-1 Chelsea, second half/);
   assert.match(result.message, /possession 58-42/);
   assert.match(fetchImpl.calls[0].url, /status=live/);
   assert.match(fetchImpl.calls[0].url, /include=stats/);
   assert.equal(fetchImpl.calls[0].options.headers.authorization, "Bearer fb_live_test");
 });
 
-test("odds fall back from the live list to today's fixtures and quote the in-play price", async () => {
+test("odds fall back from the live list to the fixtures around now and quote the in-play price", async () => {
   const fetchImpl = fakeFetch({
     "fixtures?status=live": { data: [] },
-    "fixtures?per_page=100": {
+    "fixtures?start_time=": {
       data: [
-        { id: 9, league: { name: "Premier League" }, teams: { home: { name: "Arsenal" }, away: { name: "Chelsea" } }, kickoff_utc: "2026-11-22T16:30:00+00:00", status: "scheduled" },
+        { id: 8, league: { name: "Premier League" }, teams: { home: { name: "Arsenal" }, away: { name: "Spurs" } }, kickoff_utc: "2026-11-21T05:00:00+00:00", kickoff_ts: 1795246800, status: "finished" },
+        { id: 9, league: { name: "Premier League" }, teams: { home: { name: "Arsenal" }, away: { name: "Chelsea" } }, kickoff_utc: "2026-11-21T16:30:00+00:00", kickoff_ts: 1795288200, status: "scheduled" },
       ],
     },
     "/odds": {
@@ -283,6 +285,7 @@ test("odds fall back from the live list to today's fixtures and quote the in-pla
   const result = await integrations.execute("football_odds", { team: "arsenal" });
   assert.equal(result.ok, true);
   assert.equal(result.match.home, "Arsenal");
+  assert.equal(result.match.away, "Chelsea", "the match still to come wins over the one that finished");
   assert.equal(result.odds.oneXtwo.phase, "in-play");
   assert.match(result.message, /Arsenal 1\.4/);
   assert.match(result.message, /in-play/);

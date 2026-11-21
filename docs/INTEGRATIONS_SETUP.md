@@ -147,9 +147,12 @@ those five answers `PLAN_LIMIT` rather than inventing a price, and an exhausted 
 answers `QUOTA`. The free plan permits private use without attribution; if the data is
 ever shown in a public product, credit "Football data by 5DollarFootballAPI".
 
-`football_live` takes an optional `league` name to narrow the list. `football_odds` takes
-a team name, looks for that team in play first and then in today's fixtures, and quotes
-the freshest price for 1X2, the goal line and both-teams-to-score.
+`football_live` takes an optional `league` name to narrow the list, and describes a match
+by its half (the live feed sends no elapsed minute, so none is invented). `football_odds`
+takes a team name, looks for that team in play first and then in the fixtures from six
+hours back to twelve ahead, and quotes the freshest price for 1X2, the goal line and
+both-teams-to-score. Because these numbers are shown in conversation, the README carries
+the free plan's "Football data by 5DollarFootballAPI" credit.
 
 ## 8. Last.fm
 

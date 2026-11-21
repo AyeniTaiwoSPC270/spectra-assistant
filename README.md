@@ -57,6 +57,10 @@
 
 ---
 
+## Data credits
+
+Football data by [5DollarFootballAPI](https://5dollarfootballapi.com).
+
 ## License
 
 [MIT License](LICENSE) · Made with ❤️ by [Mellow](https://github.com/DemmyJay-99)
