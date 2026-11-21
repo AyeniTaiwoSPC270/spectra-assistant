@@ -89,8 +89,8 @@ class AvatarErrorBoundary extends Component {
   }
 }
 
-function VRMModel({ gltf, vrm, emotion, audioElement, reaction }) {
-  const analyser = useMemo(() => ({ current: null, buffer: null }), []);
+function VRMModel({ gltf, vrm, emotion, audioElement, audioContext, reaction }) {
+  const analyser = useMemo(() => ({ current: null, samples: null, level: 0 }), []);
   const lookTarget = useMemo(() => new THREE.Object3D(), []);
   const gaze = useRef({ pointer: [0, 0], movedAt: 0, reaction, nodAt: null });
 
@@ -101,33 +101,34 @@ function VRMModel({ gltf, vrm, emotion, audioElement, reaction }) {
     };
   }, [vrm, lookTarget]);
 
+  /* The mouth follows the sound itself, so the audio graph is only built once the
+   * context is running: a suspended one would swallow the voice as well as the data. */
   useEffect(() => {
-    let audioContext;
-    let source;
-    if (audioElement && !analyser.current) {
+    if (!audioElement || !audioContext) return undefined;
+    const connect = () => {
+      if (analyser.current) return;
       try {
-        audioContext = new AudioContext();
-        source = audioContext.createMediaElementSource(audioElement);
+        const source = audioContext.createMediaElementSource(audioElement);
         const node = audioContext.createAnalyser();
         node.fftSize = 256;
+        node.smoothingTimeConstant = 0.6;
         source.connect(node);
         node.connect(audioContext.destination);
         analyser.current = node;
-        analyser.buffer = new Uint8Array(node.frequencyBinCount);
+        analyser.samples = new Uint8Array(node.fftSize);
       } catch {
         analyser.current = null;
       }
-    }
-    const resumeAudio = () => audioContext?.resume().catch(() => {});
-    audioElement?.addEventListener("play", resumeAudio);
-    return () => {
-      audioElement?.removeEventListener("play", resumeAudio);
-      source?.disconnect();
-      audioContext?.close().catch(() => {});
-      analyser.current = null;
-      analyser.buffer = null;
     };
-  }, [audioElement, analyser]);
+    const attach = () => {
+      if (analyser.current) return;
+      if (audioContext.state === "running") connect();
+      else audioContext.resume().then(() => audioContext.state === "running" && connect()).catch(() => {});
+    };
+    attach();
+    audioElement.addEventListener("play", attach);
+    return () => audioElement.removeEventListener("play", attach);
+  }, [audioElement, audioContext, analyser]);
 
   useFrame((state, delta) => {
     vrm.update(delta);
@@ -194,11 +195,17 @@ function VRMModel({ gltf, vrm, emotion, audioElement, reaction }) {
     if (selected && manager.expressionMap[selected])
       manager.setValue(selected, Math.max(0, Math.min(1, Number(emotion?.emotion?.intensity) || 0)));
     let mouth = 0;
-    if (analyser.current && analyser.buffer) {
-      analyser.current.getByteFrequencyData(analyser.buffer);
-      mouth = analyser.buffer.reduce((sum, value) => sum + value, 0) / analyser.buffer.length / 255;
+    if (analyser.current && analyser.samples) {
+      analyser.current.getByteTimeDomainData(analyser.samples);
+      let sum = 0;
+      for (const value of analyser.samples) {
+        const sample = (value - 128) / 128;
+        sum += sample * sample;
+      }
+      mouth = Math.min(1, Math.sqrt(sum / analyser.samples.length) * 4);
     }
-    if (manager.expressionMap.aa) manager.setValue("aa", mouth);
+    analyser.level = analyser.level * 0.65 + mouth * 0.35;
+    if (manager.expressionMap.aa) manager.setValue("aa", Math.min(1, analyser.level * 1.5));
     if (manager.expressionMap.blink) {
       const phase = clock % 3.7;
       const blink = phase > 3.5 && phase < 3.62 ? Math.sin(((phase - 3.5) / 0.12) * Math.PI) : 0;
@@ -209,7 +216,7 @@ function VRMModel({ gltf, vrm, emotion, audioElement, reaction }) {
   return (
     <>
       <primitive object={lookTarget} position={[0, 0.4, 2]} />
-      <primitive object={gltf.scene} position={[0, -0.9, 0]} />
+      <primitive object={gltf.scene} position={[0, -1.35, 0]} />
     </>
   );
 }
@@ -237,7 +244,7 @@ function AvatarProgress({ progress }) {
   );
 }
 
-function AvatarStage({ src, emotion, audioElement, reaction }) {
+function AvatarStage({ src, emotion, audioElement, audioContext, reaction }) {
   const { status, progress, model } = useVrm(src);
   const unavailable = (
     <div className="spectra-avatar-fallback" role="status">
@@ -251,7 +258,7 @@ function AvatarStage({ src, emotion, audioElement, reaction }) {
   return (
     <div className="spectra-avatar" aria-label="Spectra avatar">
       <AvatarErrorBoundary fallback={unavailable}>
-        <Canvas camera={{ position: [0, 0.05, 4], fov: 33 }} dpr={[1, 1.5]}>
+        <Canvas camera={{ position: [0, 0.02, 2.3], fov: 30 }} dpr={[1, 1.5]}>
           <ambientLight intensity={1.1} />
           <directionalLight position={[2, 4, 3]} intensity={1.6} />
           <VRMModel
@@ -259,6 +266,7 @@ function AvatarStage({ src, emotion, audioElement, reaction }) {
             vrm={model.vrm}
             emotion={emotion}
             audioElement={audioElement}
+            audioContext={audioContext}
             reaction={reaction}
           />
         </Canvas>
@@ -271,6 +279,7 @@ export function SpectraAvatar({
   src = import.meta.env.VITE_SPECTRA_VRM_URL,
   emotion = null,
   audioElement = null,
+  audioContext = null,
   reaction = 0,
 }) {
   if (!src)
@@ -281,5 +290,13 @@ export function SpectraAvatar({
         <small>Provide a VRM model and set VITE_SPECTRA_VRM_URL to enable the avatar.</small>
       </div>
     );
-  return <AvatarStage src={src} emotion={emotion} audioElement={audioElement} reaction={reaction} />;
+  return (
+    <AvatarStage
+      src={src}
+      emotion={emotion}
+      audioElement={audioElement}
+      audioContext={audioContext}
+      reaction={reaction}
+    />
+  );
 }

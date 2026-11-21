@@ -172,6 +172,18 @@ export function CompanionPage() {
   const [voiceOn, setVoiceOn] = useState(true);
   const [voiceNotice, setVoiceNotice] = useState("");
   const audioRef = useRef(null);
+  const [speechContext, setSpeechContext] = useState(null);
+  /* Browsers only start audio from a click, so the send button opens the context the
+   * avatar reads her loudness from. */
+  const unlockSpeech = () => {
+    if (!speechContext) {
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      setSpeechContext(new AudioContextClass());
+      return;
+    }
+    speechContext.resume().catch(() => {});
+  };
   const [older, setOlder] = useState([]);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const avatarSrc = import.meta.env.VITE_SPECTRA_VRM_URL;
@@ -221,6 +233,7 @@ export function CompanionPage() {
     setReply("");
     setEmotionEvent(null);
     setReaction((count) => count + 1);
+    unlockSpeech();
     const result = await chatAction.run("/api/chat", { method: "POST", body: JSON.stringify({ text: sent }) });
     if (result?.text) setReply(result.text);
     if (result?.emotion) setEmotionEvent(result.emotion);
@@ -302,6 +315,7 @@ export function CompanionPage() {
                 src={avatarSrc}
                 emotion={emotionEvent}
                 audioElement={audioElement}
+                audioContext={speechContext}
                 reaction={reaction}
               />
             </Suspense>
