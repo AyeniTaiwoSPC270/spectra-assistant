@@ -510,4 +510,6 @@ test("a table the plan refuses leaves the model at the league baseline", async (
   assert.equal(analysis.ok, true);
   assert.ok(Math.abs(analysis.model.homeXg - 1.45) < 1e-9);
   assert.ok(Math.abs(analysis.model.awayXg - 1.15) < 1e-9);
+  // No card records means no card market: a floor total would argue for a near-certainty.
+  assert.ok(!analysis.picks.some((pick) => pick.market === "cards"));
 });
