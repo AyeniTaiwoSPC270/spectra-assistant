@@ -80,6 +80,8 @@ test("she can ask for a screen and give it back, and the answer carries the link
   const shown = await tools.execute("show_desktop", { reason: "his bank" });
   assert.equal(shown.ok, true);
   assert.match(shown.message, /http:\/\/127\.0\.0\.1:6080/);
+  // A loopback link is useless on a phone, so the port-forward command comes with it.
+  assert.match(shown.message, /-L 6080:127\.0\.0\.1:6080/);
   const hidden = await tools.execute("hide_desktop", {});
   assert.equal(hidden.ok, true);
   assert.equal(calls.length, 2);

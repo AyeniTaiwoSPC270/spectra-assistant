@@ -2277,3 +2277,246 @@ function FeatureToggle({ label, description, checked, onChange }) {
     </label>
   );
 }
+export function BettingPage() {
+  const demo = useDemo();
+  const card = useApiResource("/api/betting/card", { events: ["bet"] });
+  const bets = useApiResource("/api/bets", { events: ["bet"] });
+  const refresh = useSaveAction();
+  const logSave = useSaveAction();
+  const settleSave = useSaveAction();
+  const [selection, setSelection] = useState("");
+  const [odds, setOdds] = useState("");
+  const [units, setUnits] = useState("1");
+  const [stake, setStake] = useState("");
+  const [match, setMatch] = useState("");
+  const [notice, setNotice] = useState("");
+  const data = card.data?.card;
+  const stats = bets.data?.stats || { open: 0, won: 0, lost: 0, profitUnits: 0, stakedUnits: 0, roiPercent: 0, profitNaira: 0 };
+
+  const refreshCard = async () => {
+    setNotice("");
+    const result = await refresh.run("/api/betting/card", { method: "POST" });
+    if (result) card.reload();
+    else setNotice("The card could not be built. Check the football key and today's request budget.");
+  };
+  const logBet = async (event) => {
+    event.preventDefault();
+    const price = Number(odds);
+    if (!(price > 1)) {
+      setNotice("The price has to be above 1.00.");
+      return;
+    }
+    const body = { selection: selection.trim(), odds: price, source: "manual" };
+    const size = Number(units);
+    if (Number.isFinite(size) && size > 0) body.units = size;
+    const amount = Number(stake);
+    if (Number.isFinite(amount) && amount > 0) body.stakeNaira = amount;
+    if (match.trim()) body.notes = match.trim();
+    const result = await logSave.run("/api/bets", { method: "POST", body: JSON.stringify(body) });
+    if (result) {
+      setSelection("");
+      setOdds("");
+      setUnits("1");
+      setStake("");
+      setMatch("");
+      setNotice("");
+      bets.reload();
+    }
+  };
+  const settle = async (item, status) => {
+    if (await settleSave.run(`/api/bets/${item.id}`, { method: "PATCH", body: JSON.stringify({ status }) })) bets.reload();
+  };
+  return (
+    <div className="page-content">
+      <Header
+        eyebrow="Betting"
+        title="The card, priced rather than guessed"
+        description="A scoreline model built from both teams' seasons, compared against the prices on offer. Nothing here places a bet."
+      />
+      <DataNotice demo={demo} loading={card.loading} error={card.error} onRetry={card.reload} />
+      <Card className="metrics-grid">
+        <div className="metric-card">
+          <div className="metric-value">{data?.best ? `${Math.round(data.best.edge * 100)}%` : "—"}</div>
+          <div className="metric-label">Best edge</div>
+          <div className="metric-footnote">
+            {data?.best ? `${data.best.price.toFixed(2)} on ${data.best.selection}` : "no card yet"}
+          </div>
+        </div>
+        <div className="metric-card">
+          <div className="metric-value">{data?.fixtures?.length ?? "—"}</div>
+          <div className="metric-label">Games priced</div>
+          <div className="metric-footnote">
+            {card.data?.callsToday ?? 0}/{card.data?.dailyCap ?? 0} requests today
+          </div>
+        </div>
+        <div className="metric-card">
+          <div className="metric-value">{stats.open}</div>
+          <div className="metric-label">Open bets</div>
+          <div className="metric-footnote">
+            {stats.won}W · {stats.lost}L
+          </div>
+        </div>
+        <div className="metric-card">
+          <div className="metric-value">
+            {stats.profitUnits >= 0 ? `+${stats.profitUnits}` : stats.profitUnits}u
+          </div>
+          <div className="metric-label">Profit</div>
+          <div className="metric-footnote">
+            {stats.stakedUnits ? `${stats.roiPercent}% ROI` : "nothing settled"}
+            {stats.profitNaira ? ` · ₦${Math.round(stats.profitNaira)}` : ""}
+          </div>
+        </div>
+      </Card>
+      <Card className="life-panel">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">{data?.dateLabel || "Today"}</div>
+            <h3>The card</h3>
+          </div>
+          <div className="inline-edit-actions">
+            {card.data?.key ? <Badge tone="green">Football key set</Badge> : <Badge tone="muted">No football key</Badge>}
+            <Button variant="soft" onClick={refreshCard} disabled={demo || refresh.busy || !card.data?.key}>
+              {refresh.busy ? "Building…" : "Rebuild"}
+            </Button>
+          </div>
+        </div>
+        <DataNotice loading={refresh.busy} error={notice || refresh.error} />
+        {!data ? (
+          <div className="list-empty">
+            {card.data?.key
+              ? "No card for today yet. It is built at 08:00, or press Rebuild."
+              : "Add RAPIDAPI_KEY to the host and the football tools appear."}
+          </div>
+        ) : !data.fixtures?.length ? (
+          <div className="list-empty">{data.message || "No fixtures listed for today."}</div>
+        ) : (
+          <>
+            {data.best && (
+              <div className="data-row">
+                <div>
+                  <strong>
+                    {data.best.selection} @ {data.best.price.toFixed(2)}
+                  </strong>
+                  <small>
+                    {Math.round(data.best.probability * 100)}% model · fair {data.best.fairPrice.toFixed(2)} · +
+                    {Math.round(data.best.edge * 100)}% edge
+                    {data.best.bookmaker ? ` · ${data.best.bookmaker}` : ""}
+                  </small>
+                </div>
+                <Badge tone="green">Best</Badge>
+              </div>
+            )}
+            <ItemList
+              items={data.fixtures}
+              empty=""
+              render={(item) => (
+                <div className="data-row" key={item.id}>
+                  <div>
+                    <strong>
+                      {item.home} v {item.away}
+                    </strong>
+                    <small>
+                      {item.league} · {item.homeXg}–{item.awayXg} xG
+                      {item.best ? ` · ${item.best.selection} @ ${item.best.price.toFixed(2)}` : " · no edge worth taking"}
+                    </small>
+                  </div>
+                  <span className="count-pill">
+                    {new Date(item.kickoff).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                </div>
+              )}
+            />
+            {data.slip && (
+              <div className="live-notice">
+                {data.slip.legs.length}-leg slip at {data.slip.odds.toFixed(2)} —{" "}
+                {data.slip.legs.map((leg) => leg.selection).join(" + ")}. {data.slip.units}u.
+              </div>
+            )}
+          </>
+        )}
+      </Card>
+      <Card className="life-panel">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">Your ledger</div>
+            <h3>Bets you placed</h3>
+          </div>
+          <span className="count-pill">{stats.total ?? bets.data?.items?.length ?? 0}</span>
+        </div>
+        <DataNotice demo={demo} loading={bets.loading} error={bets.error} onRetry={bets.reload} />
+        <SubmitForm label="Log bet" busy={logSave.busy} onSubmit={logBet}>
+          <input
+            value={selection}
+            onChange={(event) => setSelection(event.target.value)}
+            placeholder="What you backed"
+            maxLength={200}
+            required
+            disabled={demo}
+          />
+          <input
+            value={odds}
+            onChange={(event) => setOdds(event.target.value)}
+            placeholder="Odds"
+            inputMode="decimal"
+            required
+            disabled={demo}
+          />
+          <input
+            value={units}
+            onChange={(event) => setUnits(event.target.value)}
+            placeholder="Units"
+            inputMode="decimal"
+            disabled={demo}
+            aria-label="Stake in units"
+          />
+          <input
+            value={stake}
+            onChange={(event) => setStake(event.target.value)}
+            placeholder="₦ (optional)"
+            inputMode="decimal"
+            disabled={demo}
+            aria-label="Stake in naira"
+          />
+          <input
+            value={match}
+            onChange={(event) => setMatch(event.target.value)}
+            placeholder="Match (optional)"
+            maxLength={120}
+            disabled={demo}
+          />
+        </SubmitForm>
+        <ErrorText>{logSave.error}</ErrorText>
+        <ItemList
+          items={bets.data?.items || []}
+          empty="Nothing logged yet."
+          render={(item) => (
+            <div className="data-row" key={item.id}>
+              <div>
+                <strong>
+                  #{item.id} {item.selection} @ {Number(item.odds).toFixed(2)}
+                </strong>
+                <small>
+                  {item.units}u{item.stake_naira ? ` · ₦${Math.round(item.stake_naira)}` : ""} · {item.status}
+                  {item.home ? ` · ${item.home} v ${item.away}` : ""}
+                </small>
+              </div>
+              {item.status === "open" && (
+                <div className="inline-edit-actions">
+                  <Button variant="ghost" onClick={() => settle(item, "won")} disabled={demo || settleSave.busy}>
+                    Won
+                  </Button>
+                  <Button variant="ghost" onClick={() => settle(item, "lost")} disabled={demo || settleSave.busy}>
+                    Lost
+                  </Button>
+                  <Button variant="ghost" onClick={() => settle(item, "void")} disabled={demo || settleSave.busy}>
+                    Void
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        />
+      </Card>
+    </div>
+  );
+}

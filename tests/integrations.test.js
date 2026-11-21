@@ -257,6 +257,42 @@ test("the live list asks for stats and can be narrowed to one competition", asyn
   assert.equal(fetchImpl.calls[0].options.headers.authorization, "Bearer fb_live_test");
 });
 
+test("an empty live feed is answered from the competition feed instead of 'nothing is playing'", async () => {
+  const fetchImpl = fakeFetch({
+    // The live feed really does drop a match mid-game, which is how he got told a game
+    // he was watching was not playing.
+    "fixtures?status=live": { data: [], notice: { code: "plan_league_scope" } },
+    "api.football-data.org/v4/matches": {
+      matches: [
+        {
+          id: 5,
+          status: "IN_PLAY",
+          competition: { name: "Premier League" },
+          homeTeam: { name: "Man City" },
+          awayTeam: { name: "Fulham" },
+          score: { fullTime: { home: 0, away: 1 } },
+        },
+        {
+          id: 6,
+          status: "FINISHED",
+          competition: { name: "Premier League" },
+          homeTeam: { name: "Arsenal" },
+          awayTeam: { name: "Spurs" },
+          score: { fullTime: { home: 2, away: 0 } },
+        },
+      ],
+    },
+  });
+  const integrations = createIntegrations({ env: ALL_KEYS, fetchImpl });
+  const result = await integrations.execute("football_live", {});
+  assert.equal(result.ok, true);
+  assert.equal(result.source, "competition");
+  assert.equal(result.matches.length, 1, "only the match still in play comes back");
+  assert.match(result.message, /Man City 0-1 Fulham, in play/);
+  assert.match(result.message, /competition feed/);
+  assert.doesNotMatch(result.message, /Nothing is in play/);
+});
+
 test("odds fall back from the live list to the fixtures around now and quote the in-play price", async () => {
   const fetchImpl = fakeFetch({
     "fixtures?status=live": { data: [] },

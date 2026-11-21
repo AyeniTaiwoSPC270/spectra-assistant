@@ -950,6 +950,38 @@ These change how she is, not what she knows. All are owner-only and audited.
 
 ---
 
+### 10b. Football & betting
+
+Priced locally from the free football plan: a Poisson scoreline model built from each
+team's goals for and against, compared with the prices on offer. A pick appears only
+when the model disagrees with the price by at least 3%. Nothing places a bet.
+
+| Tool | What it does |
+|---|---|
+| `betting_preview` | Today's card across the eleven divisions below: the best pick with its reasoning and price, the next three, and a slip. Cached, so asking twice costs nothing. |
+| `betting_analyse` | One match: expected goals for both sides, model result, likeliest scorelines, and the picks with fair price and edge. |
+| `betting_slip` | An accumulator from the day's edges, one leg per match, with the combined price and stake in units. |
+| `betting_live` | In play: score, minute, goals still expected, over/under on more goals, corner pace and who is on top. |
+| `betting_log` | Records a bet he actually placed — selection, odds, units, optional naira stake. |
+| `betting_bets` | The log with running totals: units staked, profit in units and naira, ROI. |
+| `betting_settle` | Marks a logged bet won, lost or void. |
+
+Divisions followed: Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Eredivisie,
+Primeira Liga, Süper Lig, Scottish Premiership, Belgian Pro League, Saudi Pro League.
+
+**Budget** — 90 of the free plan's 100 requests a day (`BETTING_DAILY_CALLS`), ten a
+minute, with every response cached. A day's card costs about 35 requests cold and
+nothing once cached. Fixtures are read for the whole day in one call, not per league.
+
+**Corners** stay shut until four samples per team exist, because corners are not in the
+season statistics and guessing them would be worse than saying nothing.
+
+**Props** carry no model: their edge is one book against the no-vig average of the rest,
+so they only appear when two books disagree by 4% or more.
+
+**The 08:00 card** — `SPECTRA_BETTING_PREVIEW_AT` (default `08:00`), sent at most once a
+day, with a three-hour catch-up window after a restart.
+
 ### 11. System, Status & Toolbook
 
 #### `usage_status` — What is left of each budget
@@ -1562,6 +1594,8 @@ Spectra degrades honestly: a tool whose key is missing is simply not offered, an
 | Variable | Unlocks | Without it |
 |---|---|---|
 | `BRAVE_API_KEY` | `web_search`, `search_images` | `NO_SEARCH_KEY`; she says she has no search key. `fetch_url` still works. |
+| `RAPIDAPI_KEY` | The seven betting tools and the 08:00 card (API-Football on RapidAPI) | The priced tools are not offered; `betting_log`, `betting_bets` and `betting_settle` still work. |
+| `BETTING_DAILY_CALLS`, `SPECTRA_BETTING_PREVIEW_AT` | Football request budget (cap 90) and card time | Defaults: 90 calls, 08:00. |
 | `GITHUB_TOKEN` | Higher GitHub rate limit for `github_repo` | Works, but hits 60 req/hour. |
 | `APIFY_TOKEN` | All five scraping tools | The tools are not offered. |
 | `APIFY_MONTHLY_RUN_CAP` | Monthly scrape budget (default 200) | `APIFY_CAP` at the default. |

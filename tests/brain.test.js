@@ -620,3 +620,62 @@ test("with no linked WhatsApp line she is not told she has one", async () => {
     assert.equal(requests[0].messages.at(-1).role, "user");
   });
 });
+
+test("running out of tool rounds hands over what the tool found, not the same shrug", async () => {
+  await withDb(async (db) => {
+    let round = 0;
+    const provider = {
+      async generate() {
+        round += 1;
+        return { text: "", toolCalls: [{ id: `call-${round}`, name: "football_live", args: {} }], model: "m" };
+      },
+    };
+    const football = {
+      toolDefinitions: [],
+      handles: (name) => name === "football_live",
+      async execute() {
+        return { ok: true, message: "Nothing is in play right now in the five leagues the free key covers." };
+      },
+    };
+    const result = await chat({
+      text: "any live games",
+      db,
+      provider,
+      integrations: football,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.match(result.text, /^Nothing is in play right now/);
+    assert.match(result.text, /as far as this turn got/);
+  });
+});
+
+test("the same stuck answer twice becomes a different sentence", async () => {
+  await withDb(async (db) => {
+    const provider = {
+      async generate() {
+        return { text: "", toolCalls: [{ id: "call-x", name: "football_live", args: {} }], model: "m" };
+      },
+    };
+    const football = {
+      toolDefinitions: [],
+      handles: (name) => name === "football_live",
+      async execute() {
+        return { ok: true, message: "Nothing is in play right now." };
+      },
+    };
+    const ask = () =>
+      chat({
+        text: "any live games",
+        db,
+        provider,
+        integrations: football,
+        now: () => 1_800_000_000_000,
+        timezone: "Africa/Lagos",
+      });
+    const first = await ask();
+    const second = await ask();
+    assert.notEqual(second.text, first.text);
+    assert.match(second.text, /^I'm circling on that one/);
+  });
+});

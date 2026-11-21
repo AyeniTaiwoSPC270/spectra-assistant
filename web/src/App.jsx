@@ -6,6 +6,7 @@ import { Icon } from "./components/Icons.jsx";
 import { Badge, Button } from "./components/ui/Primitives.jsx";
 import {
   ApprovalsPage,
+  BettingPage,
   BotPage,
   BrainPage,
   CompanionPage,
@@ -23,6 +24,7 @@ import { timeZone } from "./lib/format.js";
 const navigation = [
   { to: "/companion", label: "Companion", icon: "companion", section: "Workspace" },
   { to: "/life", label: "Life", icon: "life", section: "Workspace" },
+  { to: "/betting", label: "Betting", icon: "life", section: "Workspace" },
   { to: "/brain", label: "Brain", icon: "brain", section: "Workspace" },
   { to: "/mood", label: "Mood", icon: "mood", section: "Workspace" },
   { to: "/missions", label: "Missions", icon: "companion", section: "Workspace" },
@@ -467,6 +469,7 @@ export default function App() {
         >
           <Route path="/companion" element={<CompanionRoute />} />
           <Route path="/life" element={<LifePage />} />
+          <Route path="/betting" element={<BettingPage />} />
           <Route path="/brain" element={<BrainPage />} />
           <Route path="/mood" element={<MoodPage />} />
           <Route path="/missions" element={<MissionsPage />} />
