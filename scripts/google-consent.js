@@ -56,8 +56,44 @@ console.log("\nOpen this in the browser, sign in, and approve calendar read:\n")
 console.log(auth.toString());
 console.log("\nWaiting for the redirect...\n");
 
+// Two failures look like nothing happening from here: the consent screen is still in
+// Testing and this account is not on its test-user list (Google shows "Access blocked"
+// and never redirects), or the client secret does not belong to this client id (the
+// exchange fails after a successful approval). Both are named so the wait is not silent.
+const checkSecret = async () => {
+  const probe = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: "bogus",
+      client_id: clientId,
+      client_secret: clientSecret,
+    }).toString(),
+  }).catch(() => null);
+  const text = probe ? await probe.text() : "";
+  if (text.includes("invalid_client")) {
+    console.error(
+      "Google says this client secret does not belong to that client id. Copy the secret" +
+        " again from Cloud Console (Credentials → your OAuth client); it reads GOCSPX- plus 28" +
+        " characters, and it is the Desktop app client, not the web one.\n",
+    );
+    process.exit(1);
+  }
+};
+await checkSecret();
+
 const code = await new Promise((resolve, reject) => {
-  const timer = setTimeout(() => reject(new Error("No approval after five minutes.")), 5 * 60_000);
+  const timer = setTimeout(
+    () =>
+      reject(
+        new Error(
+          "No approval after ten minutes. If the browser said \"Access blocked\", add this" +
+            " Google account as a test user on the OAuth consent screen, then run this again.",
+        ),
+      ),
+    10 * 60_000,
+  );
   server.on("request", (req, res) => {
     const url = new URL(req.url, redirect);
     const got = url.searchParams.get("code");
@@ -74,7 +110,10 @@ const code = await new Promise((resolve, reject) => {
 })
   .catch(async (error) => {
     // The listener can be unreachable (another machine, a firewall). Falling back to a
-    // pasted code beats making him start over.
+    // pasted code beats making him start over, but only when someone can actually type.
+    if (!stdin.isTTY) {
+      throw new Error(`${error.message} Run this again and approve the tab while it is waiting.`);
+    }
     console.error(`${error.message} Paste the code from the address bar instead.`);
     const rl = createInterface({ input: stdin, output: stdout });
     try {

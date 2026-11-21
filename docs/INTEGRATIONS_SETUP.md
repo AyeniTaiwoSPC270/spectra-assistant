@@ -74,16 +74,23 @@ server, never from the model, so a draft can only go back to the person who wrot
 2. **APIs & Services → Library → Google Calendar API → Enable**.
 3. **OAuth consent screen** → External → add your own address as a test user.
 4. **Credentials → Create credentials → OAuth client ID → Desktop app**.
-5. Copy the client id and secret, then run once on the box:
+5. Copy the client id and the secret into `config.env`. The secret starts with `GOCSPX-`
+   and is 35 characters — a truncated paste fails with `invalid_client` and looks like the
+   calendar is simply broken.
+6. Run the consent once **on your laptop**, not on the server, because it needs a browser:
 
 ```bash
 cd ~/spectra-assistant
-GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... corepack yarn node scripts/google-consent.js
+corepack yarn node scripts/google-consent.js
 ```
 
-It prints a URL, you approve **calendar read-only**, paste the code back, and it prints
-the three `GOOGLE_*` lines to put in `config.env`. The refresh token is a password: it is
-printed, never written to disk by the script.
+It opens a listener on `127.0.0.1`, prints a URL, you approve **calendar read-only**, and
+it appends `GOOGLE_REFRESH_TOKEN` to `config.env` itself. If the browser says
+**Access blocked**, that account is not a test user on the consent screen (step 3).
+7. Copy that one `GOOGLE_REFRESH_TOKEN` line to the server's `config.env` and restart.
+
+The refresh token is a password. The script prints it once and never echoes the client
+secret.
 
 Scope is `calendar.readonly`. She can read events; she cannot create, edit or delete one.
 
