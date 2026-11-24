@@ -112,6 +112,14 @@ Two shortcuts also work in normal conversation, without a slash: `yes 12` / `no 
 **Exact call** — `/memories`
 **Can fail when** — Same database dependency.
 
+### `/profile`
+**What it does** — Shows the always-on profile: the short facts that are in every prompt regardless of what you are talking about, with ids and the character count.
+**Exact call** — `/profile` · `/profile set He is building Spectra.` · `/profile clear`
+**Can fail when**
+- The profile is full (600 characters) — remove a fact first with `/forget <id>`.
+- A fact is longer than one short sentence.
+**Notes** — Facts are deduplicated. The model can add them itself with `update_profile`; the background extractor can propose them too.
+
 ### `/forget <memory-id>`
 **What it does** — Permanently deletes one memory by id and audits it.
 **Exact call** — `/forget 42`
@@ -228,6 +236,8 @@ These are the capabilities she reaches for on her own. Tool names are shown for 
 
 Memory is durable and owner-only. `remember` is for facts worth keeping, not for routine chat. She is told to use it sparingly.
 
+Memory no longer depends on her choosing to save something. After your turn, the last unwritten messages of yours are read in the background and durable facts are saved through the same duplicate check; quoted, forwarded and fetched text is stripped first and credentials or identity numbers are refused. Older conversation is folded into a running summary before the recent window, a small profile is always in the prompt, and retrieval mixes meaning (when an embedding model is configured) with words and recency. Once a night near-duplicates are merged, dated facts expire, and contradicting facts are flagged in the audit log rather than overwritten.
+
 #### `remember` — Keep one durable fact
 **What it does** — Stores one fact about you or your life, with optional tags. Duplicates are detected and refused politely.
 **Say it like** — "Remember that my sister's birthday is 3 March." · "Keep in mind the landlord's number is the one in the pinned message."
@@ -237,6 +247,16 @@ Memory is durable and owner-only. `remember` is for facts worth keeping, not for
 - `INVALID_ACTION` — content empty, too long, or tags malformed.
 - Database write fails — the turn reports an error; nothing is saved.
 **Notes** — This is not the same as `remember_person_fact` (about other people) or `remember_lesson` (about her own behaviour).
+
+#### `update_profile` — Add one always-on fact
+**What it does** — Adds one short standing fact to the profile that is in every prompt: who you are, what you are building now, or a preference that should hold across conversations.
+**Say it like** — "Keep in mind I'm building Spectra." · "I always want short answers from now on."
+**Takes** — `fact` (1–200 chars).
+**You get back** — "Added to what I always know about you." or "That is already in your profile."
+**Can fail when**
+- `PROFILE_FULL` — the 600-character profile is full; forget one first.
+- `PROFILE_TOO_LONG` — the fact is more than a short sentence.
+**Notes** — For passing details use `remember`; the profile is deliberately tiny.
 
 #### `forget_memory` — Delete a stored memory
 **What it does** — Deletes by id, or by a text match when you do not know the id.

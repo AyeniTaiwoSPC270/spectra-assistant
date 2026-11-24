@@ -18,6 +18,18 @@ If a provider token or API key may have been exposed, revoke/rotate it with that
 
 Set `OPENROUTER_API_KEY` only in the server's ignored `config.env`. Leave all `SPECTRA_ROUTE_*` entries empty until the owner chooses model IDs; an empty route is expected to fail safely with a no-model-configured response. `PROVIDER_TIMEOUT_MS` bounds each provider call and `PROVIDER_MAX_RETRIES` controls retries per model before the configured fallback model is tried. Never paste the API key into chat or commit it.
 
+## Memory and context
+
+Memory upkeep runs in the background and never blocks or fails a reply.
+
+- **Automatic facts.** After an owner turn the last unwritten owner messages are read on the `summarize` route. It runs every `SPECTRA_MEMORY_EXTRACT_EVERY` messages (default 6) or after `SPECTRA_MEMORY_EXTRACT_IDLE_MIN` minutes without one (default 10), saving at most `SPECTRA_MEMORY_EXTRACT_MAX` facts (default 8). Quoted, forwarded and fetched text is stripped first, and obvious credentials and identity numbers are refused. Saved rows carry `source = 'auto'`; delete them with `DELETE FROM memories WHERE source = 'auto'` or `/forget <id>` one at a time.
+- **Rolling summary.** Once more than `SPECTRA_SUMMARY_THRESHOLD` turns (default 40) sit beyond the summary boundary, the oldest `SPECTRA_SUMMARY_BATCH` (default 40) are folded into one summary capped at `SPECTRA_SUMMARY_MAX_WORDS` (default 400). It is injected as her own earlier notes, never as an instruction.
+- **Profile.** Up to 600 characters of always-on facts, edited with `/profile`, `/profile set <fact>`, `/profile clear`, or the `update_profile` tool.
+- **Embeddings.** Optional. Set `SPECTRA_EMBED_MODEL` (for example `openai/text-embedding-3-small`) plus `SPECTRA_EMBED_API_KEY`, or let the key fall back to `OPENROUTER_API_KEY`. `SPECTRA_EMBED_BASE_URL` falls back to `OPENROUTER_BASE_URL`. With no model the bot stays keyword-only, silently. Existing memories can be backfilled with `node scripts/embed-memories.js`, which is batched (`SPECTRA_EMBED_BATCH`, default 32), rate-limited (`SPECTRA_EMBED_DELAY_MS`, default 250) and resumable. A changed model is detected as stale and re-embedded; vectors from different models are never compared.
+- **Nightly consolidation.** Runs once a day after `SPECTRA_MEMORY_CONSOLIDATE_AT` (default `04:00`, server timezone) unless `SPECTRA_MEMORY_CONSOLIDATE=off`. It merges near-duplicate memories, deletes memories past `expires_at`, and writes a `memory_digest` audit row with counts and ids only. Contradicting facts are logged as `memory_contradiction` for the owner to settle; neither side is overwritten.
+
+Memory contents are never written to logs or audit rows; only counts, ids and reasons are.
+
 ## Web API authentication
 
 The web API starts only when `SPECTRA_WEB_PASSPHRASE_HASH` is set, or when `SPECTRA_WEB_NO_AUTH=true` opts into local mode. Generate a scrypt hash with `node scripts/hash-passphrase.js` (the helper reads the passphrase without echoing it), then place the resulting hash in the ignored `config.env`; never put the raw passphrase in the environment or source control. Set `SPECTRA_WEB_ORIGIN` to the exact frontend origin. The API defaults to loopback on `SPECTRA_WEB_PORT` and is intended to sit behind an HTTPS reverse proxy; the session cookie is HttpOnly, Secure, and SameSite=Strict. After login, clients must retain the returned CSRF token and send it in `X-Spectra-CSRF` for every state-changing request. Do not expose the API directly to the public internet without HTTPS and the configured origin.
