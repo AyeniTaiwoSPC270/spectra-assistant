@@ -7,7 +7,7 @@ import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc.js";
 import timezonePlugin from "dayjs/plugin/timezone.js";
 import { openSpectraDb } from "../lib/spectra/db.js";
-import { createTask, createTaskRunner, nextRunAt } from "../lib/spectra/tasks.js";
+import { createTask, createTaskRunner, nextRunAt, resumeTask } from "../lib/spectra/tasks.js";
 import { createTaskTools } from "../lib/spectra/taskTools.js";
 
 dayjs.extend(utc);
@@ -180,6 +180,64 @@ test("the step and time limits are hard stops, and what it managed is still deli
     // The partial result still arrives, but it no longer pretends the job finished.
     assert.equal(sent[0].text, '"Never ending" did not finish: it stopped after 3 steps.\n\npart 1\n\npart 2\n\npart 3');
     assert.equal(db.prepare("SELECT status FROM task_runs WHERE task_id = ?").get(created.id).status, "stopped");
+  });
+});
+
+test("a once-off that stopped at its step ceiling is paused, and resuming carries its steps", async () => {
+  await withDb(async (db) => {
+    const start = at("2026-11-18 09:00");
+    const created = createTask(
+      db,
+      {
+        title: "Long read",
+        instruction: "Keep reading",
+        rule: { kind: "once", when: "2026-11-18T09:00" },
+        max_steps: 2,
+      },
+      start - 60_000,
+      TZ,
+    );
+    db.prepare("UPDATE tasks SET next_run_at = ? WHERE id = ?").run(start, created.id);
+    const first = harness(db, {
+      now: start,
+      step: async () => ({ note: "read", output: "found", done: false }),
+    });
+    await first.runner.tick();
+
+    // The ceiling was reached, so the job is not done; it waits to be picked up.
+    assert.equal(db.prepare("SELECT status FROM tasks WHERE id = ?").get(created.id).status, "paused");
+    assert.equal(db.prepare("SELECT status FROM task_runs WHERE task_id = ?").get(created.id).status, "stopped");
+
+    resumeTask(db, created.id, start + 1000, TZ);
+    const seen = [];
+    const second = harness(db, {
+      now: start + 2000,
+      step: async ({ step }) => {
+        seen.push(step);
+        return { note: "read more", output: "more", done: true };
+      },
+    });
+    await second.runner.tick();
+
+    assert.deepEqual(seen, [3], "the resumed run starts after the steps already taken");
+    assert.equal(db.prepare("SELECT status FROM tasks WHERE id = ?").get(created.id).status, "done");
+  });
+});
+
+test("the same job planned twice is kept once", async () => {
+  await withDb(async (db) => {
+    const start = at("2026-11-18 09:00");
+    const input = {
+      title: "Lineup",
+      instruction: "Check the lineup",
+      rule: { kind: "once", when: "2026-11-18T10:00" },
+    };
+    const first = createTask(db, input, start, TZ);
+    const second = createTask(db, { ...input, title: "  lineup " }, start + 1000, TZ);
+
+    assert.equal(second.duplicate, true);
+    assert.equal(second.id, first.id);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tasks").get().n, 1);
   });
 });
 

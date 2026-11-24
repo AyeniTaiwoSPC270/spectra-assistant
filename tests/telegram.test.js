@@ -315,3 +315,32 @@ test("Telegram voice-note delivery uploads MP3 via sendVoice with a duration", a
   assert.equal(request.options.body.get("duration"), "3");
   assert.equal(request.options.body.get("voice").name, "spectra.mp3");
 });
+
+test("a failed poll records the cause, not only that it failed", async () => {
+  await withDb(async (db) => {
+    const errors = [];
+    await withApi(
+      async (request) => {
+        if (request.url.endsWith("/getUpdates")) throw new Error("upstream is unwell");
+        return true;
+      },
+      async (apiBase) => {
+        const transport = createTelegramTransport({
+          token: "test-token",
+          ownerId: "100",
+          db,
+          apiBase,
+          onError: (detail) => errors.push(detail),
+        });
+        transport.start();
+        for (let i = 0; i < 100 && !errors.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+        await transport.stop();
+
+        assert.ok(errors.length, "the failed poll is reported");
+        assert.equal(errors[0].code, "TELEGRAM_POLL_FAILED");
+        // The reason used to be discarded, leaving 83 failures that said only status: null.
+        assert.match(errors[0].message, /\(500\)/);
+      },
+    );
+  });
+});

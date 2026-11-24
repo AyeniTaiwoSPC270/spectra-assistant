@@ -185,6 +185,26 @@ test("429 falls back to the next configured model and audits metadata only", asy
   });
 });
 
+test("a model that just failed moves behind the one that answered", async () => {
+  const calls = [];
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "slow/one,fast/two", PROVIDER_COOLDOWN_MS: "0" },
+    requestCompletion: async (request) => {
+      calls.push(request.model);
+      if (request.model === "slow/one") throw new ProviderRequestError("slow", { code: "TIMEOUT", retryable: true });
+      return { text: "Answered.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+
+  await provider.generate({ task: "chat", messages: [{ role: "user", content: "first" }] });
+  assert.deepEqual(calls, ["slow/one", "fast/two"]);
+
+  calls.length = 0;
+  await provider.generate({ task: "chat", messages: [{ role: "user", content: "second" }] });
+  // The timeout is remembered, so the next turn does not spend its first 45s on it again.
+  assert.deepEqual(calls, ["fast/two"]);
+});
+
 test("untrusted lane rejects tools and never sends them to the provider", async () => {
   await withDb(async (db) => {
     let requests = 0;

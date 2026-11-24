@@ -371,7 +371,7 @@ A task is a **rule** (when it runs), an **instruction** (what she does each time
 - `output`: `owner` (only you — the default), `chat` (posts in `target`), or `silent` (stored, says nothing).
 - `target` — a chat you already allow sending to; required when `output` is `chat`.
 - `ask_first` — prepare the result, then ask you before it goes anywhere.
-- `max_minutes` (default 60, max 720) and `max_steps` (default 12, max 40) — hard stops for one run.
+- `max_minutes` (default 60, max 720) and `max_steps` (default 24, max 60) — hard stops for one run.
 - `run_now` — start a run immediately instead of waiting for the first scheduled time.
 **You get back** — The task id, its timing in words, and when it next runs.
 **Can fail when**
@@ -1681,7 +1681,7 @@ Knowing these prevents most "why didn't it work" moments.
 ### 7.5 Scheduled tasks
 
 - **One run at a time.** Runs are sequential on purpose: this is a one-core box, and a long job that starves her replies is worse than a job that waits.
-- **Step limit** 12 by default (`max_steps`, at most 40); **time limit** 60 minutes by default (`max_minutes`, at most 720). Either one stops the run and still delivers what it managed.
+- **Step limit** 24 by default (`max_steps`, at most 60); **time limit** 60 minutes by default (`max_minutes`, at most 720). Either one stops the run and still delivers what it managed, and a once-off that is cut off waits paused so it can be resumed from its last step.
 - **Milestone updates** every 25 minutes (`TASK_MILESTONE_MIN`) during a long run — silent until then, and one message when it finishes.
 - **Catch-up is once.** A repeating task that fell behind runs once on the next check and then reschedules from the present. A `once` task missed by more than 6 hours (`TASK_CATCHUP_MIN`) is let go, and you are told it was missed.
 - **Resume after a restart.** A run that was cut off is marked `interrupted`; the next run continues at the step after the last one written down, rather than starting over.

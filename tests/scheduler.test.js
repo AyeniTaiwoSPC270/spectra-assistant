@@ -8,6 +8,7 @@ import utc from "dayjs/plugin/utc.js";
 import timezonePlugin from "dayjs/plugin/timezone.js";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import { createScheduler } from "../lib/spectra/scheduler.js";
+import { executeAction } from "../lib/spectra/actions.js";
 
 dayjs.extend(utc);
 dayjs.extend(timezonePlugin);
@@ -70,6 +71,30 @@ test("due reminder fires once at the exact Lagos-local instant", async () => {
     const row = db.prepare("SELECT sent_at, was_late FROM reminders WHERE id = ?").get(id);
     assert.equal(row.sent_at, dueAt);
     assert.equal(row.was_late, 0);
+  });
+});
+
+test("the same reminder set twice is kept once, so it cannot fire twice", async () => {
+  await withDb(async (db) => {
+    const now = ms("2027-03-14 08:00");
+    const first = executeAction({
+      db,
+      name: "add_reminder",
+      args: { text: "Call clinic", due_local: "2027-03-14T09:15" },
+      now,
+      timezone: ZONE,
+    });
+    const second = executeAction({
+      db,
+      name: "add_reminder",
+      args: { text: "call CLINIC ", due_local: "2027-03-14T09:15" },
+      now: now + 5000,
+      timezone: ZONE,
+    });
+
+    assert.equal(second.duplicate, true);
+    assert.equal(second.id, first.id);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM reminders").get().n, 1);
   });
 });
 
