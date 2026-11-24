@@ -110,6 +110,29 @@ test("migration 016 creates run tables, budgets resolve and pre-approval is a st
   });
 });
 
+test("a plan that uses exactly the step cap still reaches verification", async () => {
+  await withDb(async (db) => {
+    const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));
+    const provider = fakeProvider({
+      plan: planText(1),
+      step: [{ text: JSON.stringify({ note: "Did it", result: "One step only", done: true }) }],
+      verify: JSON.stringify({ goalMet: true, report: "Checked: one step.", achieved: ["one"], unverified: [] }),
+    });
+    const manager = createRunManager({
+      db,
+      provider,
+      env: { SPECTRA_RUN_MAX_STEPS: "1" },
+      now,
+      timezone: TZ,
+      toolbox: { definitions: [], handles: () => false, execute: async () => ({ ok: true }) },
+      notify: async () => {},
+    });
+    const created = createRun(db, { goal: "One step", now, budgets: resolveBudgets({ SPECTRA_RUN_MAX_STEPS: "1" }) });
+    assert.equal(await manager.runOnce(created.id), true);
+    assert.equal(getRun(db, created.id).state, "done");
+  });
+});
+
 test("a goal plans, calls a tool, finishes its steps and only then reports done", async () => {
   await withDb(async (db) => {
     const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));

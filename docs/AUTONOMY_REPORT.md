@@ -27,9 +27,9 @@ migrations `017_autonomy.sql`, `018_proactivity.sql`, `019_routines.sql`,
 
 ## Verification actually run
 
-- `node --test tests/*.test.js`: **683 tests, 682 pass, 0 fail, 1 skipped**.
+- `node --test tests/*.test.js`: **684 tests, 683 pass, 0 fail, 1 skipped**.
   Baseline before this work: **643 tests, 642 pass, 1 skipped**.
-- Focused: `runs` 14/14, `autonomy` 11/11, `proactivity` 5/5, `routines` 5/5,
+- Focused: `runs` 15/15, `autonomy` 11/11, `proactivity` 5/5, `routines` 5/5,
   `rerank` 4/4, `api` 12/12.
 - `npx eslint lib/spectra tests scripts web/src`: only one pre-existing error, in
   `scripts/render-toolbook.js` (`no-control-regex`); every changed file is clean.
