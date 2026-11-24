@@ -1,9 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
+
+// Read the newest migration instead of hard-coding a number: a version that drifts
+// behind the migrations leaves an open handle when the assertion throws, and the
+// temporary folder then cannot be removed on Windows.
+const LATEST_SCHEMA_VERSION = Math.max(
+  ...readdirSync(new URL("../lib/spectra/migrations/", import.meta.url))
+    .filter((name) => /^\d+.*\.sql$/.test(name))
+    .map((name) => Number(name.match(/^\d+/)[0])),
+);
 
 function withTempDb(run) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-db-test-"));
@@ -19,7 +28,7 @@ test("fresh database applies the initial migration and enables WAL", () => {
   withTempDb((dbPath) => {
     const db = openSpectraDb(dbPath);
     assert.equal(db.pragma("journal_mode", { simple: true }).toLowerCase(), "wal");
-    assert.equal(db.prepare("SELECT MAX(version) AS version FROM schema_version").get().version, 9);
+    assert.equal(db.prepare("SELECT MAX(version) AS version FROM schema_version").get().version, LATEST_SCHEMA_VERSION);
 
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -67,7 +76,7 @@ test("reopening an existing database is idempotent", () => {
     first.close();
 
     const second = openSpectraDb(dbPath);
-    assert.equal(second.prepare("SELECT COUNT(*) AS count FROM schema_version").get().count, 9);
+    assert.equal(second.prepare("SELECT COUNT(*) AS count FROM schema_version").get().count, LATEST_SCHEMA_VERSION);
     assert.equal(second.prepare("SELECT content FROM memories").get().content, "test");
     second.close();
   });
