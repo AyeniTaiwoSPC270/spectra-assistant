@@ -1,6 +1,7 @@
 # Autonomy report — Phases 1–9
 
-Branch: `autonomy/2026-11-24`. Not merged, not pushed, not deployed.
+Branch: `autonomy/2026-11-24`. Pushed and deployed to the Oracle VM on 2026-11-24;
+not merged into `main`.
 
 ## Result
 
@@ -27,7 +28,8 @@ migrations `017_autonomy.sql`, `018_proactivity.sql`, `019_routines.sql`,
 
 ## Verification actually run
 
-- `node --test tests/*.test.js`: **684 tests, 683 pass, 0 fail, 1 skipped**.
+- `node --test tests/*.test.js`: **684 tests, 683 pass, 0 fail, 1 skipped** on
+  Windows. On the Ubuntu VM: **684 tests, 684 pass, 0 fail, 0 skipped**.
   Baseline before this work: **643 tests, 642 pass, 1 skipped**.
 - Focused: `runs` 15/15, `autonomy` 11/11, `proactivity` 5/5, `routines` 5/5,
   `rerank` 4/4, `api` 12/12.
@@ -45,8 +47,9 @@ the most likely load-sensitive flake.
 
 ## What is code-only, not live-verified
 
-No real model, transport, dashboard click, watcher fetch, routine schedule or deployment
-was exercised. Every provider, clock, URL check and inbox is a fake in tests.
+No real model, transport, dashboard click, watcher fetch or routine schedule was
+exercised. Every provider, clock, URL check and inbox is a fake in tests. The deploy
+itself was verified: PM2 online, schema 19, new tables created, local API 200.
 
 Not measured:
 
