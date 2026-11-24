@@ -225,7 +225,60 @@ test("an empty answer is retried once, and only then called a failure", async ()
     const empty = await dead.execute("compose_music", { prompt: "a beat" });
     assert.equal(empty.ok, false);
     assert.equal(empty.code, "MUSIC_EMPTY");
-    assert.equal(db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event = 'music_failed'").get().c, 3);
+    // Two empty answers on the chosen model, then one on the other model.
+    assert.equal(db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event = 'music_failed'").get().c, 4);
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a blocked prompt falls through to the other model instead of being repeated", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "spectra-music-"));
+  const db = openSpectraDb(":memory:");
+  try {
+    const models = [];
+    const blockedThenWorks = createMusicTools({
+      env: { OPENROUTER_API_KEY: "or_test" },
+      db,
+      audioRoot: dir,
+      fetchImpl: async (url, init) => {
+        const model = JSON.parse(init.body).model;
+        models.push(model);
+        if (model === "google/lyria-3-pro-preview")
+          return new Response(
+            sse([{ error: { message: "Gemini blocked the request: PROHIBITED_CONTENT" } }]),
+            { status: 200 },
+          );
+        return new Response(streamBody([mp3.toString("base64")]), { status: 200 });
+      },
+    });
+    const saved = await blockedThenWorks.execute("compose_music", { prompt: "a warm christmas house track", length: "full" });
+    assert.equal(saved.ok, true);
+    assert.equal(saved.model, "google/lyria-3-clip-preview");
+    assert.equal(models.length, 2, "the blocked prompt is not sent to the same model twice");
+    const blocked = db.prepare("SELECT detail FROM audit_log WHERE event = 'music_failed'").get();
+    assert.match(String(blocked.detail), /PROHIBITED_CONTENT/);
+    assert.match(String(blocked.detail), /"blocked":true/);
+
+    // Both models refusing ends the attempt honestly, without a third identical call.
+    const calls = [];
+    const bothBlocked = createMusicTools({
+      env: { OPENROUTER_API_KEY: "or_test" },
+      db,
+      audioRoot: dir,
+      fetchImpl: async (url, init) => {
+        calls.push(JSON.parse(init.body).model);
+        return new Response(
+          sse([{ error: { message: "Gemini blocked the request: PROHIBITED_CONTENT" } }]),
+          { status: 200 },
+        );
+      },
+    });
+    const refused = await bothBlocked.execute("compose_music", { prompt: "a beat", length: "full" });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.code, "MUSIC_PROVIDER_ERROR");
+    assert.equal(calls.length, 2);
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });
