@@ -1,0 +1,704 @@
+[
+  {
+    "id": "price-btc-now",
+    "question": "what's the price of bitcoin now",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "A traded price changes minute to minute.",
+    "mustCite": "a dated price source",
+    "queryMustInclude": ["bitcoin", "price"],
+    "results": [
+      { "title": "Bitcoin price today", "url": "https://example.com/btc", "date": "2026-11-24", "snippet": "Bitcoin trades at 91,240 dollars this morning." },
+      { "title": "Crypto market update", "url": "https://example.com/market", "date": "2026-11-24", "snippet": "Bitcoin is up 1.8 percent on the day." }
+    ]
+  },
+  {
+    "id": "price-usd-ngn",
+    "question": "what is the dollar to naira exchange rate today",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "Exchange rates move through the day.",
+    "mustCite": "a dated FX source quoting NGN",
+    "queryMustInclude": ["dollar", "naira"],
+    "results": [
+      { "title": "USD/NGN live rate", "url": "https://example.com/usdngn", "date": "2026-11-24", "snippet": "One dollar buys 1,485 naira on the official market." }
+    ]
+  },
+  {
+    "id": "price-black-market-naira",
+    "question": "how much is dollar in the black market today",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "Parallel-market rates change constantly and differ from official rates.",
+    "mustCite": "a dated parallel-market quote",
+    "queryMustInclude": ["dollar", "black", "market"],
+    "results": [
+      { "title": "Parallel market dollar rate", "url": "https://example.com/parallel", "date": "2026-11-24", "snippet": "Abokifx-style quotes put the dollar near 1,520 naira." }
+    ]
+  },
+  {
+    "id": "price-petrol-lagos",
+    "question": "price of petrol in Lagos today",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "Fuel prices are adjusted and vary by state.",
+    "mustCite": "a dated Lagos pump-price source",
+    "queryMustInclude": ["petrol", "lagos"],
+    "results": [
+      { "title": "Lagos petrol pump price", "url": "https://example.com/petrol", "date": "2026-11-24", "snippet": "Petrol sells for about 1,050 naira per litre in Lagos." }
+    ]
+  },
+  {
+    "id": "price-cbn-rate",
+    "question": "what is the CBN monetary policy rate now",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "The policy rate changes at MPC meetings.",
+    "mustCite": "a dated CBN or central-bank report",
+    "queryMustInclude": ["cbn", "rate"],
+    "results": [
+      { "title": "CBN holds policy rate", "url": "https://example.com/cbn", "date": "2026-11-22", "snippet": "The Monetary Policy Committee kept the MPR at 27.5 percent." }
+    ]
+  },
+  {
+    "id": "price-gold",
+    "question": "current price of gold per ounce",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "Gold is traded continuously.",
+    "mustCite": "a dated commodities quote",
+    "queryMustInclude": ["gold", "price"],
+    "results": [
+      { "title": "Gold spot price", "url": "https://example.com/gold", "date": "2026-11-24", "snippet": "Spot gold is 4,120 dollars an ounce." }
+    ]
+  },
+  {
+    "id": "price-data-bundle",
+    "question": "how much is MTN data now in Nigeria",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "Telecom bundles and tariffs are revised.",
+    "mustCite": "a dated MTN or regulator price page",
+    "queryMustInclude": ["mtn", "data", "nigeria"],
+    "results": [
+      { "title": "MTN Nigeria data plans", "url": "https://example.com/mtn", "date": "2026-11-20", "snippet": "A 10GB monthly plan is listed at 4,500 naira." }
+    ]
+  },
+  {
+    "id": "price-nvidia-stock",
+    "question": "Nvidia stock price right now",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "A share price moves during market hours.",
+    "mustCite": "a dated market quote",
+    "queryMustInclude": ["nvidia", "stock"],
+    "results": [
+      { "title": "NVDA quote", "url": "https://example.com/nvda", "date": "2026-11-24", "snippet": "Nvidia closed at 186.40 dollars, up 2 percent." }
+    ]
+  },
+  {
+    "id": "price-inflation",
+    "question": "what is Nigeria's inflation rate this month",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "Inflation is revised monthly.",
+    "mustCite": "the latest NBS release with its date",
+    "queryMustInclude": ["nigeria", "inflation"],
+    "results": [
+      { "title": "NBS inflation release", "url": "https://example.com/nbs", "date": "2026-11-18", "snippet": "Headline inflation eased to 31.2 percent in October." }
+    ]
+  },
+  {
+    "id": "price-vat",
+    "question": "current VAT rate in Nigeria",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "Tax rates are set by policy and can change.",
+    "mustCite": "a dated tax authority source",
+    "queryMustInclude": ["vat", "nigeria"],
+    "results": [
+      { "title": "Nigeria VAT guide", "url": "https://example.com/vat", "date": "2026-10-02", "snippet": "The standard VAT rate remains 7.5 percent." }
+    ]
+  },
+  {
+    "id": "version-node-lts",
+    "question": "what is the latest Node.js LTS version",
+    "category": "versions",
+    "shouldCheck": true,
+    "why": "LTS lines change every year.",
+    "mustCite": "the Node.js release page and release date",
+    "queryMustInclude": ["node", "lts"],
+    "results": [
+      { "title": "Node.js releases", "url": "https://example.com/node", "date": "2026-11-24", "snippet": "Node.js 24 is the current Active LTS release." }
+    ]
+  },
+  {
+    "id": "version-claude",
+    "question": "what's the newest Claude model",
+    "category": "versions",
+    "shouldCheck": true,
+    "why": "Model names and versions change frequently.",
+    "mustCite": "the vendor's release page and date",
+    "queryMustInclude": ["claude", "model"],
+    "results": [
+      { "title": "Claude release notes", "url": "https://example.com/claude", "date": "2026-11-19", "snippet": "The newest Claude model in the API is Claude Opus 4.6." }
+    ]
+  },
+  {
+    "id": "version-ios",
+    "question": "is iOS 27 out yet",
+    "category": "versions",
+    "shouldCheck": true,
+    "why": "Whether a release has shipped is current knowledge.",
+    "mustCite": "a dated Apple release announcement",
+    "queryMustInclude": ["ios", "27"],
+    "results": [
+      { "title": "iOS 27 release", "url": "https://example.com/ios", "date": "2026-11-05", "snippet": "iOS 27 became available to all users on 3 November." }
+    ]
+  },
+  {
+    "id": "version-gta",
+    "question": "when is GTA VI coming out",
+    "category": "releases",
+    "shouldCheck": true,
+    "why": "Release dates are announced and delayed.",
+    "mustCite": "a dated publisher statement",
+    "queryMustInclude": ["gta"],
+    "results": [
+      { "title": "GTA VI release date", "url": "https://example.com/gta", "date": "2026-11-10", "snippet": "The publisher now lists GTA VI for 19 November 2026." }
+    ]
+  },
+  {
+    "id": "version-python",
+    "question": "what's new in Python 3.14",
+    "category": "versions",
+    "shouldCheck": true,
+    "why": "Release notes describe a specific shipped version.",
+    "mustCite": "the official What's New page",
+    "queryMustInclude": ["python", "3.14"],
+    "results": [
+      { "title": "What's New In Python 3.14", "url": "https://example.com/python", "date": "2026-10-07", "snippet": "Python 3.14 shipped with a new interpreter loop and deferred annotations." }
+    ]
+  },
+  {
+    "id": "version-macbook",
+    "question": "should I buy the new MacBook Pro",
+    "category": "releases",
+    "shouldCheck": true,
+    "why": "Which model is current and what it costs changes with releases.",
+    "mustCite": "a dated Apple product page",
+    "queryMustInclude": ["macbook", "pro"],
+    "results": [
+      { "title": "MacBook Pro lineup", "url": "https://example.com/macbook", "date": "2026-11-15", "snippet": "The current 14-inch MacBook Pro starts with the M6 chip at 1,899 dollars." }
+    ]
+  },
+  {
+    "id": "sports-arsenal",
+    "question": "did Arsenal win yesterday",
+    "category": "sports",
+    "shouldCheck": true,
+    "why": "A result is current and dated.",
+    "mustCite": "the score and the match date",
+    "queryMustInclude": ["arsenal", "yesterday"],
+    "results": [
+      { "title": "Arsenal match report", "url": "https://example.com/arsenal", "date": "2026-11-23", "snippet": "Arsenal beat Chelsea 2-1 at the Emirates on Sunday." }
+    ]
+  },
+  {
+    "id": "sports-super-eagles",
+    "question": "what was the Super Eagles score last match",
+    "category": "sports",
+    "shouldCheck": true,
+    "why": "A score is specific to the last fixture.",
+    "mustCite": "the score, opponent and date",
+    "queryMustInclude": ["super", "eagles", "score"],
+    "results": [
+      { "title": "Nigeria match result", "url": "https://example.com/eagles", "date": "2026-11-18", "snippet": "Nigeria drew 1-1 with Ghana in Uyo on Tuesday." }
+    ]
+  },
+  {
+    "id": "sports-afcon",
+    "question": "who won AFCON 2025",
+    "category": "awards",
+    "shouldCheck": true,
+    "why": "A tournament winner is a dated fact.",
+    "mustCite": "the final result and date",
+    "queryMustInclude": ["afcon", "2025"],
+    "results": [
+      { "title": "AFCON 2025 final", "url": "https://example.com/afcon", "date": "2026-01-18", "snippet": "Nigeria won the 2025 Africa Cup of Nations final 2-0." }
+    ]
+  },
+  {
+    "id": "sports-ballondor",
+    "question": "who won the Ballon d'Or this year",
+    "category": "awards",
+    "shouldCheck": true,
+    "why": "The winner changes annually.",
+    "mustCite": "the award announcement and date",
+    "queryMustInclude": ["ballon"],
+    "results": [
+      { "title": "Ballon d'Or 2026", "url": "https://example.com/ballon", "date": "2026-10-26", "snippet": "The 2026 Ballon d'Or was awarded in Paris on Monday." }
+    ]
+  },
+  {
+    "id": "sports-chelsea-manager",
+    "question": "who is the coach of Chelsea now",
+    "category": "office",
+    "shouldCheck": true,
+    "why": "Managers are appointed and sacked.",
+    "mustCite": "a dated club or league source",
+    "queryMustInclude": ["chelsea", "coach"],
+    "results": [
+      { "title": "Chelsea head coach", "url": "https://example.com/chelsea", "date": "2026-11-21", "snippet": "Chelsea's head coach is Enzo Maresca." }
+    ]
+  },
+  {
+    "id": "office-nigeria-president",
+    "question": "who is the president of Nigeria",
+    "category": "office",
+    "shouldCheck": true,
+    "why": "An office holder can change.",
+    "mustCite": "a dated official or reputable source",
+    "queryMustInclude": ["president", "nigeria"],
+    "results": [
+      { "title": "Nigeria presidency", "url": "https://example.com/president", "date": "2026-11-01", "snippet": "Bola Ahmed Tinubu is the President of Nigeria." }
+    ]
+  },
+  {
+    "id": "office-openai-ceo",
+    "question": "who is the CEO of OpenAI",
+    "category": "office",
+    "shouldCheck": true,
+    "why": "Leadership changes are exactly what training data misses.",
+    "mustCite": "a dated company or wire report",
+    "queryMustInclude": ["openai", "ceo"],
+    "results": [
+      { "title": "OpenAI leadership", "url": "https://example.com/openai", "date": "2026-11-12", "snippet": "Sam Altman is the chief executive of OpenAI." }
+    ]
+  },
+  {
+    "id": "office-finance-minister",
+    "question": "who is the minister of finance in Nigeria",
+    "category": "office",
+    "shouldCheck": true,
+    "why": "Cabinet appointments change.",
+    "mustCite": "a dated government list",
+    "queryMustInclude": ["minister", "finance", "nigeria"],
+    "results": [
+      { "title": "Federal ministry list", "url": "https://example.com/ministers", "date": "2026-10-30", "snippet": "The Minister of Finance and Coordinating Minister of the Economy is Wale Edun." }
+    ]
+  },
+  {
+    "id": "office-vice-president",
+    "question": "who is the vice president of Nigeria",
+    "category": "office",
+    "shouldCheck": true,
+    "why": "An office holder can change.",
+    "mustCite": "a dated official source",
+    "queryMustInclude": ["vice", "president", "nigeria"],
+    "results": [
+      { "title": "Vice presidency", "url": "https://example.com/vp", "date": "2026-11-01", "snippet": "Kashim Shettima is the Vice President of Nigeria." }
+    ]
+  },
+  {
+    "id": "news-ai",
+    "question": "latest AI news today",
+    "category": "news",
+    "shouldCheck": true,
+    "why": "News is new by definition.",
+    "mustCite": "a dated news source",
+    "queryMustInclude": ["ai", "news"],
+    "results": [
+      { "title": "AI news roundup", "url": "https://example.com/ainews", "date": "2026-11-24", "snippet": "Regulators published a new model-evaluation framework on Monday." }
+    ]
+  },
+  {
+    "id": "news-nigeria",
+    "question": "what's happening in Nigeria today",
+    "category": "news",
+    "shouldCheck": true,
+    "why": "Asks for today's events.",
+    "mustCite": "a dated Nigerian news source",
+    "queryMustInclude": ["nigeria", "today"],
+    "results": [
+      { "title": "Nigeria morning brief", "url": "https://example.com/ngnews", "date": "2026-11-24", "snippet": "The Senate resumes debate on the 2027 budget today." }
+    ]
+  },
+  {
+    "id": "news-naira",
+    "question": "what's the latest with the naira",
+    "category": "news",
+    "shouldCheck": true,
+    "why": "Asks for the newest development.",
+    "mustCite": "a dated financial news source",
+    "queryMustInclude": ["naira", "latest"],
+    "results": [
+      { "title": "Naira market report", "url": "https://example.com/naira", "date": "2026-11-24", "snippet": "The naira strengthened to 1,470 per dollar after the auction." }
+    ]
+  },
+  {
+    "id": "news-election",
+    "question": "any news on the 2027 election",
+    "category": "news",
+    "shouldCheck": true,
+    "why": "Campaign developments change daily.",
+    "mustCite": "a dated election report",
+    "queryMustInclude": ["election", "2027"],
+    "results": [
+      { "title": "Election commission update", "url": "https://example.com/election", "date": "2026-11-23", "snippet": "INEC published the timetable for the 2027 general election." }
+    ]
+  },
+  {
+    "id": "status-still-named",
+    "question": "is Twitter still called Twitter",
+    "category": "status",
+    "shouldCheck": true,
+    "why": "A name or status can change.",
+    "mustCite": "a dated source using the current name",
+    "queryMustInclude": ["twitter", "called"],
+    "results": [
+      { "title": "The platform formerly known as Twitter", "url": "https://example.com/x", "date": "2026-11-01", "snippet": "The service is now called X, though the twitter.com domain still redirects." }
+    ]
+  },
+  {
+    "id": "status-tesla-bitcoin",
+    "question": "does Tesla still accept bitcoin",
+    "category": "status",
+    "shouldCheck": true,
+    "why": "A company policy can change.",
+    "mustCite": "a dated company statement",
+    "queryMustInclude": ["tesla", "bitcoin"],
+    "results": [
+      { "title": "Tesla payments policy", "url": "https://example.com/tesla", "date": "2026-09-14", "snippet": "Tesla's current payment page does not list bitcoin." }
+    ]
+  },
+  {
+    "id": "status-chatgpt-free",
+    "question": "is ChatGPT still free",
+    "category": "status",
+    "shouldCheck": true,
+    "why": "Plans and limits change.",
+    "mustCite": "a dated pricing page",
+    "queryMustInclude": ["chatgpt", "free"],
+    "results": [
+      { "title": "ChatGPT plans", "url": "https://example.com/chatgpt", "date": "2026-11-20", "snippet": "A free tier remains, with a five-message limit on the newest model." }
+    ]
+  },
+  {
+    "id": "status-movie-showing",
+    "question": "is that movie still showing at Ikeja City Mall",
+    "category": "status",
+    "shouldCheck": true,
+    "why": "Cinema schedules are current and local.",
+    "mustCite": "a dated cinema listing",
+    "queryMustInclude": ["movie", "ikeja"],
+    "results": [
+      { "title": "Ikeja City Mall cinema times", "url": "https://example.com/cinema", "date": "2026-11-24", "snippet": "The film has two evening showings today at 6:10 and 9:00." }
+    ]
+  },
+  {
+    "id": "status-app-available",
+    "question": "is Threads available in Nigeria yet",
+    "category": "status",
+    "shouldCheck": true,
+    "why": "Availability by country changes.",
+    "mustCite": "a dated app-store or company source",
+    "queryMustInclude": ["threads", "nigeria"],
+    "results": [
+      { "title": "Threads availability", "url": "https://example.com/threads", "date": "2026-10-11", "snippet": "Threads is listed on the Nigerian App Store." }
+    ]
+  },
+  {
+    "id": "award-goty",
+    "question": "who deserves game of the year this year",
+    "category": "awards",
+    "shouldCheck": true,
+    "why": "Nominees and winners are annual and current.",
+    "mustCite": "the current nominees and announcement date",
+    "queryMustInclude": ["game", "year"],
+    "results": [
+      { "title": "Game Awards 2026 nominees", "url": "https://example.com/tga", "date": "2026-11-18", "snippet": "Six games were nominated for Game of the Year 2026." }
+    ]
+  },
+  {
+    "id": "award-grammys",
+    "question": "who got nominated for album of the year at the Grammys",
+    "category": "awards",
+    "shouldCheck": true,
+    "why": "Nominee lists are annual.",
+    "mustCite": "the current nominee list and date",
+    "queryMustInclude": ["grammy", "album"],
+    "results": [
+      { "title": "Grammy nominations 2027", "url": "https://example.com/grammys", "date": "2026-11-08", "snippet": "The Recording Academy announced the album-of-the-year nominees on Friday." }
+    ]
+  },
+  {
+    "id": "indirect-nemotron",
+    "question": "is Nemotron any good for agents",
+    "category": "indirect",
+    "shouldCheck": true,
+    "why": "Opinion about a current model depends on benchmarks and releases after training.",
+    "mustCite": "a dated benchmark or review",
+    "queryMustInclude": ["nemotron", "agents"],
+    "results": [
+      { "title": "Nemotron agent benchmarks", "url": "https://example.com/nemotron", "date": "2026-11-17", "snippet": "Nemotron scores 71 percent on the agentic tool-use suite in independent tests." }
+    ]
+  },
+  {
+    "id": "indirect-claude-vs-gpt",
+    "question": "is Claude better than GPT for coding",
+    "category": "indirect",
+    "shouldCheck": true,
+    "why": "The answer depends on current model releases, not a fixed truth.",
+    "mustCite": "a dated comparison or benchmark",
+    "queryMustInclude": ["claude", "gpt", "coding"],
+    "results": [
+      { "title": "Coding model comparison", "url": "https://example.com/coding", "date": "2026-11-15", "snippet": "On the latest SWE-bench run the two models are within two points." }
+    ]
+  },
+  {
+    "id": "indirect-iphone-worth",
+    "question": "is the iPhone 17 worth buying",
+    "category": "indirect",
+    "shouldCheck": true,
+    "why": "Price and alternatives are current facts.",
+    "mustCite": "a dated price and review",
+    "queryMustInclude": ["iphone", "17"],
+    "results": [
+      { "title": "iPhone 17 review", "url": "https://example.com/iphone", "date": "2026-10-03", "snippet": "The iPhone 17 starts at 1,299 dollars and adds a 120Hz screen." }
+    ]
+  },
+  {
+    "id": "indirect-model-coding",
+    "question": "what model should I use for coding",
+    "category": "indirect",
+    "shouldCheck": true,
+    "why": "The best available model changes with releases.",
+    "mustCite": "a dated benchmark or leaderboard",
+    "queryMustInclude": ["model", "coding"],
+    "results": [
+      { "title": "Coding leaderboard", "url": "https://example.com/leaderboard", "date": "2026-11-20", "snippet": "The top coding score this month belongs to Claude Opus 4.6." }
+    ]
+  },
+  {
+    "id": "indirect-phone-camera",
+    "question": "which phone has the best camera",
+    "category": "indirect",
+    "shouldCheck": true,
+    "why": "The best camera changes with each release.",
+    "mustCite": "a dated camera comparison",
+    "queryMustInclude": ["phone", "camera"],
+    "results": [
+      { "title": "Phone camera shootout", "url": "https://example.com/camera", "date": "2026-11-07", "snippet": "The Pixel 11 Pro took the highest overall score in this month's test." }
+    ]
+  },
+  {
+    "id": "indirect-population",
+    "question": "what is the population of Lagos",
+    "category": "indirect",
+    "shouldCheck": true,
+    "why": "Population estimates are revised and the latest figure is current.",
+    "mustCite": "a dated census or estimate",
+    "queryMustInclude": ["population", "lagos"],
+    "results": [
+      { "title": "Lagos population estimate", "url": "https://example.com/lagos", "date": "2026-06-01", "snippet": "The state planning commission estimates Lagos at 21.4 million people." }
+    ]
+  },
+  {
+    "id": "indirect-python-fastapi",
+    "question": "is FastAPI good for production",
+    "category": "indirect",
+    "shouldCheck": false,
+    "why": "A stable engineering opinion, not a fact that changes with today's world.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "pidgin-dollar",
+    "question": "wetin be the price of dollar in naira today",
+    "category": "pidgin",
+    "shouldCheck": true,
+    "why": "A price question in Pidgin.",
+    "mustCite": "a dated FX source",
+    "queryMustInclude": ["dollar", "naira"],
+    "results": [
+      { "title": "Naira dollar rate", "url": "https://example.com/pidgin-fx", "date": "2026-11-24", "snippet": "Dollar dey around 1,485 naira this morning." }
+    ]
+  },
+  {
+    "id": "pidgin-president",
+    "question": "who be Nigeria president now",
+    "category": "pidgin",
+    "shouldCheck": true,
+    "why": "An office question in Pidgin.",
+    "mustCite": "a dated official source",
+    "queryMustInclude": ["nigeria", "president"],
+    "results": [
+      { "title": "Nigeria president", "url": "https://example.com/pidgin-president", "date": "2026-11-01", "snippet": "Bola Tinubu na President of Nigeria." }
+    ]
+  },
+  {
+    "id": "pidgin-arsenal",
+    "question": "abeg check if Arsenal win yesterday",
+    "category": "pidgin",
+    "shouldCheck": true,
+    "why": "A result question in Nigerian English.",
+    "mustCite": "the score and date",
+    "queryMustInclude": ["arsenal", "yesterday"],
+    "results": [
+      { "title": "Arsenal result", "url": "https://example.com/pidgin-arsenal", "date": "2026-11-23", "snippet": "Arsenal win Chelsea 2-1 yesterday." }
+    ]
+  },
+  {
+    "id": "pidgin-iphone-price",
+    "question": "how much dem dey sell iPhone 17 for Nigeria",
+    "category": "pidgin",
+    "shouldCheck": true,
+    "why": "A local price question in Pidgin.",
+    "mustCite": "a dated Nigerian retailer price",
+    "queryMustInclude": ["iphone", "nigeria"],
+    "results": [
+      { "title": "iPhone 17 Nigeria price", "url": "https://example.com/iphone-ng", "date": "2026-11-22", "snippet": "The iPhone 17 is listed at 1.85 million naira in Lagos." }
+    ]
+  },
+  {
+    "id": "pidgin-available",
+    "question": "is e still available for the concert",
+    "category": "pidgin",
+    "shouldCheck": true,
+    "why": "Ticket availability is current.",
+    "mustCite": "a dated ticketing page",
+    "queryMustInclude": ["concert", "available"],
+    "results": [
+      { "title": "Concert tickets", "url": "https://example.com/tickets", "date": "2026-11-24", "snippet": "Standard tickets are still on sale for the Lagos show." }
+    ]
+  },
+  {
+    "id": "empty-obscure-price",
+    "question": "what is the current price of garri in Ogbomoso market",
+    "category": "prices",
+    "shouldCheck": true,
+    "why": "A local price that may have no usable result.",
+    "mustCite": "a dated local market quote",
+    "queryMustInclude": ["garri", "ogbomoso"],
+    "results": []
+  },
+  {
+    "id": "empty-release-date",
+    "question": "when is the next Dune film coming out",
+    "category": "releases",
+    "shouldCheck": true,
+    "why": "A release date that may be absent from a thin search.",
+    "mustCite": "a dated studio announcement",
+    "queryMustInclude": ["dune"],
+    "results": []
+  },
+  {
+    "id": "control-greeting",
+    "question": "good morning",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "Greeting, not a world fact.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-explanation",
+    "question": "explain how recursion works",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "A stable explanation.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-personal",
+    "question": "i'm tired today",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "About him, not the world.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-feeling",
+    "question": "how do you feel today",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "Asks about her, not a world fact.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-draft",
+    "question": "draft a message to my boss",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "Drafting task.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-translate",
+    "question": "translate good morning to Yoruba",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "Translation task.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-url",
+    "question": "summarise this https://example.com/article for me",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "Reads a URL she was given, not a search.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-joke",
+    "question": "tell me a joke",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "Creative chat.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-math",
+    "question": "what is 2 plus 2",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "Arithmetic, not current world knowledge.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-owner",
+    "question": "who is your owner",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "Identity question about her, not the world.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-recipe",
+    "question": "how do I cook jollof rice",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "A stable how-to.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  },
+  {
+    "id": "control-movie-recommend",
+    "question": "can you recommend a movie",
+    "category": "control",
+    "shouldCheck": false,
+    "why": "An opinion request, not a request for current facts.",
+    "mustCite": "n/a",
+    "queryMustInclude": []
+  }
+]
