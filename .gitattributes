@@ -1,0 +1,3 @@
+# Patches must keep the exact bytes they were generated with; CRLF conversion makes
+# them fail to apply against LF files in node_modules.
+patches/*.patch -text

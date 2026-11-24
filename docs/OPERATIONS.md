@@ -4,6 +4,10 @@
 
 On a Linux host managed by PM2, use `yarn restart` (or `pm2 restart mellow --update-env`). For local development, stop the process and start it again with `yarn start` after editing configuration.
 
+## WhatsApp stream drops
+
+Baileys 7.0.0-rc14 does not acknowledge WhatsApp's top-level `<status>` stanzas, so the server closes the stream about 50 minutes after connecting with `Stream Errored (ack)` and holds back inbound messages behind the unacked stanza. The upstream fix (WhiskeySockets/Baileys#2883) is carried locally as `patches/@whiskeysockets+baileys+7.0.0-rc14.patch`, applied by `postinstall` through `setup.js`. After any dependency install, run `npx patch-package` and confirm `node --test tests/baileysStatusAck.test.js` still passes; remove the patch once a released Baileys version contains the fix.
+
 ## Protect and back up local data
 
 Keep `config.env`, `session/`, and `data/` out of Git. They may contain API credentials, WhatsApp credentials, messages, contacts, or bot settings. Set `SPECTRA_BACKUP_PASSPHRASE` to a separate, strong passphrase of at least 12 characters and store it away from the backup disk. Run `node scripts/backup.js` from the repository root to create an AES-GCM encrypted `.spb` archive in `data/backups/`. The script snapshots SQLite through its backup API, then includes the WhatsApp `session/`, `data/docs/`, and Mellow permission files. It does not copy backups off-server; choose and configure a remote destination before relying on this as disaster recovery. Run the script daily using Windows Task Scheduler or Linux cron, and retain multiple dated archives.
