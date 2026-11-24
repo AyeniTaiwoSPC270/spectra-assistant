@@ -448,6 +448,8 @@ test("daily retention trims conversations and per-chat logs but keeps audit hist
     assert.deepEqual(second.retention, { skipped: true });
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM conversations").get().count, 1);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM chat_log").get().count, 2);
-    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_log").get().count, 1);
+    // Retention keeps audit history; the nightly digest adds rows of its own, so the
+    // check is that the old row survived rather than that nothing else was written.
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE event = 'keep'").get().count, 1);
   });
 });
