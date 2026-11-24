@@ -520,3 +520,70 @@ test("generated audio is served only to an authenticated owner session", async (
     assert.equal(await response.text(), "test-audio");
   });
 });
+
+test("autonomy routes require auth, validate input and never return secrets", async () => {
+  await withApi(async ({ base, db }) => {
+    for (const route of ["/api/runs", "/api/run-actions", "/api/routines", "/api/watchers", "/api/router-stats"]) {
+      const response = await fetch(`${base}${route}`, { headers: { Origin: ORIGIN } });
+      assert.equal(response.status, 401, `${route} requires a session`);
+    }
+
+    const loginResponse = await login(base);
+    const cookie = loginResponse.headers.get("set-cookie").split(";")[0];
+    const { csrfToken } = await loginResponse.json();
+    const write = (route, body) =>
+      fetch(`${base}${route}`, {
+        method: "POST",
+        headers: {
+          Origin: ORIGIN,
+          Cookie: cookie,
+          "Content-Type": "application/json",
+          "X-Spectra-CSRF": csrfToken,
+        },
+        body: JSON.stringify(body),
+      });
+
+    const noGrants = await write("/api/runs", { goal: "Do it", autonomy: "pre_approved" });
+    assert.equal(noGrants.status, 400);
+    assert.equal((await noGrants.json()).error.code, "AUTONOMY_NO_GRANTS");
+
+    const created = await write("/api/runs", {
+      goal: "Post the launch note",
+      autonomy: "pre_approved",
+      max_minutes: 5,
+      grants: [{ action_class: "send_message", max_actions: 1 }],
+    });
+    assert.equal(created.status, 201);
+    const runId = (await created.json()).id;
+    assert.equal(db.prepare("SELECT autonomy FROM runs WHERE id = ?").get(runId).autonomy, "pre_approved");
+    assert.equal(db.prepare("SELECT COUNT(*) n FROM run_grants WHERE run_id = ?").get(runId).n, 1);
+
+    const detail = await fetch(`${base}/api/runs/${runId}`, { headers: { Origin: ORIGIN, Cookie: cookie } });
+    assert.equal(detail.status, 200);
+    const detailBody = await detail.json();
+    assert.equal(detailBody.grants.length, 1);
+    assert.equal(detailBody.run.budget_json.includes("SECRET"), false);
+
+    const routine = await write("/api/routines", {
+      name: "Monday check",
+      steps: [{ title: "Check", instruction: "Check the figures." }],
+    });
+    assert.equal(routine.status, 201);
+    const routineId = (await routine.json()).id;
+    assert.equal(db.prepare("SELECT status FROM routines WHERE id = ?").get(routineId).status, "pending");
+    const approvedRoutine = await write(`/api/routines/${routineId}/approve`, {});
+    assert.equal(approvedRoutine.status, 200);
+
+    const badRoutine = await write("/api/routines", { name: "x", steps: [] });
+    assert.equal(badRoutine.status, 400);
+
+    const badWatcher = await write("/api/watchers", { kind: "web", target: "javascript:alert(1)" });
+    assert.equal(badWatcher.status, 400);
+    const watcher = await write("/api/watchers", { kind: "web", target: "https://example.test/page", condition: "open" });
+    assert.equal(watcher.status, 201);
+
+    const stats = await fetch(`${base}/api/router-stats`, { headers: { Origin: ORIGIN, Cookie: cookie } });
+    assert.equal(stats.status, 200);
+    assert.equal((await stats.json()).decisions, 0);
+  });
+});

@@ -1,45 +1,33 @@
-# Autonomy — Phase 1 and 1B
+# Autonomy
 
-Phase 1 is the goal runner: a persisted state machine that plans a goal, works through
-ordered steps with the existing tools, and only calls it done after a separate check
-against the goal. Phase 1B is the advisory tool router: a cheap model narrows the tools
-offered for one owner turn, and every failure leaves the turn exactly as it was before.
+Spectra can take a goal, plan it, work in the background, pause for permission, report
+progress, repeat a routine, and stop at a hard budget. This document describes the
+behaviour that exists, how to turn each part on, and what is deliberately still missing.
 
-Nothing here weakens an existing gate. Shell, git, mail and MCP approvals are untouched;
-guest restrictions, the `<untrusted>` rule, owner identity checks and provider lanes are
-unchanged. A goal run simply never receives the tools that message people, spend money,
-push code or start more work.
+The safety rules are unchanged: shell, git, mail and MCP approvals; guest restrictions;
+`<untrusted>` handling; owner identity. Autonomy works through those gates, never around
+them. A helper model (router, critic, reranker) can add friction or remove tools, never
+permission.
 
-## Run state machine
+## Runs
 
 States: `queued → running → done | failed | cancelled`, with `paused` and
-`waiting_approval` as parking states. `waiting_approval` exists in the schema for Phase 3
-and is not entered yet. `paused` can return to `queued` through an explicit resume; a
-terminal state never leaves.
+`waiting_approval` as parking states. Every transition is a compare-and-set in SQLite and
+is written to `run_events` and `audit_log`.
 
-Each transition is a compare-and-set in SQLite and is written twice: to `run_events`
-(the owner-facing story of the run) and to `audit_log` with `actor='system'` and
-`event='run_state'`. Tool calls are counted, never logged with their output.
+Tables (migrations 016–019): `runs`, `run_steps`, `run_events`, `run_grants`,
+`run_actions`, `watchers`, `proactive_log`, `proactive_outbox`, `routines`. `runs.routine_id`
+links a routine's execution history.
 
-Tables (`lib/spectra/migrations/016_runs.sql`):
+The loop is plan → next step → tool(s) → record → repeat, then a separate verification
+call. Verification must return `{goalMet, report, achieved, unverified}`; a malformed
+answer fails the run rather than becoming a success. Context per step is the goal, plan,
+short rolling notes and the latest results, never the whole transcript.
 
-- `runs` — goal, autonomy, state, plan summary, rolling notes, result, failure reason,
-  resolved budgets, usage counters, token counts, cost (and whether it is known),
-  timestamps, deadline, heartbeat.
-- `run_steps` — ordered plan: title, instruction, status, attempts, note, result,
-  tool-call count.
-- `run_events` — `planned`, `step_started`, `step_done`, `budget_hit`, `stuck_tool`,
-  `stuck_steps`, `recovered`, `failed`, state changes.
-
-On boot, a `running` row whose heartbeat is older than `SPECTRA_RUN_HEARTBEAT_MINUTES`
-(default 2) is put back to `queued`, and its active step returns to `pending`. A run that
-is inside its deadline resumes at the next unfinished step. A queued run past its
-deadline is closed rather than started.
+On boot, `running` rows older than `SPECTRA_RUN_HEARTBEAT_MINUTES` return to `queued`; an
+active step goes back to pending. A queued run past its deadline is closed, not started.
 
 ## Budgets
-
-Every run stores its resolved limits at creation, so changing `.env` cannot widen a live
-run. A run asks for *less* than the operator allows, never more.
 
 | Limit | Default | Env |
 |---|---|---|
@@ -48,104 +36,143 @@ run. A run asks for *less* than the operator allows, never more.
 | Tool calls | 75 | `SPECTRA_RUN_MAX_TOOL_CALLS` |
 | Wall clock | 30 min | `SPECTRA_RUN_MAX_MINUTES` |
 | Cost estimate | $0.50 | `SPECTRA_RUN_MAX_COST_USD` |
-| Daily spend across runs | $5 | `SPECTRA_DAILY_RUN_SPEND_USD` |
+| Daily spend | $5 | `SPECTRA_DAILY_RUN_SPEND_USD` |
 | Concurrent runs | 2 | `SPECTRA_RUN_CONCURRENCY` |
-| Progress message gap | 3 min | `SPECTRA_RUN_UPDATE_MINUTES` |
-| Tick interval | 15 s | `SPECTRA_RUN_TICK_MS` |
+| Progress gap | 3 min | `SPECTRA_RUN_UPDATE_MINUTES` |
+| Tick | 15 s | `SPECTRA_RUN_TICK_MS` |
 
-Reaching a limit **pauses** the run with `failure_reason='budget: <CODE>'`; it does not
-silently stop and does not mark the goal done. The owner can resume while the original
-deadline has not passed.
+Limits are stored on the run at creation. Reaching one **pauses** the run with
+`budget: <CODE>`; it keeps its deadline, so pausing is not extra time. `/stop` cancels all
+open runs; `SPECTRA_AUTONOMY_KILL=1` stops new ones.
 
-Cost uses the provider's reported charge when OpenRouter returns one. Otherwise a price
-table may be supplied as JSON dollars per million tokens:
+Cost uses OpenRouter's reported charge; otherwise `SPECTRA_MODEL_PRICES` (dollars per
+million tokens, e.g. `{"openai/gpt-4o-mini":{"in":0.15,"out":0.6}}`); otherwise the total
+is marked unknown and treated as a lower bound.
 
-```env
-SPECTRA_MODEL_PRICES={"openai/gpt-4o-mini":{"in":0.15,"out":0.6}}
-```
+## Autonomy levels and approvals
 
-If neither exists, the run records `cost_known = 0` and the reported spend is a lower
-bound, not a made-up number. The per-run call cap is then the real enforcement point.
+| Level | May do |
+|---|---|
+| `observe` | Read-only and her own bookkeeping. No external side effect. |
+| `draft` | Also write local files/documents and create drafts that still wait for approval. Cannot send. |
+| `act_with_approval` | Default. Drafting is allowed; every real side effect becomes a pending `run_actions` row and pauses the run. |
+| `pre_approved` | Only action classes granted by the owner for that run, with a cap and expiry. First action in each class is always shown for confirmation. |
 
-## Stuck detection
+Action classes: `read`, `internal`, `draft`, `write_local_files`, `send_message`,
+`send_email`, `calendar_write`, `shell_command`, `git_push`,
+`browser_action_with_login`, `payment`, `external_mcp_write`.
 
-- The same tool with the same arguments twice in a row is refused on the third attempt
-  and the model is told to use what it has.
-- Three consecutive steps that produce neither a result nor a usable note fail the run.
-- The last round of a step is forced to answer without tools, so a step cannot end in
-  silence.
+`payment`, `shell_command`, `git_push` and `browser_action_with_login` are never
+auto-approved. Destructive commands (force-push, `rm -rf`, dropping tables) are detected
+and always ask. A grant is written only by the owner (dashboard/API or an owner command),
+never by a model.
 
-## Verification
+Pending actions are approved with `/approve run <id>`, refused with `/reject run <id>`, or
+from the Missions page. Approval resets the interrupted step to pending and queues the
+run; the approved row makes that retry execute instead of asking. Refusal is durable and
+the run stays paused. Each action has an idempotency key: a replayed step reuses the
+recorded outcome, and an action caught mid-execution is reported `OUTCOME_UNKNOWN` rather
+than run twice.
 
-After every planned step is done, a separate model call reads the goal, the plan and each
-step's note/result and must return `{goalMet, report, achieved, unverified}`. A malformed
-verification fails the run; it never becomes a success. The final message says what was
-achieved and what remains unverified.
+`/grants <run-id>` shows the classes, caps, expiry and whether the first use is confirmed.
 
-## Phase 1B: the router
+### Critic
 
-`lib/spectra/router.js` asks a model for one JSON decision:
+`SPECTRA_ROUTE_CRITIC` enables a small advisory model that compares the proposed action
+with the goal and step. A mismatch, any concern, invalid output, a timeout or a failure
+downgrades the action to ask-first and shows the concern. It can never approve, grant or
+skip an approval. It sees the action text and goal, not fetched content.
 
-```json
-{
-  "needsTools": true,
-  "toolGroups": ["web"],
-  "modelTier": "cheap",
-  "mode": "goal",
-  "risk": "low",
-  "reason": "needs current prices",
-  "confidence": 0.9
-}
-```
+## The router
 
-Routing is **opt-in**: it runs only when `SPECTRA_ROUTE_ROUTER` is set (or a router
-route is configured in the dashboard), or when `SPECTRA_ROUTER=on` names the chat route
-explicitly. A blank setting means no routing call at all, exactly as before.
+`SPECTRA_ROUTE_ROUTER` opts in; blank means no routing call and the old full tool list.
+It returns a strict decision (`needsTools`, `toolGroups`, `modelTier`, `mode`, `risk`,
+`reason`, optional `confidence`). Failures return `null` and keep the full list. It can
+only remove tools; `core` and `memory_admin` are always kept, and goal/task modes also
+keep the tasks group. A request for an unoffered tool gets one widening retry, audited.
+Slash commands, approval replies and short acknowledgements are not routed.
 
-The schema is strict. Unknown groups, invalid JSON, a timeout (`SPECTRA_ROUTER_TIMEOUT_MS`,
-default 3 s), no configured route or any provider error returns `null`, which means the
-turn keeps the full tool list it already had. `confidence` is optional; a floor is only
-enforced when `SPECTRA_ROUTER_MIN_CONFIDENCE` is set.
+Decisions, fallbacks, widenings, latency and the router's own cost are audited. The
+Missions page shows today's counts and an estimate of tool-schema tokens avoided.
 
-The router can only remove tools from the list the modules built. `core` and
-`memory_admin` are never hidden. A `goal` or `task` decision also gets the `tasks` group,
-because those tools are how the mode is acted on. If the model asks for a tool that was
-not offered, the turn is retried once with the full list and the widening is audited —
-so a bad guess costs a call, not the request.
+## Proactivity
 
-Trivial turns are not routed at all: slash commands, approval replies (`yes 12`),
-acknowledgements and very short messages without a question. `SPECTRA_ROUTER=off`
-disables routing entirely.
+All unprompted messages except approvals share `SPECTRA_PROACTIVE_MAX_PER_DAY` (5) and
+the quiet window (`SPECTRA_QUIET_START`/`END`, default 22:00–07:00). Held messages go to
+`proactive_outbox`; a restart cannot talk twice because `proactive_log` counts what was
+actually sent.
 
-Audit rows: `router_decision`, `router_applied`, `router_fallback`, `router_widened`.
-No message text is stored in these rows.
+- **Morning brief** (`SPECTRA_MORNING_BRIEF=07:30`): events, reminders, open goals and
+  open runs, from the database only. Off by default.
+- **Watchers**: owner-added page or inbox checks. First check stores a baseline; a later
+  change sends one line. A `condition` makes it speak only when that text appears.
+  Fetched content is never fed back as instructions or used to start work.
+- **Inbox triage** (`SPECTRA_INBOX_TRIAGE=08:00`): read-only summary once a day, through
+  the summarize route. Never sends or drafts automatically. Off by default.
+- **Follow-through**: one nudge for a paused/failed/waiting run, then silence.
+- **Self-review**: the existing look-back runs when due; it only proposes lessons and
+  never changes permissions or code.
 
-## Tools
+## Routines
 
-`start_goal`, `list_runs`, `run_status`, `pause_run`, `resume_run`, `cancel_run` are owner
-tools. The same actions are available without a model call as `/goal <what to achieve>`,
-`/goal`, `/goal status|pause|resume|cancel <id>`, and in the dashboard's Missions page.
+`create_routine` proposes a fixed step list, optionally weekly (`day`, `time`). A proposal
+is `pending`; only `/approve routine <id>` activates it, `/reject routine <id>` deletes it.
+A run executes the stored steps without a planning call and records success/failure per
+routine. Side effects inside a routine use the same approval ledger and budgets. Weekly
+routines fire once per local day within `SPECTRA_ROUTINE_CATCHUP_MIN` (180).
 
-`SPECTRA_AUTONOMY_KILL=1` stops the runner from starting anything and pauses a starting
-run. It is checked at the start of `tick()` and `runOnce()`.
+## Parallel work
 
-## Not implemented yet (deliberately)
+A goal may call `delegate_tasks`. Workers run at most two at a time, inherit the parent's
+autonomy, cannot delegate further, cannot start runs, and cannot take a side effect that
+would need approval — they return `WORKER_APPROVAL_REQUIRED` and the main run asks. Worker
+model calls and tool calls count against the parent's budget.
 
-- Approval grants per run / action classes — Phase 3. Runs cannot call the tools that
-  need one.
-- Parallel workers inside a run and parallel independent runs beyond the concurrency
-  limit — Phase 4.
-- Routines/goals created from schedules — Phase 5.
-- Critic/reranker and autonomy levels beyond the stored field — later phases.
+## Reliability
 
-## Tests
+- Transient provider errors get one retry; other errors fail the step.
+- Provider fallback is the existing lane behaviour.
+- Approved side effects are idempotent per run/step/tool/arguments.
+- Daily spend is checked before starting queued work; reaching it pauses the next run.
+- A paused run can resume from a named step (`from_step`), keeping earlier results.
+- Recovery is heartbeat-based and compare-and-set, so two ticks cannot claim one run.
 
-`tests/runs.test.js` covers the migration, budgets and clamps, creation refusal, the
-happy path (plan → tool → steps → verification), unverified failure, budget pausing,
-restart recovery, the kill switch, run tools and `/goal`, cost accounting, router
-fail-open/strictness and group coverage. All use injected fakes and a temporary SQLite
-database; no network.
+## Reranking
 
-`scripts/eval-router.js` scores router decisions against
-`tests/fixtures/router-cases.json` with a real model. It is an operator script and is not
-part of `node --test`.
+Set `SPECTRA_RERANK_URL` + `SPECTRA_RERANK_KEY` (JSON `{query, documents}` →
+`{results:[{index, relevance_score}]}`), or `SPECTRA_ROUTE_RERANK` for an LLM rerank.
+Retrieval takes 25 hybrid candidates, reranks, and puts the top 8 in the prompt. With
+fewer than 15 candidates, no config, an error or a timeout, the hybrid order is used.
+Results are cached for five minutes. Default is off.
+
+`node scripts/eval-retrieval.js` reports hit@5 with and without it. On the current
+10-query fixture, hybrid retrieval scores 10/10, so the reranker must beat a perfect
+baseline on a larger set before it earns a default-on.
+
+## Commands
+
+- `/goal <what>` starts a run; `/goal` lists; `/goal status|pause|resume|cancel <id>`.
+- `/goal --observe|--draft <what>` sets a lower level. `/goal --allow send_message,calendar_write [--max N] <what>` is the owner-only way to create a pre-approved run with caps. Payment, shell, push and logged-in browser classes are refused.
+- `/stop` cancels every open run.
+- `/approve run <id>` / `/reject run <id>` decide a goal action.
+- `/approve routine <id>` / `/reject routine <id>`; `/routines`; `/routine run|delete <id>`.
+- `/grants <run-id>`, `/pending`.
+
+## Tests and evaluation
+
+`tests/runs.test.js` covers the runner, budgets, recovery and router.
+`tests/autonomy.test.js` covers levels, approvals, idempotency, grants and the critic.
+`tests/proactivity.test.js`, `tests/routines.test.js` and `tests/rerank.test.js` cover the
+later phases. All use injected fakes and temporary SQLite; no network.
+
+Operator scripts (real model calls, not tests): `scripts/eval-router.js <model-id>` and
+`scripts/eval-retrieval.js`.
+
+## Deliberately not built
+
+- No cloud computer or app connectors of her own; she uses the owner's machine and the
+  configured tools.
+- No autonomous payments, and no unapproved force-push or destructive command.
+- Pre-approved browser logins and shell commands are always ask-first.
+- Routine phrases are stored for the owner's reference; automatic phrase matching is not
+  implemented, only manual and weekly triggers.

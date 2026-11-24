@@ -20,22 +20,53 @@ If a provider token or API key may have been exposed, revoke/rotate it with that
 
 ## OpenRouter configuration
 
-## Goal runs and the tool router
+## Goal runs, autonomy and the tool router
 
 Goal runs are opt-in per request: nothing starts one until the owner asks (`/goal`, the
 `start_goal` tool, or the Missions page). Limits are in `config.env`
 (`SPECTRA_RUN_MAX_*`, `SPECTRA_DAILY_RUN_SPEND_USD`, `SPECTRA_RUN_CONCURRENCY`) and are
 stored on each run at creation. A run that reaches a limit is **paused**, not failed, and
 keeps its original deadline. `SPECTRA_AUTONOMY_KILL=1` stops new runs and pauses a
-starting one; remove it and restart to re-enable. A run never gets messaging, spending,
-push or scheduling tools in Phase 1.
+starting one; `/stop` cancels every open run from chat. Remove the env flag and restart
+to re-enable.
+
+Every run has an autonomy level: `observe` (read only), `draft` (may prepare files and
+drafts but not send), `act_with_approval` (default; side effects wait as pending actions)
+and `pre_approved` (only classes the owner grants, capped and expiring, first use always
+shown). Payment, shell commands, force-push and logged-in browser actions are never
+auto-approved. Approve a pending goal action with `/approve run <id>` or on the Missions
+page; `/reject run <id>` refuses it and leaves the run paused. Angles: `/grants <run-id>`.
+The optional critic on `SPECTRA_ROUTE_CRITIC` can add friction but never permission; a
+critic failure means ask first.
 
 The tool router is opt-in and fail-open: with `SPECTRA_ROUTE_ROUTER` blank (and no
 dashboard route) no routing call is made at all. Once a route exists, any failure keeps
 the full tool list; `SPECTRA_ROUTER=off` disables it outright.
 `SPECTRA_MODEL_PRICES` is only used when OpenRouter does not report a real per-call
 cost; an unpriced model makes a run's spend a lower bound, not zero. See
-`docs/AUTONOMY.md` for the state machine and the eval script.
+`docs/AUTONOMY.md` for the state machine, approvals and the eval scripts.
+
+Routines are proposed in chat and stay `pending` until `/approve routine <id>`; a weekly
+routine fires inside `SPECTRA_ROUTINE_CATCHUP_MIN` (default 180). Watchers are added by
+the owner and only report changes; they never act.
+
+## Proactivity and quiet hours
+
+`SPECTRA_PROACTIVE_MAX_PER_DAY` (default 5) caps unprompted messages across check-ins,
+watchers, follow-through and run reports. `SPECTRA_QUIET_START`/`SPECTRA_QUIET_END`
+(default 22:00–07:00, `Africa/Lagos` unless `TIMEZONE` says otherwise) hold ordinary
+messages in `proactive_outbox`; approvals and failed-run notices are urgent and still
+deliver. `SPECTRA_QUIET=off` disables the window. The morning brief
+(`SPECTRA_MORNING_BRIEF=07:30`) and inbox triage (`SPECTRA_INBOX_TRIAGE=08:00`) stay off
+until given a time. Inbox triage is read-only and never sends. `SPECTRA_SELF_REVIEW=off`
+disables the periodic look-back. The daily router cost and fallback counts are on the
+Missions page.
+
+Reranking is off unless `SPECTRA_RERANK_URL`/`SPECTRA_RERANK_KEY` or
+`SPECTRA_ROUTE_RERANK` is set. It needs at least 15 candidates, is time-boxed, and any
+failure returns the hybrid order. Measure it with `node scripts/eval-retrieval.js`
+before enabling it. Router accuracy is measured with `node scripts/eval-router.js
+<model-id>`.
 
 Set `OPENROUTER_API_KEY` only in the server's ignored `config.env`. Leave all `SPECTRA_ROUTE_*` entries empty until the owner chooses model IDs; an empty route is expected to fail safely with a no-model-configured response. `PROVIDER_TIMEOUT_MS` bounds each provider call and `PROVIDER_MAX_RETRIES` controls retries per model before the configured fallback model is tried. Never paste the API key into chat or commit it.
 

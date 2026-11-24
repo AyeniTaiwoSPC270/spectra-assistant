@@ -1,0 +1,42 @@
+[
+  {
+    "query": "which accountant did I say I use?",
+    "expected": "My accountant is Bola; she prefers WhatsApp over email."
+  },
+  {
+    "query": "what time do I like meetings?",
+    "expected": "I prefer meetings before noon, never straight after lunch."
+  },
+  {
+    "query": "what is the name of the new generator project?",
+    "expected": "The generator comparison project is called Powerline."
+  },
+  {
+    "query": "who is my landlord?",
+    "expected": "My landlord is Mr Adeyemi; the leak is in the upstairs bathroom."
+  },
+  {
+    "query": "which doctor do I see for my back?",
+    "expected": "Dr Okonkwo at St Nicholas treats my lower back."
+  },
+  {
+    "query": "what coffee do I keep at the office?",
+    "expected": "I keep dark roast beans from the Ikeja roastery at the office."
+  },
+  {
+    "query": "what is my sister's name?",
+    "expected": "My sister is Kemi and she lives in Manchester."
+  },
+  {
+    "query": "which bank did I open the business account with?",
+    "expected": "The business account is with Sterling, opened in March."
+  },
+  {
+    "query": "what car am I saving for?",
+    "expected": "I am saving for a used Toyota Corolla, budget 8 million."
+  },
+  {
+    "query": "who cuts my hair?",
+    "expected": "My barber is Segun at the shop on Adeola Odeku."
+  }
+]

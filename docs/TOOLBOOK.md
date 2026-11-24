@@ -440,9 +440,33 @@ A goal is work you asked for that takes several steps and outlives one turn. It 
 **Can fail when** — `RUN_UNKNOWN`.
 
 #### `pause_run` / `resume_run` / `cancel_run` — Stop, continue, end
-**What they do** — Pause at the next safe point (the run keeps its place), resume from the next unfinished step, or cancel for good. A paused run keeps its original deadline, so pausing does not buy more time.
-**Takes** — `id`.
+**What they do** — Pause at the next safe point (the run keeps its place), resume from the next unfinished step or from a named step, or cancel for good. A paused run keeps its original deadline, so pausing does not buy more time.
+**Takes** — `id`; `resume_run` also takes optional `from_step`.
 **Can fail when** — `RUN_UNKNOWN`; resume can fail with `RUN_OUT_OF_TIME`, and cancel refuses a run that is already closed.
+
+#### Approvals inside a goal
+A goal that wants to send, write a calendar event, run a command or push pauses and shows the exact proposed action. The owner approves with `/approve run <id>` (or the Missions page) and refuses with `/reject run <id>`. A refusal is durable; the run stays paused and can be resumed without that action. `/stop` cancels every open goal. A pre-approved class must be granted when the run starts, has a cap and an expiry, and its first action is always shown before it runs. Payment, destructive shell and force-push are never pre-approved.
+
+### Routines
+
+#### `create_routine` — Propose a repeatable fixed plan
+**What it does** — Writes down the owner's steps, optionally every week on a day and time. The routine is `pending` and does nothing until the owner runs `/approve routine <id>`.
+**Takes** — `name`, `steps` (1–20 of title/instruction), optional `phrase`, optional weekly `trigger` (`{day: 0–6, time: "HH:MM"}`), optional `autonomy`.
+**Can fail when** — `INVALID_ROUTINE`.
+
+#### `list_routines` / `run_routine` / `delete_routine`
+`list_routines` shows schedule, status and how many runs succeeded or failed. `run_routine` starts an active routine as a normal goal with the same budgets and approvals. `delete_routine` removes one for good.
+**Can fail when** — `ROUTINE_UNKNOWN`, `ROUTINE_NOT_ACTIVE`.
+
+### Watchers
+
+#### `add_watcher` — Tell me when something changes
+**What it does** — Checks an http(s) page or the owner's inbox on an interval and sends one line only when the checked state changes. A `condition` makes it speak only when that text appears. It never acts on what it finds and never creates a memory or a goal.
+**Takes** — `kind` (`web` or `email`), `target`, optional `label`, `condition`, `interval_minutes` (5–10080, default 60).
+**Can fail when** — `INVALID_WATCHER`, `INVALID_WATCHER_URL`.
+
+#### `list_watchers` / `remove_watcher`
+Lists what is watched, when it last ran and how often it has spoken; removes one by id. All unprompted messages share `SPECTRA_PROACTIVE_MAX_PER_DAY`, so a noisy watcher is capped rather than allowed to flood the chat.
 
 ---
 
@@ -1642,6 +1666,9 @@ Spectra degrades honestly: a tool whose key is missing is simply not offered, an
 | `SPECTRA_ROUTE_PLAN` / `SPECTRA_ROUTE_STEP` | Goal planning and steps; blank falls back to chat. |
 | `SPECTRA_RUN_*`, `SPECTRA_DAILY_RUN_SPEND_USD` | Goal-run limits; see 7.4. |
 | `SPECTRA_AUTONOMY_KILL` | `1` stops new goal runs and pauses starting ones. |
+| `SPECTRA_ROUTE_CRITIC` | Advisory action check; unset means disabled. |
+| `SPECTRA_MORNING_BRIEF` / `SPECTRA_INBOX_TRIAGE` | Local HH:MM; blank means off. |
+| `SPECTRA_RERANK_URL` / `SPECTRA_RERANK_KEY` / `SPECTRA_ROUTE_RERANK` | Optional memory reranker; unset keeps hybrid order. |
 | `SPECTRA_VISION_MODELS` | Reading pictures and short clips he sends. |
 | `OWNER_WHATSAPP_NUMBERS` | Who counts as you. Comma-separated digits, optional `+`. |
 | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_OWNER_ID` | The Telegram lane, if you use it. |
@@ -1730,6 +1757,9 @@ Knowing these prevents most "why didn't it work" moments.
 | Goal minutes | 30/run | `SPECTRA_RUN_MAX_MINUTES` |
 | Goal cost estimate | $0.50/run | `SPECTRA_RUN_MAX_COST_USD` |
 | All goal spend | $5/day | `SPECTRA_DAILY_RUN_SPEND_USD` |
+| Unprompted messages | 5/day | `SPECTRA_PROACTIVE_MAX_PER_DAY` |
+| Quiet hours | 22:00–07:00 | `SPECTRA_QUIET_START` / `SPECTRA_QUIET_END` |
+| Weekly routine catch-up | 180 min | `SPECTRA_ROUTINE_CATCHUP_MIN` |
 
 `/usage` shows the service caps with live spend; goal spend is in `list_runs` and `/goal`. A cost is marked unknown rather than zero when neither OpenRouter nor `SPECTRA_MODEL_PRICES` supplies a price.
 

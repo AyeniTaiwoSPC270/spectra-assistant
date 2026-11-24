@@ -1169,9 +1169,15 @@ export function BrainPage() {
 export function MissionsPage() {
   const demo = useDemo();
   const missions = useApiResource("/api/missions", { events: ["schedule", "message", "agent"] });
-  const goals = useApiResource("/api/runs", { events: ["schedule"] });
+  const goals = useApiResource("/api/runs", { events: ["schedule", "run_action"] });
+  const approvals = useApiResource("/api/run-actions?status=pending", { events: ["run_action"] });
+  const router = useApiResource("/api/router-stats", { events: ["message"] });
+  const trail = useApiResource("/api/audit-log?event=run_&limit=12", { events: ["run_action", "schedule"] });
   const [goalBusy, setGoalBusy] = useState(null);
   const goalRuns = goals.data?.runs || [];
+  const pendingRunActions = approvals.data?.items || [];
+  const routerStats = router.data || null;
+  const auditRows = trail.data?.items || [];
   const tasks = missions.data?.tasks || [];
   const runs = missions.data?.runs || [];
   const workers = missions.data?.workers || [];
@@ -1325,6 +1331,110 @@ export function MissionsPage() {
           <p className="muted">
             No goals yet. Ask her to work on something that takes several steps, or type <code>/goal</code> in chat.
           </p>
+        )}
+      </Card>
+      <Card className="connected-panel">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">Permission</div>
+            <h3>Waiting for your yes</h3>
+          </div>
+          <Badge tone={pendingRunActions.length ? "warning" : "neutral"}>{pendingRunActions.length} waiting</Badge>
+        </div>
+        <DataNotice demo={demo} loading={approvals.loading} error={approvals.error} onRetry={approvals.reload} />
+        {pendingRunActions.length ? (
+          <ul className="missions-list">
+            {pendingRunActions.map((action) => {
+              const decide = async (decision) => {
+                setGoalBusy(`action:${action.id}:${decision}`);
+                try {
+                  await apiRequest(`/api/run-actions/${action.id}/${decision}`, { method: "POST", body: "{}" });
+                  approvals.reload();
+                  goals.reload();
+                } finally {
+                  setGoalBusy(null);
+                }
+              };
+              return (
+                <li key={action.id}>
+                  <div className="missions-line">
+                    <strong>{action.action_class}</strong>
+                    <Badge tone="warning">goal #{action.run_id}</Badge>
+                  </div>
+                  <p className="muted">{action.summary}</p>
+                  {action.first_use ? <p className="muted">First action in this pre-approved class.</p> : null}
+                  {!demo ? (
+                    <div className="missions-line">
+                      <Button variant="ghost" onClick={() => decide("approve")} disabled={goalBusy === `action:${action.id}:approve`}>
+                        Approve once
+                      </Button>
+                      <Button variant="ghost" onClick={() => decide("reject")} disabled={goalBusy === `action:${action.id}:reject`}>
+                        Refuse
+                      </Button>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="muted">Nothing is waiting. A side effect outside a pre-approved class stops here until you say yes.</p>
+        )}
+      </Card>
+      <Card className="connected-panel">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">Router</div>
+            <h3>Today's narrowing</h3>
+          </div>
+          <Badge tone="neutral">{routerStats ? `${routerStats.decisions} decisions` : "off"}</Badge>
+        </div>
+        {routerStats && routerStats.decisions ? (
+          <p className="muted">
+            {routerStats.applied} turns narrowed · {routerStats.fallbacks} fell back · {routerStats.widened} widened · mean {""}
+            {routerStats.meanLatencyMs}ms · ${Number(routerStats.costUsd || 0).toFixed(4)} spent · about{" "}
+            {routerStats.toolSchemaTokensAvoidedEstimate} tool-schema tokens avoided (estimate).
+          </p>
+        ) : (
+          <p className="muted">No router route is configured, or it has not decided anything today. Unset means every turn gets every tool, as before.</p>
+        )}
+      </Card>
+      <Card className="connected-panel">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">Audit</div>
+            <h3>What runs did</h3>
+          </div>
+          <Badge tone="neutral">latest {auditRows.length}</Badge>
+        </div>
+        {auditRows.length ? (
+          <ul className="missions-list">
+            {auditRows.map((row) => {
+              let detail = {};
+              try {
+                detail = row.detail ? JSON.parse(row.detail) : {};
+              } catch {
+                detail = {};
+              }
+              return (
+                <li key={row.id}>
+                  <div className="missions-line">
+                    <strong>{row.event}</strong>
+                    <Badge tone={detail.ok === false ? "warning" : "neutral"}>{row.actor}</Badge>
+                  </div>
+                  <p className="muted">
+                    {stamp(row.ts)}
+                    {detail.tool ? ` · ${detail.tool}` : ""}
+                    {detail.action_class ? ` · ${detail.action_class}` : ""}
+                    {detail.code ? ` · ${detail.code}` : ""}
+                    {detail.state ? ` · ${detail.state}` : ""}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="muted">No run actions yet. Tool calls inside a goal leave a row here, without arguments or results.</p>
         )}
       </Card>
       <Card className="connected-panel">

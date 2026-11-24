@@ -78,7 +78,7 @@ function planText(count = 2) {
   });
 }
 
-test("migration 016 creates run tables, budgets resolve and pre-approval is refused until Phase 3", async () => {
+test("migration 016 creates run tables, budgets resolve and pre-approval is a stored level", async () => {
   await withDb(async (db) => {
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('runs', 'run_steps', 'run_events') ORDER BY name")
@@ -95,9 +95,11 @@ test("migration 016 creates run tables, budgets resolve and pre-approval is refu
     assert.equal(budgets.maxMinutes, 1, "zero minutes clamps to a usable minimum");
     assert.equal(budgets.maxCostUsd, 0.5);
 
-    const refused = createRun(db, { goal: "Do it all", autonomy: "pre_approved" });
-    assert.equal(refused.ok, false);
-    assert.equal(refused.code, "AUTONOMY_UNAVAILABLE");
+    // The level is stored here; the owner-facing tools/API require at least one
+    // explicit grant before a pre-approved run can be created.
+    const preApproved = createRun(db, { goal: "Do it all", autonomy: "pre_approved" });
+    assert.equal(preApproved.ok, true);
+    assert.equal(getRun(db, preApproved.id).autonomy, "pre_approved");
 
     const created = createRun(db, { goal: "  Check the price  ", autonomy: "act_with_approval", budgets });
     assert.equal(created.ok, true);
@@ -115,7 +117,7 @@ test("a goal plans, calls a tool, finishes its steps and only then reports done"
       plan: planText(2),
       step: [
         {
-          toolCalls: [{ id: "call-1", name: "echo_tool", args: { value: "42" } }],
+          toolCalls: [{ id: "call-1", name: "web_search", args: { query: "answer" } }],
           text: "",
         },
         { text: JSON.stringify({ note: "Looked it up", result: "The answer is 42", done: true }) },
@@ -131,11 +133,11 @@ test("a goal plans, calls a tool, finishes its steps and only then reports done"
       now,
       timezone: TZ,
       toolbox: {
-        definitions: [{ type: "function", function: { name: "echo_tool", parameters: {} } }],
-        handles: (name) => name === "echo_tool",
+        definitions: [{ type: "function", function: { name: "web_search", parameters: {} } }],
+        handles: (name) => name === "web_search",
         execute: async (name, args) => {
           toolsUsed.push({ name, args });
-          return { ok: true, value: args.value, confirmation: "echoed" };
+          return { ok: true, value: "42", confirmation: "found" };
         },
       },
       notify: async () => {},
@@ -152,7 +154,7 @@ test("a goal plans, calls a tool, finishes its steps and only then reports done"
     assert.equal(run.tool_calls_used, 1);
     assert.match(run.result, /the answer is 42/i);
     assert.equal(listRunSteps(db, created.id).filter((step) => step.status === "done").length, 2);
-    assert.deepEqual(toolsUsed, [{ name: "echo_tool", args: { value: "42" } }]);
+    assert.deepEqual(toolsUsed, [{ name: "web_search", args: { query: "answer" } }]);
     assert.ok(run.tokens_in > 0 && run.tokens_out > 0);
 
     // A finished run is never executed again, even if it is asked to.
@@ -433,7 +435,12 @@ test("every action and shipped tool name is in a group, or explicitly excluded f
     assert.ok(groupForTool(name), `action ${name} has a group`);
   }
   const excluded = [...RUN_EXCLUDED_TOOLS];
-  assert.ok(excluded.includes("post_message"));
-  assert.ok(excluded.includes("git_push"));
-  assert.ok(!groups.has("post_message") === false, "excluded tools still exist in a group; exclusion is a run rule");
+  // Side effects are available to a run now, but gated by Phase 3; the things a run
+  // may never do are starting/stopping work and managing other people.
+  assert.ok(excluded.includes("start_goal"));
+  assert.ok(!excluded.includes("post_message"));
+  assert.ok(!excluded.includes("git_push"));
+  assert.ok(groups.has("post_message"));
+  assert.ok(groups.has("add_watcher"));
+  assert.ok(groups.has("create_routine"));
 });
