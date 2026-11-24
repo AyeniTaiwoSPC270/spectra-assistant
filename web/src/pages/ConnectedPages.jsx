@@ -18,6 +18,9 @@ const TASKS = [
   ["docs", "Documents"],
   ["actions", "Actions"],
   ["initiative", "Initiative"],
+  ["router", "Tool router"],
+  ["plan", "Goal planning"],
+  ["step", "Goal steps"],
 ];
 
 function Header({ eyebrow, title, description, action }) {
@@ -1166,6 +1169,9 @@ export function BrainPage() {
 export function MissionsPage() {
   const demo = useDemo();
   const missions = useApiResource("/api/missions", { events: ["schedule", "message", "agent"] });
+  const goals = useApiResource("/api/runs", { events: ["schedule"] });
+  const [goalBusy, setGoalBusy] = useState(null);
+  const goalRuns = goals.data?.runs || [];
   const tasks = missions.data?.tasks || [];
   const runs = missions.data?.runs || [];
   const workers = missions.data?.workers || [];
@@ -1240,6 +1246,85 @@ export function MissionsPage() {
           </ul>
         ) : (
           <p className="muted">Nothing is mid-run. One long job at a time, on purpose.</p>
+        )}
+      </Card>
+      <Card className="connected-panel">
+        <div className="section-heading">
+          <div>
+            <div className="eyebrow">Goals</div>
+            <h3>Long-running work</h3>
+          </div>
+          <Badge tone={goalRuns.some((run) => ["queued", "running"].includes(run.state)) ? "positive" : "neutral"}>
+            {goalRuns.length} shown
+          </Badge>
+        </div>
+        <DataNotice demo={demo} loading={goals.loading} error={goals.error} onRetry={goals.reload} />
+        {goalRuns.length ? (
+          <ul className="missions-list">
+            {goalRuns.map((run) => {
+              const act = async (action) => {
+                setGoalBusy(`${run.id}:${action}`);
+                try {
+                  await apiRequest(`/api/runs/${run.id}/${action}`, { method: "POST" });
+                  goals.reload();
+                } finally {
+                  setGoalBusy(null);
+                }
+              };
+              const open = ["queued", "running"].includes(run.state);
+              return (
+                <li key={run.id}>
+                  <div className="missions-line">
+                    <strong>{run.goal}</strong>
+                    <Badge
+                      tone={run.state === "done" ? "positive" : "neutral"}
+                    >
+                      {run.state}
+                    </Badge>
+                  </div>
+                  <p className="muted">
+                    {run.steps_total ? `${run.steps_done}/${run.steps_total} steps` : "planning"}
+                    {run.current ? ` · now: ${run.current}` : ""}
+                    {run.plan ? ` · ${run.plan}` : ""}
+                    {run.cost_usd !== null && run.cost_usd !== undefined ? ` · $${Number(run.cost_usd).toFixed(4)}` : ""}
+                    {run.failure ? ` · stopped: ${run.failure}` : ""}
+                  </p>
+                  {!demo && (open || run.state === "paused") ? (
+                    <div className="missions-line">
+                      {open ? (
+                        <Button
+                          variant="ghost"
+                          onClick={() => act("pause")}
+                          disabled={goalBusy === `${run.id}:pause`}
+                        >
+                          Pause
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          onClick={() => act("resume")}
+                          disabled={goalBusy === `${run.id}:resume`}
+                        >
+                          Resume
+                        </Button>
+                      )}
+                      <Button
+                        variant="ghost"
+                        onClick={() => act("cancel")}
+                        disabled={goalBusy === `${run.id}:cancel`}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="muted">
+            No goals yet. Ask her to work on something that takes several steps, or type <code>/goal</code> in chat.
+          </p>
         )}
       </Card>
       <Card className="connected-panel">

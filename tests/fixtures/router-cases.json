@@ -1,0 +1,104 @@
+[
+  {
+    "message": "what's the weather in Lagos today?",
+    "groups": ["web"],
+    "mode": "chat"
+  },
+  {
+    "message": "find me three flights to Nairobi next Friday and compare the prices",
+    "groups": ["web"],
+    "mode": "chat"
+  },
+  {
+    "message": "research the new CBN crypto rules and write me a brief with sources",
+    "groups": ["web", "files"],
+    "mode": "task"
+  },
+  {
+    "message": "read my last email from Tunde and draft a reply",
+    "groups": ["email"],
+    "mode": "chat"
+  },
+  {
+    "message": "what's on my calendar tomorrow?",
+    "groups": ["calendar"],
+    "mode": "chat"
+  },
+  {
+    "message": "remind me to call my mum on Sunday at 6pm",
+    "groups": ["calendar"],
+    "mode": "chat"
+  },
+  {
+    "message": "every morning at 8 send me a summary of the group chat",
+    "groups": ["tasks", "messaging"],
+    "mode": "task"
+  },
+  {
+    "message": "post 'we're live' in the product group",
+    "groups": ["messaging"],
+    "mode": "chat"
+  },
+  {
+    "message": "open the dashboard page and screenshot what the pricing section looks like",
+    "groups": ["browser"],
+    "mode": "chat"
+  },
+  {
+    "message": "run the tests in the repo and tell me which ones fail",
+    "groups": ["shell", "git"],
+    "mode": "chat"
+  },
+  {
+    "message": "commit the work on a new branch and show me the diff",
+    "groups": ["git"],
+    "mode": "chat"
+  },
+  {
+    "message": "draw me a poster for the launch, dark and minimal",
+    "groups": ["media"],
+    "mode": "chat"
+  },
+  {
+    "message": "make a short calm piano loop for the video",
+    "groups": ["media"],
+    "mode": "chat"
+  },
+  {
+    "message": "remember that I prefer meetings before noon",
+    "groups": [],
+    "mode": "chat"
+  },
+  {
+    "message": "from now on answer me in fewer words",
+    "groups": ["memory_admin"],
+    "mode": "chat"
+  },
+  {
+    "message": "who are the guests waiting for my approval?",
+    "groups": ["guest"],
+    "mode": "chat"
+  },
+  {
+    "message": "work out whether the new generator is cheaper than the old one over two years, and write it up",
+    "groups": ["web", "files"],
+    "mode": "goal"
+  },
+  {
+    "message": "look into the best laptop under 900k naira, check three reviews and tell me what you'd pick",
+    "groups": ["web"],
+    "mode": "goal"
+  },
+  {
+    "message": "thanks",
+    "groups": [],
+    "mode": "chat",
+    "skip": true
+  },
+  {
+    "message": "/status",
+    "groups": [],
+    "mode": "chat",
+    "skip": true
+  }
+]

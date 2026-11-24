@@ -1,0 +1,439 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc.js";
+import timezonePlugin from "dayjs/plugin/timezone.js";
+import { openSpectraDb } from "../lib/spectra/db.js";
+import { actionSchemas } from "../lib/spectra/actions.js";
+import { createRunManager, RUN_EXCLUDED_TOOLS } from "../lib/spectra/runner.js";
+import {
+  cancelRun,
+  createRun,
+  getRun,
+  listRunSteps,
+  markInterrupted,
+  pauseRun,
+  recordUsage,
+  resolveBudgets,
+  resumeRun,
+} from "../lib/spectra/runs.js";
+import { createRunTools } from "../lib/spectra/runTools.js";
+import { estimateCostUsd } from "../lib/spectra/usage.js";
+import { filterTools, groupForTool, TOOL_GROUPS } from "../lib/spectra/toolGroups.js";
+import { confidentEnough, routeTurn, routerEnabled, shouldRoute } from "../lib/spectra/router.js";
+import { handleDirectCommand } from "../lib/spectra/commands.js";
+
+dayjs.extend(utc);
+dayjs.extend(timezonePlugin);
+
+const TZ = "Africa/Lagos";
+
+async function withDb(run) {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-runs-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  try {
+    await run(db);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function clockAt(value) {
+  const clock = { value };
+  const now = () => clock.value;
+  now.clock = clock;
+  return now;
+}
+
+/**
+ * A provider with a scripted answer per task. The verifier and a step share the same
+ * task name, so the fake looks at the prompt rather than pretending the runner does.
+ */
+function fakeProvider(scripts) {
+  const calls = [];
+  return {
+    calls,
+    async generate(request) {
+      calls.push(request);
+      const isVerify = String(request.messages?.[0]?.content || "").startsWith("You are checking a finished job");
+      const key = isVerify ? "verify" : request.task;
+      const entry = scripts[key];
+      const next = Array.isArray(entry) ? entry.shift() : entry;
+      if (next === undefined) throw new Error(`No scripted answer for ${key}`);
+      if (typeof next === "string")
+        return { text: next, toolCalls: [], model: "fake/model", usage: { prompt_tokens: 100, completion_tokens: 50 } };
+      return { toolCalls: [], usage: { prompt_tokens: 100, completion_tokens: 50 }, model: "fake/model", ...next };
+    },
+  };
+}
+
+function planText(count = 2) {
+  return JSON.stringify({
+    summary: "Two small steps",
+    steps: Array.from({ length: count }, (_, index) => ({ title: `Step ${index + 1}`, instruction: `Do part ${index + 1}` })),
+  });
+}
+
+test("migration 016 creates run tables, budgets resolve and pre-approval is refused until Phase 3", async () => {
+  await withDb(async (db) => {
+    const tables = db
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('runs', 'run_steps', 'run_events') ORDER BY name")
+      .all()
+      .map((row) => row.name);
+    assert.deepEqual(tables, ["run_events", "run_steps", "runs"]);
+
+    const budgets = resolveBudgets(
+      { SPECTRA_RUN_MAX_STEPS: "12", SPECTRA_RUN_MAX_MODEL_CALLS: "9999", SPECTRA_RUN_MAX_MINUTES: "0" },
+      {},
+    );
+    assert.equal(budgets.maxSteps, 12);
+    assert.equal(budgets.maxModelCalls, 500, "an absurd cap is clamped, not accepted");
+    assert.equal(budgets.maxMinutes, 1, "zero minutes clamps to a usable minimum");
+    assert.equal(budgets.maxCostUsd, 0.5);
+
+    const refused = createRun(db, { goal: "Do it all", autonomy: "pre_approved" });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.code, "AUTONOMY_UNAVAILABLE");
+
+    const created = createRun(db, { goal: "  Check the price  ", autonomy: "act_with_approval", budgets });
+    assert.equal(created.ok, true);
+    const run = getRun(db, created.id);
+    assert.equal(run.goal, "Check the price");
+    assert.equal(run.state, "queued");
+    assert.equal(run.budgets.maxSteps, 12);
+  });
+});
+
+test("a goal plans, calls a tool, finishes its steps and only then reports done", async () => {
+  await withDb(async (db) => {
+    const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));
+    const provider = fakeProvider({
+      plan: planText(2),
+      step: [
+        {
+          toolCalls: [{ id: "call-1", name: "echo_tool", args: { value: "42" } }],
+          text: "",
+        },
+        { text: JSON.stringify({ note: "Looked it up", result: "The answer is 42", done: true }) },
+        { text: JSON.stringify({ note: "Wrote it down", result: "Saved the note", done: true }) },
+      ],
+      verify: JSON.stringify({ goalMet: true, report: "Checked: the answer is 42.", achieved: ["found 42"], unverified: [] }),
+    });
+    const toolsUsed = [];
+    const manager = createRunManager({
+      db,
+      provider,
+      env: { SPECTRA_RUN_UPDATE_MINUTES: "0" },
+      now,
+      timezone: TZ,
+      toolbox: {
+        definitions: [{ type: "function", function: { name: "echo_tool", parameters: {} } }],
+        handles: (name) => name === "echo_tool",
+        execute: async (name, args) => {
+          toolsUsed.push({ name, args });
+          return { ok: true, value: args.value, confirmation: "echoed" };
+        },
+      },
+      notify: async () => {},
+    });
+
+    const created = createRun(db, { goal: "Find the answer", now, budgets: resolveBudgets({}) });
+    const result = await manager.runOnce(created.id);
+
+    assert.equal(result, true);
+    const run = getRun(db, created.id);
+    assert.equal(run.state, "done");
+    assert.equal(run.plan_summary, "Two small steps");
+    assert.equal(run.steps_used, 2);
+    assert.equal(run.tool_calls_used, 1);
+    assert.match(run.result, /the answer is 42/i);
+    assert.equal(listRunSteps(db, created.id).filter((step) => step.status === "done").length, 2);
+    assert.deepEqual(toolsUsed, [{ name: "echo_tool", args: { value: "42" } }]);
+    assert.ok(run.tokens_in > 0 && run.tokens_out > 0);
+
+    // A finished run is never executed again, even if it is asked to.
+    assert.equal(await manager.runOnce(created.id), null);
+  });
+});
+
+test("verification that does not confirm the goal fails the run instead of claiming success", async () => {
+  await withDb(async (db) => {
+    const provider = fakeProvider({
+      plan: planText(1),
+      step: [{ text: JSON.stringify({ note: "Tried", result: "", done: true }) }],
+      verify: JSON.stringify({
+        goalMet: false,
+        report: "The price was never found.",
+        achieved: [],
+        unverified: ["current price"],
+      }),
+    });
+    const sent = [];
+    const manager = createRunManager({
+      db,
+      provider,
+      env: {},
+      now: Date.UTC(2026, 10, 24, 9, 0),
+      toolbox: { definitions: [], handles: () => false, execute: async () => ({}) },
+      notify: async (text) => sent.push(text),
+    });
+    const created = createRun(db, { goal: "Find the price", now: Date.UTC(2026, 10, 24, 9, 0) });
+    assert.equal(await manager.runOnce(created.id), false);
+    const run = getRun(db, created.id);
+    assert.equal(run.state, "failed");
+    assert.match(run.failure_reason, /verification/);
+    assert.ok(sent.some((text) => /couldn't finish/i.test(text)));
+  });
+});
+
+test("a model-call budget pauses the run in place instead of failing it", async () => {
+  await withDb(async (db) => {
+    const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));
+    const provider = fakeProvider({ plan: planText(3) });
+    const sent = [];
+    const manager = createRunManager({
+      db,
+      provider,
+      env: {},
+      now,
+      toolbox: { definitions: [], handles: () => false, execute: async () => ({}) },
+      notify: async (text) => sent.push(text),
+    });
+    const created = createRun(db, {
+      goal: "A job with no model room",
+      now: now(),
+      budgets: { ...resolveBudgets({}), maxModelCalls: 1 },
+    });
+    await manager.runOnce(created.id);
+    const run = getRun(db, created.id);
+    assert.equal(run.state, "paused");
+    assert.match(run.failure_reason, /MAX_MODEL_CALLS/);
+    assert.ok(sent.some((text) => /Paused/.test(text)));
+
+    // A paused run has spent its clock whether or not it is resumed early.
+    const resumed = resumeRun(db, created.id, now());
+    assert.equal(resumed.ok, true);
+    assert.equal(getRun(db, created.id).state, "queued");
+  });
+});
+
+test("a run interrupted mid-step is recovered at that step and is not run twice at once", async () => {
+  await withDb(async (db) => {
+    const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));
+    const created = createRun(db, { goal: "Recover me", now: now() });
+    db.prepare(
+      "INSERT INTO run_steps(run_id, seq, title, instruction, status, started_at) VALUES (?, 1, 'One', 'Do one', 'active', ?)",
+    ).run(created.id, now());
+    db.prepare("UPDATE runs SET state = 'running', heartbeat_at = ? WHERE id = ?").run(now() - 10 * 60_000, created.id);
+
+    db.prepare("UPDATE runs SET heartbeat_at = ? WHERE id = ?").run(now(), created.id);
+    assert.equal(markInterrupted(db, created.id, now()), null, "a fresh run is not stolen from its worker");
+    db.prepare("UPDATE runs SET heartbeat_at = ? WHERE id = ?").run(now() - 3 * 60 * 60_000, created.id);
+    assert.ok(markInterrupted(db, created.id, now()));
+    assert.equal(getRun(db, created.id).state, "queued");
+    assert.equal(listRunSteps(db, created.id)[0].status, "pending");
+
+    const provider = fakeProvider({
+      plan: planText(1),
+      step: [{ text: JSON.stringify({ note: "Done after the crash", result: "kept", done: true }) }],
+      verify: JSON.stringify({ goalMet: true, report: "Recovered and finished.", achieved: ["kept"], unverified: [] }),
+    });
+    const manager = createRunManager({
+      db,
+      provider,
+      env: {},
+      now,
+      toolbox: { definitions: [], handles: () => false, execute: async () => ({}) },
+      notify: async () => {},
+    });
+    await manager.tick();
+    // tick starts runs in the background; wait for this one to settle.
+    for (let i = 0; i < 50 && !["done", "failed", "paused"].includes(getRun(db, created.id).state); i += 1)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(getRun(db, created.id).state, "done");
+  });
+});
+
+test("the kill switch and the owner controls all stop starting new work", async () => {
+  await withDb(async (db) => {
+    const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));
+    const provider = fakeProvider({});
+    const manager = createRunManager({
+      db,
+      provider,
+      env: { SPECTRA_AUTONOMY_KILL: "1" },
+      now,
+      toolbox: { definitions: [], handles: () => false, execute: async () => ({}) },
+      notify: async () => {},
+    });
+    const created = createRun(db, { goal: "Never starts", now: now() });
+    const tick = await manager.tick();
+    assert.equal(tick.started, 0);
+    assert.equal(getRun(db, created.id).state, "queued");
+
+    const paused = pauseRun(db, created.id, now());
+    assert.equal(paused.ok, true, "a queued goal can be paused before it starts");
+    assert.equal(cancelRun(db, created.id, now()).ok, true);
+    assert.equal(cancelRun(db, created.id, now()).ok, false);
+    assert.equal(getRun(db, created.id).state, "cancelled");
+  });
+});
+
+test("run tools start a goal, list it, and refuse to resume past the deadline", async () => {
+  await withDb(async (db) => {
+    const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));
+    const manager = { tick: async () => {} };
+    const tools = createRunTools({ db, manager, env: {}, now });
+    const started = await tools.execute("start_goal", { goal: "Compare three options", max_steps: 10 });
+    assert.equal(started.ok, true);
+    assert.match(started.confirmation, /Started goal #/);
+    const listed = await tools.execute("list_runs", {});
+    assert.equal(listed.runs.length, 1);
+    assert.equal(listed.runs[0].state, "queued");
+
+    const paused = await tools.execute("pause_run", { id: started.id });
+    assert.equal(paused.ok, true, "a queued goal can be paused before it starts");
+
+    db.prepare("UPDATE runs SET deadline_at = ? WHERE id = ?").run(now() - 1, started.id);
+    db.prepare("UPDATE runs SET state = 'paused' WHERE id = ?").run(started.id);
+    const resumed = await tools.execute("resume_run", { id: started.id });
+    assert.equal(resumed.ok, false);
+    assert.equal(resumed.code, "RUN_OUT_OF_TIME");
+  });
+});
+
+test("/goal starts, lists and stops a run without a model call", async () => {
+  await withDb(async (db) => {
+    const now = Date.UTC(2026, 10, 24, 9, 0);
+    const started = await handleDirectCommand({ command: "goal", args: ["check", "the", "roof"], db, now, timezone: TZ });
+    assert.match(started, /Started goal #1/);
+    const listed = await handleDirectCommand({ command: "goal", args: [], db, now, timezone: TZ });
+    assert.match(listed, /#1/);
+    assert.match(listed, /check the roof/);
+    const paused = await handleDirectCommand({ command: "goal", args: ["pause", "1"], db, now, timezone: TZ });
+    assert.match(paused, /Paused goal #1/);
+    const cancelled = await handleDirectCommand({ command: "goal", args: ["cancel", "1"], db, now, timezone: TZ });
+    assert.match(cancelled, /Cancelled goal #1/);
+  });
+});
+
+test("cost is real when reported, estimated from the price table, and honestly unknown otherwise", () => {
+  const prices = { SPECTRA_MODEL_PRICES: JSON.stringify({ "cheap/model": { in: 1, out: 2 } }) };
+  assert.equal(estimateCostUsd("cheap/model", { prompt_tokens: 1_000_000, completion_tokens: 500_000 }, prices), 2);
+  assert.equal(estimateCostUsd("unknown/model", { prompt_tokens: 10, completion_tokens: 10 }, prices), null);
+  assert.equal(estimateCostUsd("cheap/model", { prompt_tokens: 1 }, prices), null);
+});
+
+test("recordUsage prefers a reported charge and marks the total unknown when a price is missing", async () => {
+  await withDb(async (db) => {
+    const first = createRun(db, { goal: "Cost one" });
+    createRun(db, { goal: "Cost two" });
+    recordUsage(db, first.id, { model: "paid/model", usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.0123 } }, {});
+    let run = db.prepare("SELECT * FROM runs WHERE id = ?").get(first.id);
+    assert.equal(Number(run.cost_usd.toFixed(4)), 0.0123);
+    assert.equal(run.cost_known, 1);
+
+    recordUsage(db, first.id, { model: "unpriced/model", usage: { prompt_tokens: 10, completion_tokens: 5 } }, {});
+    run = db.prepare("SELECT * FROM runs WHERE id = ?").get(first.id);
+    assert.equal(run.cost_known, 0);
+  });
+});
+
+test("the router is off until a route exists, and can be forced on or off", () => {
+  assert.equal(routerEnabled(null, {}), false);
+  assert.equal(routerEnabled(null, { SPECTRA_ROUTE_ROUTER: "openai/gpt-4o-mini" }), true);
+  assert.equal(routerEnabled(null, { SPECTRA_ROUTER: "on" }), true);
+  assert.equal(routerEnabled(null, { SPECTRA_ROUTE_ROUTER: "openai/gpt-4o-mini", SPECTRA_ROUTER: "off" }), false);
+  const db = {
+    prepare: () => ({ get: () => ({ models: '["router/model"]' }) }),
+  };
+  assert.equal(routerEnabled(db, {}), true);
+});
+
+test("router decisions are strict, skip trivial turns, and fail open on any error", async () => {
+  assert.equal(shouldRoute("/status"), false);
+  assert.equal(shouldRoute("yes 12"), false);
+  assert.equal(shouldRoute("thanks"), false);
+  assert.equal(shouldRoute("compare the price of rice in Lagos and Abuja"), true);
+
+  const db = { prepare: () => ({ run: () => {} }) };
+  const ok = await routeTurn({
+    db,
+    text: "compare rice prices",
+    provider: {
+      generate: async () => ({
+        text: JSON.stringify({
+          needsTools: true,
+          toolGroups: ["web"],
+          modelTier: "cheap",
+          mode: "chat",
+          risk: "low",
+          reason: "needs current prices",
+          confidence: 0.9,
+        }),
+        model: "router/model",
+      }),
+    },
+  });
+  assert.deepEqual(ok.decision.toolGroups, ["web"]);
+  assert.equal(confidentEnough(ok.decision, { SPECTRA_ROUTER_MIN_CONFIDENCE: "0.8" }), true);
+  assert.equal(confidentEnough(ok.decision, { SPECTRA_ROUTER_MIN_CONFIDENCE: "0.95" }), false);
+
+  const invalid = await routeTurn({
+    db,
+    text: "compare rice prices",
+    provider: { generate: async () => ({ text: '{"needsTools":true,"toolGroups":["everything"]}' }) },
+  });
+  assert.equal(invalid.decision, null);
+  assert.match(invalid.code, /ROUTER/);
+
+  const broken = await routeTurn({
+    db,
+    text: "compare rice prices",
+    provider: {
+      generate: async () => {
+        throw Object.assign(new Error("no route"), { code: "NO_MODEL_CONFIGURED" });
+      },
+    },
+  });
+  assert.equal(broken.decision, null);
+  assert.equal(broken.code, "NO_MODEL_CONFIGURED");
+});
+
+test("the narrow turn keeps core tools, adds only chosen groups, and never drops an unmapped tool silently", () => {
+  const tools = [
+    { function: { name: "remember" } },
+    { function: { name: "set_instruction" } },
+    { function: { name: "web_search" } },
+    { function: { name: "run_command" } },
+    { function: { name: "unmapped_tool" } },
+    { function: { name: "server__read" } },
+  ];
+  const kept = filterTools(tools, { needsTools: true, toolGroups: ["web", "mcp"] });
+  assert.deepEqual(
+    kept.map((tool) => tool.function.name),
+    ["remember", "set_instruction", "web_search", "server__read"],
+  );
+  const none = filterTools(tools, { needsTools: false, toolGroups: [] });
+  assert.deepEqual(
+    none.map((tool) => tool.function.name),
+    ["remember", "set_instruction"],
+  );
+  assert.equal(groupForTool("server__write"), "mcp");
+  assert.equal(groupForTool("not_a_tool"), null);
+});
+
+test("every action and shipped tool name is in a group, or explicitly excluded from runs", () => {
+  const groups = new Set(Object.values(TOOL_GROUPS).flat());
+  for (const name of Object.keys(actionSchemas)) {
+    assert.ok(groupForTool(name), `action ${name} has a group`);
+  }
+  const excluded = [...RUN_EXCLUDED_TOOLS];
+  assert.ok(excluded.includes("post_message"));
+  assert.ok(excluded.includes("git_push"));
+  assert.ok(!groups.has("post_message") === false, "excluded tools still exist in a group; exclusion is a run rule");
+});

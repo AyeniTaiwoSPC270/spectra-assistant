@@ -20,6 +20,23 @@ If a provider token or API key may have been exposed, revoke/rotate it with that
 
 ## OpenRouter configuration
 
+## Goal runs and the tool router
+
+Goal runs are opt-in per request: nothing starts one until the owner asks (`/goal`, the
+`start_goal` tool, or the Missions page). Limits are in `config.env`
+(`SPECTRA_RUN_MAX_*`, `SPECTRA_DAILY_RUN_SPEND_USD`, `SPECTRA_RUN_CONCURRENCY`) and are
+stored on each run at creation. A run that reaches a limit is **paused**, not failed, and
+keeps its original deadline. `SPECTRA_AUTONOMY_KILL=1` stops new runs and pauses a
+starting one; remove it and restart to re-enable. A run never gets messaging, spending,
+push or scheduling tools in Phase 1.
+
+The tool router is opt-in and fail-open: with `SPECTRA_ROUTE_ROUTER` blank (and no
+dashboard route) no routing call is made at all. Once a route exists, any failure keeps
+the full tool list; `SPECTRA_ROUTER=off` disables it outright.
+`SPECTRA_MODEL_PRICES` is only used when OpenRouter does not report a real per-call
+cost; an unpriced model makes a run's spend a lower bound, not zero. See
+`docs/AUTONOMY.md` for the state machine and the eval script.
+
 Set `OPENROUTER_API_KEY` only in the server's ignored `config.env`. Leave all `SPECTRA_ROUTE_*` entries empty until the owner chooses model IDs; an empty route is expected to fail safely with a no-model-configured response. `PROVIDER_TIMEOUT_MS` bounds each provider call and `PROVIDER_MAX_RETRIES` controls retries per model before the configured fallback model is tried. Never paste the API key into chat or commit it.
 
 ## Memory and context

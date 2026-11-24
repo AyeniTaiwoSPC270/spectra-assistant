@@ -419,6 +419,31 @@ A task is a **rule** (when it runs), an **instruction** (what she does each time
 **Takes** — `id`.
 **Can fail when** — `TASK_UNKNOWN`; `NOTHING_TO_SEND` when the result was already sent or the task has not finished — sending twice is refused rather than repeating it in a group.
 
+### Goal runs
+
+A goal is work you asked for that takes several steps and outlives one turn. It plans, works through ordered steps, and ends with a check against the goal — a step saying it did something is not proof. The run is persisted, so a restart resumes at the next unfinished step. Every run has hard limits on steps, model calls, tool calls, minutes and estimated cost; reaching one pauses it in place. A run can read the web, your files, mail and the machine, but it cannot message anyone, spend money, push code, schedule work or start another run.
+
+#### `start_goal` — Start a long job
+**What it does** — Creates a queued goal; the runner plans it and begins on the next tick. It reports progress and a final verified result.
+**Say it like** — "Work out whether the new generator is cheaper over two years and write it up." · "Look into the best laptop under 900k naira, check three reviews and tell me what you'd pick."
+**Takes** — `goal` (1–2,000, including what done looks like), optional `autonomy` (`observe`, `draft`, `act_with_approval`; default `act_with_approval`), optional `max_steps` and `max_minutes` (only ever lower than the operator's caps).
+**Can fail when** — `GOAL_EMPTY`, `GOAL_TOO_LONG`, `AUTONOMY_UNAVAILABLE` (pre-approval is not implemented yet), `AUTONOMY_OFF` (kill switch).
+**Notes** — Saying a goal has *started* is correct. Claiming any result before the verifier has run is not.
+
+#### `list_runs` — What has been started
+**What it does** — Lists open goal runs and anything that ended in the last day: state, plan, step progress, cost and reason it stopped.
+**Takes** — Nothing.
+
+#### `run_status` — One goal in detail
+**What it does** — Reads one run's plan, each step and its result, budget use and recent events.
+**Takes** — `id`, optional `events` (0–40).
+**Can fail when** — `RUN_UNKNOWN`.
+
+#### `pause_run` / `resume_run` / `cancel_run` — Stop, continue, end
+**What they do** — Pause at the next safe point (the run keeps its place), resume from the next unfinished step, or cancel for good. A paused run keeps its original deadline, so pausing does not buy more time.
+**Takes** — `id`.
+**Can fail when** — `RUN_UNKNOWN`; resume can fail with `RUN_OUT_OF_TIME`, and cancel refuses a run that is already closed.
+
 ---
 
 ## Part III — Tools by category (continued)
@@ -1613,6 +1638,10 @@ Spectra degrades honestly: a tool whose key is missing is simply not offered, an
 | `SPECTRA_ROUTE_SUMMARIZE` | `/summarize` and chat summaries. |
 | `SPECTRA_ROUTE_CHECKIN` | Scheduled check-ins. |
 | `SPECTRA_ROUTE_INITIATIVE` | Her own first messages; blank falls back to the chat route. |
+| `SPECTRA_ROUTE_ROUTER` | The tool router; blank falls back to chat. |
+| `SPECTRA_ROUTE_PLAN` / `SPECTRA_ROUTE_STEP` | Goal planning and steps; blank falls back to chat. |
+| `SPECTRA_RUN_*`, `SPECTRA_DAILY_RUN_SPEND_USD` | Goal-run limits; see 7.4. |
+| `SPECTRA_AUTONOMY_KILL` | `1` stops new goal runs and pauses starting ones. |
 | `SPECTRA_VISION_MODELS` | Reading pictures and short clips he sends. |
 | `OWNER_WHATSAPP_NUMBERS` | Who counts as you. Comma-separated digits, optional `+`. |
 | `TELEGRAM_BOT_TOKEN` + `TELEGRAM_OWNER_ID` | The Telegram lane, if you use it. |
@@ -1695,8 +1724,14 @@ Knowing these prevents most "why didn't it work" moments.
 | Scrapes | 200/month | `APIFY_MONTHLY_RUN_CAP` |
 | Pictures | 60/month | `IMAGE_MONTHLY_CAP` |
 | Voice notes | 100/day | `GROQ_TTS_DAILY_CAP` |
+| Goal steps | 25/run | `SPECTRA_RUN_MAX_STEPS` |
+| Goal model calls | 60/run | `SPECTRA_RUN_MAX_MODEL_CALLS` |
+| Goal tool calls | 75/run | `SPECTRA_RUN_MAX_TOOL_CALLS` |
+| Goal minutes | 30/run | `SPECTRA_RUN_MAX_MINUTES` |
+| Goal cost estimate | $0.50/run | `SPECTRA_RUN_MAX_COST_USD` |
+| All goal spend | $5/day | `SPECTRA_DAILY_RUN_SPEND_USD` |
 
-`/usage` shows all three with live spend.
+`/usage` shows the service caps with live spend; goal spend is in `list_runs` and `/goal`. A cost is marked unknown rather than zero when neither OpenRouter nor `SPECTRA_MODEL_PRICES` supplies a price.
 
 ### 7.5 Scheduled tasks
 
@@ -1725,7 +1760,7 @@ Use this when you know what you want but not what it is called.
 `remember` · `remember_person_fact` · `remember_lesson` · `/memories` · `/forget` · `add_reminder` · `cancel_reminder` · `add_event` · `agenda` · `/reminders` · `/events`
 
 ### "I want something done on a schedule, or a long job run for me"
-`schedule_task` · `list_tasks` · `manage_task` · `send_task_result`
+`schedule_task` · `list_tasks` · `manage_task` · `send_task_result` · `start_goal` · `list_runs` · `run_status` · `pause_run` · `resume_run` · `cancel_run`
 
 ### "I want to get something done"
 `add_goal` · `complete_goal` · `drop_goal` · `add_win` · `/goals` · `/wins` · `/done` · `agenda`
