@@ -44,6 +44,12 @@ test("messages that could be out of date are searched, chat is not", () => {
     // The awards-season answer she gave from memory was a nominees list a year old.
     "who do you think is deserving of GOTY",
     "who got nominated for game of the year",
+    // The captured bad answer was a leadership change stated as fact: a role is exactly
+    // what changes between training data and today.
+    "who is the ceo of nvidia",
+    "who became the coach of chelsea",
+    "did the minister resign as governor",
+    "Daily AI news. Summarise today's AI headlines.",
   ];
   for (const text of stale) assert.equal(looksTimeSensitive(text), true, text);
   const chatOnly = [
@@ -60,6 +66,8 @@ test("messages that could be out of date are searched, chat is not", () => {
     "read https://example.com/today and tell me what it says",
     "thank you",
     "i'm tired today",
+    "who is your owner",
+    "my manager said hello",
   ];
   for (const text of chatOnly) assert.equal(looksTimeSensitive(text), false, text);
 });
