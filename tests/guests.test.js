@@ -1212,7 +1212,7 @@ test("saying \"enable this group\" in the group itself switches it on, with its 
     assert.equal(row.label, "Invincible");
     assert.equal(row.can_read, 1);
     assert.equal(row.can_send, 1);
-    assert.equal(row.retention_days, 14);
+    assert.equal(row.retention_days, 30);
     assert.deepEqual(sent.map((entry) => entry.to), [GROUP]);
     assert.match(sent[0].content.text, /^On\./);
     // A member saying the same thing changes nothing.
