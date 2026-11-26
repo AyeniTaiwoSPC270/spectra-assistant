@@ -1508,3 +1508,65 @@ test("read_chat needs a chat when he asks from outside one", async () => {
     assert.equal(result.code, "CHAT_REQUIRED");
   });
 });
+
+test("a tagged member at the cap gets one flat line and then silence, with no model call", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-guest-cap-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  allowGroup(db, GROUP);
+  for (let index = 0; index < 15; index += 1)
+    db.prepare("INSERT INTO group_outbound(chat_jid, member_jid, kind, ts) VALUES (?, ?, 'reply', ?)")
+      .run(GROUP, TUNDE, Date.now() - 1000 - index);
+  const sent = [];
+  const sock = {
+    user: { id: "2349135302482:1@s.whatsapp.net", lid: "29584456204522:1@lid" },
+    async sendMessage(to, content) {
+      sent.push({ to, content });
+      return { key: { id: `out-${sent.length}` } };
+    },
+  };
+  const lanes = [];
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967" },
+    provider: {
+      async generate(request) {
+        lanes.push(request.lane);
+        return { text: "should never be used", toolCalls: [] };
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "cap-1", fromMe: false, remoteJid: GROUP, participant: TUNDE },
+        pushName: "Tunde",
+        message: { extendedTextMessage: { text: "Spectra, one more question", contextInfo: {} } },
+      }),
+      true,
+    );
+    assert.deepEqual(lanes, [], "a capped member must not cost a model call");
+    assert.equal(sent.length, 1);
+    assert.match(sent[0].content.text, /sit this one out/);
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS n FROM group_outbound WHERE chat_jid = ? AND kind = 'cooldown'").get(GROUP).n,
+      1,
+    );
+    assert.equal(
+      await onWhatsAppMessage(sock, {
+        key: { id: "cap-2", fromMe: false, remoteJid: GROUP, participant: TUNDE },
+        pushName: "Tunde",
+        message: { extendedTextMessage: { text: "Spectra?", contextInfo: {} } },
+      }),
+      true,
+    );
+    assert.equal(sent.length, 1, "the cooldown line is said once, not on every message");
+    assert.deepEqual(lanes, []);
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
