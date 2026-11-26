@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import { chat } from "../lib/spectra/brain.js";
+import { remember } from "../lib/spectra/memory.js";
 import {
   assessFreshness,
   buildSearchQuery,
@@ -420,6 +421,30 @@ test("a model pass search is the one that actually runs in the owner turn", asyn
       assert.match(requests[1].messages.map((message) => message.content).join("\n"), /412 billion dollars/);
       assert.deepEqual(result.grounding, { query: "Nigeria GDP 2026", results: 1 });
     });
+  });
+});
+
+test("a stale volatile memory is aged in the prompt and forces a check", async () => {
+  await withBrain(async (db) => {
+    const now = Date.UTC(2026, 10, 24, 9);
+    remember(db, "He uses an iPhone 15", ["volatile"], now - 120 * 86_400_000);
+    const web = fakeWeb([
+      { title: "iPhone models", url: "https://example.com/iphone", date: "2026-11-24", snippet: "The current iPhone is the 17." },
+    ]);
+    const requests = [];
+    const provider = {
+      async generate(request) {
+        requests.push(request);
+        return { text: "The current iPhone is the 17.", toolCalls: [], model: "mock", usage: null };
+      },
+    };
+    const result = await chat({ text: "which iPhone does he use", db, provider, web, now: () => now });
+    assert.equal(web.calls.length, 1);
+    const prompt = requests[0].messages.map((message) => message.content).join("\n");
+    assert.match(prompt, /saved 4 months ago/);
+    assert.match(prompt, /"stale":true/);
+    assert.match(prompt, /may be out of date: re-check before stating/);
+    assert.equal(result.grounding.results, 1);
   });
 });
 

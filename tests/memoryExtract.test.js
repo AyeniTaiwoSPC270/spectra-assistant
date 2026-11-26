@@ -72,6 +72,24 @@ test("obvious credentials and card numbers are never stored", async () => {
   assert.ok(!looksSensitive("He lives near Wuse Market."));
 });
 
+test("extraction tags volatile facts without tagging durable ones", async () => {
+  const db = openSpectraDb(":memory:");
+  addOwnerTurn(db, "I use an iPhone 15 and I am moving to Abuja.", NOW - 1000);
+  const provider = providerReturning({
+    memories: [{ content: "He uses an iPhone 15." }, { content: "He is moving to Abuja." }],
+  });
+  const extractor = createMemoryExtractor({
+    db,
+    provider,
+    env: { SPECTRA_MEMORY_EXTRACT_EVERY: "1" },
+    now: () => NOW,
+  });
+  await extractor.maybeRun();
+  const rows = db.prepare("SELECT content, tags FROM memories ORDER BY id").all();
+  assert.match(rows.find((row) => /iPhone/.test(row.content)).tags, /volatile/);
+  assert.doesNotMatch(rows.find((row) => /Abuja/.test(row.content)).tags || "", /volatile/);
+});
+
 test("near-duplicates are kept once and the per-run cap holds", async () => {
   const db = openSpectraDb(":memory:");
   addOwnerTurn(db, "I run a shop in Wuse. I am learning Rust. My sister is in Kano.", NOW - 1000);
