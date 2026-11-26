@@ -216,9 +216,19 @@ test("she is handed the fresh results before she answers, without being asked to
         return { text: "Bitcoin is around 91,200 dollars.", toolCalls: [], model: "mock/model", usage: null };
       },
     };
-    const result = await chat({ text: "what's the price of bitcoin now", db, provider, web });
+    const result = await chat({
+      text: "what's the price of bitcoin now",
+      db,
+      provider,
+      web,
+      now: () => Date.UTC(2026, 10, 24, 9),
+    });
     assert.equal(web.calls.length, 1);
     const prompt = requests[0].messages.map((message) => message.content).join("\n");
+    assert.match(prompt, /2026-11-24/);
+    assert.match(prompt, /My training stopped some time before today\./);
+    assert.match(prompt, /If search results conflict with what I remember, the results win\./);
+    assert.match(prompt, /name the source and give the source's date/);
     assert.match(prompt, /I checked the web for this message/);
     assert.match(prompt, /91,200 dollars/);
     assert.deepEqual(result.grounding, { query: "what's the price of bitcoin now 2026", results: 2 });
