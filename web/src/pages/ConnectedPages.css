@@ -887,3 +887,49 @@
   margin: 0.3rem 0 0;
   font-size: 0.85rem;
 }
+
+.connected-brain-grid .groups-card {
+  grid-column: 1 / -1;
+}
+.connected-brain-grid .group-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: end;
+  padding-top: 10px;
+}
+.connected-brain-grid .group-controls label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-muted, #8a8f98);
+}
+.connected-brain-grid .group-controls label.group-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+.connected-brain-grid .group-controls select,
+.connected-brain-grid .group-controls input[type="number"] {
+  min-width: 120px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #2a2d33);
+  background: var(--surface, #14161a);
+  color: inherit;
+}
+.connected-brain-grid .group-notes {
+  margin-top: 12px;
+  border-top: 1px solid var(--border, #2a2d33);
+  padding-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+.connected-brain-grid .group-note {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+}

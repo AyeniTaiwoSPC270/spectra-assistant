@@ -21,6 +21,7 @@ const TASKS = [
   ["router", "Tool router"],
   ["plan", "Goal planning"],
   ["step", "Goal steps"],
+  ["group", "Group participation gate"],
 ];
 
 function Header({ eyebrow, title, description, action }) {
@@ -907,6 +908,8 @@ export function BrainPage() {
   const providerStatus = useApiResource("/api/provider-status", { events: ["provider_routes"] });
   const routes = useApiResource("/api/provider-routes", { events: ["provider_routes"] });
   const access = useApiResource("/api/chat-access", { events: ["chat_access"] });
+  const groups = useApiResource("/api/groups", { events: ["chat_access", "chats_changed"] });
+  const [groupNotes, setGroupNotes] = useState({});
   const save = useSaveAction();
   const routeSave = useSaveAction();
   const accessSave = useSaveAction();
@@ -982,6 +985,40 @@ export function BrainPage() {
       setNewChatLabel("");
       access.reload();
     }
+  };
+  const updateGroup = async (item, patch) => {
+    const result = await accessSave.run(`/api/groups/${encodeURIComponent(item.jid)}`, {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    });
+    if (result) groups.reload();
+  };
+  const loadGroupNotes = async (jid) => {
+    try {
+      const data = await apiRequest(`/api/groups/${encodeURIComponent(jid)}/notes`);
+      setGroupNotes((current) => ({ ...current, [jid]: data.items || [] }));
+    } catch {
+      setGroupNotes((current) => ({ ...current, [jid]: [] }));
+    }
+  };
+  const decideGroupNote = async (jid, note, status) => {
+    if (!window.confirm(`${status === "approved" ? "Keep" : "Dismiss"} this note?`)) return;
+    const result = await accessSave.run(`/api/groups/notes/${note.id}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ status }),
+    });
+    if (result) {
+      await loadGroupNotes(jid);
+      groups.reload();
+    }
+  };
+  const purgeGroup = async (jid) => {
+    if (!window.confirm(`Permanently delete everything stored for ${jid}?`)) return;
+    const result = await accessSave.run(`/api/groups/${encodeURIComponent(jid)}/purge`, {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+    if (result) groups.reload();
   };
   const purgeChat = async (jid) => {
     if (!window.confirm(`Permanently delete stored messages for ${jid}?`)) return;
@@ -1153,6 +1190,138 @@ export function BrainPage() {
                     Allow outbound messages
                   </label>
                 </div>
+              </div>
+            )}
+          />
+        </Card>
+        <Card className="settings-wide groups-card">
+          <div className="section-heading">
+            <div>
+              <div className="eyebrow">Groups</div>
+              <h3>How present she is in each room</h3>
+            </div>
+            <Badge tone="neutral">Owner only</Badge>
+          </div>
+          <p className="muted-copy">
+            She only speaks here on the level you choose. Ambient lines need a social or active level, the ambient
+            switch, and the gate’s confidence; the caps still apply. Members can stop her with “stop” or “forget me”.
+          </p>
+          <DataNotice demo={demo} loading={groups.loading} error={groups.error} onRetry={groups.reload} />
+          <ErrorText>{accessSave.error}</ErrorText>
+          <ItemList
+            items={groups.data?.items || []}
+            empty="No WhatsApp groups are enabled yet."
+            render={(item) => (
+              <div className="access-row group-row" key={item.jid}>
+                <div className="access-row-head">
+                  <div>
+                    <strong>{item.label || item.jid}</strong>
+                    <small>
+                      {item.members} members · {item.outboundHour} lines this hour · {item.outboundToday} today · keep{" "}
+                      {item.retentionDays} days
+                      {item.summaryAt ? ` · summary ${localDate(item.summaryAt)}` : " · no summary yet"}
+                    </small>
+                  </div>
+                  <div className="row-actions">
+                    <Button variant="ghost" onClick={() => loadGroupNotes(item.jid)} disabled={demo || accessSave.busy}>
+                      Notes{item.pendingNotes ? ` (${item.pendingNotes})` : ""}
+                    </Button>
+                    <Button variant="danger" onClick={() => purgeGroup(item.jid)} disabled={demo || accessSave.busy}>
+                      Purge group
+                    </Button>
+                  </div>
+                </div>
+                <div className="group-controls">
+                  <label>
+                    Level
+                    <select
+                      value={item.level}
+                      onChange={(event) => updateGroup(item, { level: event.target.value })}
+                      disabled={demo || accessSave.busy}
+                    >
+                      {["silent", "responsive", "social", "active"].map((level) => (
+                        <option value={level} key={level}>{level}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Retention (days)
+                    <input
+                      type="number"
+                      min="1"
+                      max="3650"
+                      defaultValue={item.retentionDays}
+                      onBlur={(event) => {
+                        const days = Number(event.target.value);
+                        if (Number.isInteger(days) && days >= 1 && days !== item.retentionDays)
+                          updateGroup(item, { retentionDays: days });
+                      }}
+                      disabled={demo || accessSave.busy}
+                    />
+                  </label>
+                  <label className="group-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(item.muted)}
+                      onChange={(event) => updateGroup(item, { muted: event.target.checked })}
+                      disabled={demo || accessSave.busy}
+                    />{" "}
+                    Mute (kill switch)
+                  </label>
+                  <label className="group-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(item.ambient)}
+                      onChange={(event) => updateGroup(item, { ambient: event.target.checked })}
+                      disabled={demo || accessSave.busy || !["social", "active"].includes(item.level)}
+                    />{" "}
+                    Ambient speech
+                  </label>
+                  <label className="group-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(item.reactions)}
+                      onChange={(event) => updateGroup(item, { reactions: event.target.checked })}
+                      disabled={demo || accessSave.busy}
+                    />{" "}
+                    Reactions
+                  </label>
+                  <label className="group-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(item.imageReading)}
+                      onChange={(event) => updateGroup(item, { imageReading: event.target.checked })}
+                      disabled={demo || accessSave.busy}
+                    />{" "}
+                    Read ambient images
+                  </label>
+                  <label className="group-check">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(item.mediaReading)}
+                      onChange={(event) => updateGroup(item, { mediaReading: event.target.checked })}
+                      disabled={demo || accessSave.busy}
+                    />{" "}
+                    Read documents
+                  </label>
+                </div>
+                {groupNotes[item.jid]?.length ? (
+                  <div className="group-notes">
+                    {groupNotes[item.jid].map((note) => (
+                      <div className="group-note" key={note.id}>
+                        <span>{note.note}</span>
+                        <div className="row-actions">
+                          <Button variant="ghost" onClick={() => decideGroupNote(item.jid, note, "approved")}>
+                            Keep
+                          </Button>
+                          <Button variant="ghost" onClick={() => decideGroupNote(item.jid, note, "dismissed")}>
+                            Dismiss
+                          </Button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
               </div>
             )}
           />

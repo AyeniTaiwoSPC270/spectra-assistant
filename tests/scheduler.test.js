@@ -443,6 +443,10 @@ test("daily retention trims conversations and per-chat logs but keeps audit hist
       .run(clock - 8 * 86_400_000);
     db.prepare("INSERT INTO group_outbound(chat_jid, kind, ts) VALUES ('chat-a', 'reply', ?)")
       .run(clock - 2 * 86_400_000);
+    db.prepare("INSERT INTO group_notes(chat_jid, note, created_at) VALUES ('chat-a', 'old note', ?)")
+      .run(clock - 8 * 86_400_000);
+    db.prepare("INSERT INTO group_summaries(chat_jid, window_start, window_end, message_count, summary, ts) VALUES ('chat-a', 0, 1, 1, 'old summary', ?)")
+      .run(clock - 8 * 86_400_000);
     db.prepare("INSERT INTO audit_log(ts, actor, event) VALUES (?, 'system', 'keep')").run(clock - 365 * 86_400_000);
 
     const scheduler = createScheduler({
@@ -462,6 +466,8 @@ test("daily retention trims conversations and per-chat logs but keeps audit hist
       guestTurnsDeleted: 1,
       groupSignalsDeleted: 1,
       groupOutboundDeleted: 1,
+      groupNotesDeleted: 1,
+      groupSummariesDeleted: 1,
       conversationsDeleted: 1,
     });
     assert.deepEqual(second.retention, { skipped: true });
