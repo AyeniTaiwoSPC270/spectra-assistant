@@ -167,6 +167,47 @@ test("thin snippets fetch at most two pages and the fetched text is capped", asy
   assert.equal((freshnessBlock(grounded).match(/<untrusted>/g) || []).length, 1);
 });
 
+test("a freshness turn gets the configured extra tool rounds, ordinary chat keeps three", async () => {
+  const previous = process.env.SPECTRA_FRESH_TOOL_ROUNDS;
+  process.env.SPECTRA_FRESH_TOOL_ROUNDS = "2";
+  try {
+    await withBrain(async (db) => {
+      const web = fakeWeb();
+      const requests = [];
+      const provider = {
+        async generate(request) {
+          requests.push(request);
+          return {
+            text: "",
+            toolCalls: [{ id: `c-${requests.length}`, name: "web_search", args: { query: "probe" } }],
+            model: "mock/model",
+            usage: null,
+          };
+        },
+      };
+      await chat({ text: "what's the price of bitcoin now", db, provider, web, now: () => Date.UTC(2026, 10, 24, 9) });
+      assert.equal(requests.length, 3);
+      const ordinary = [];
+      await chat({
+        text: "tell me a joke",
+        db,
+        provider: {
+          async generate(request) {
+            ordinary.push(request);
+            return { text: "", toolCalls: [{ id: `o-${ordinary.length}`, name: "web_search", args: { query: "x" } }], model: "m" };
+          },
+        },
+        web,
+        now: () => Date.UTC(2026, 10, 24, 9),
+      });
+      assert.equal(ordinary.length, 4);
+    });
+  } finally {
+    if (previous === undefined) delete process.env.SPECTRA_FRESH_TOOL_ROUNDS;
+    else process.env.SPECTRA_FRESH_TOOL_ROUNDS = previous;
+  }
+});
+
 test("a slow search gives up instead of delaying the reply", async () => {
   const web = {
     toolDefinitions: [],
