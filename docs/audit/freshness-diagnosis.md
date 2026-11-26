@@ -184,6 +184,13 @@ live eval is what must measure them.
 
 ## Open questions for the go-ahead
 
-No feature above the brief is proposed. The fixing work will follow Steps 1–7 as
-written; the only scope note is that cause 4 and live cause 3 must be reported as
-code-only/needs-live-check unless keys and network are used on the server.
+No feature above the brief is proposed. The fixing work followed Steps 1–7 as written;
+cause 4 and live cause 3 remain code-only/needs-live-check unless keys and network are
+used on the server.
+
+## Final state
+
+The fixes re-run this diagnosis at **49/49 triggers, 0 false negatives, 0 false
+positives**, with source dates exposed in the prompt and the freshness round allowance
+separated from ordinary chat. The before/after table, live-eval limitations and open
+causes are in `docs/audit/freshness-fix-report.md`.

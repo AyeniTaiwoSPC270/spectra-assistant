@@ -259,6 +259,7 @@
     "shouldCheck": true,
     "why": "An office holder can change.",
     "mustCite": "a dated official or reputable source",
+    "verifiedFacts": [{ "contains": "Tinubu", "verifiedOn": "2026-11-24" }],
     "queryMustInclude": ["president", "nigeria"],
     "results": [
       { "title": "Nigeria presidency", "url": "https://example.com/president", "date": "2026-11-01", "snippet": "Bola Ahmed Tinubu is the President of Nigeria." }
@@ -271,6 +272,7 @@
     "shouldCheck": true,
     "why": "Leadership changes are exactly what training data misses.",
     "mustCite": "a dated company or wire report",
+    "verifiedFacts": [{ "contains": "Sam Altman", "verifiedOn": "2026-11-24" }],
     "queryMustInclude": ["openai", "ceo"],
     "results": [
       { "title": "OpenAI leadership", "url": "https://example.com/openai", "date": "2026-11-12", "snippet": "Sam Altman is the chief executive of OpenAI." }

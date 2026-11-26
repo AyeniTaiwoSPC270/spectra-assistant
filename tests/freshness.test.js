@@ -410,6 +410,14 @@ test("the model pass is disabled with no route and regex hits never spend a mode
         );
         assert.equal(calls, 0);
       });
+      const previousOff = process.env.SPECTRA_FRESHNESS;
+      process.env.SPECTRA_FRESHNESS = "off";
+      try {
+        assert.equal((await assessFreshness({ text: "what is the price of bitcoin now", db, provider })).check, false);
+      } finally {
+        if (previousOff === undefined) delete process.env.SPECTRA_FRESHNESS;
+        else process.env.SPECTRA_FRESHNESS = previousOff;
+      }
     });
   });
 });

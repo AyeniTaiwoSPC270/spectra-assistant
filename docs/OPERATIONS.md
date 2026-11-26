@@ -50,6 +50,36 @@ Routines are proposed in chat and stay `pending` until `/approve routine <id>`; 
 routine fires inside `SPECTRA_ROUTINE_CATCHUP_MIN` (default 180). Watchers are added by
 the owner and only report changes; they never act.
 
+## Freshness and current facts
+
+An owner turn gets a search only when the regex gate fires or the optional cheap model
+second pass decides it could be out of date. `SPECTRA_FRESHNESS=off` disables both, the
+search and page reads. The second pass is off unless `SPECTRA_ROUTE_FRESHNESS` (or the
+router route, as its fallback) is configured; it is capped at
+`SPECTRA_FRESHNESS_TIMEOUT_MS` (default 3000). The whole pre-answer check is bounded by
+`SPECTRA_FRESHNESS_MS` (default 6000).
+
+| Variable | Default | Effect |
+|---|---|---|
+| `BRAVE_API_KEY` | empty | No key, no search; she must say she could not check. |
+| `SPECTRA_FRESH_MAX_AGE_DAYS` | `365` | General dated-result horizon. |
+| `SPECTRA_FRESH_PRICE_MAX_AGE_DAYS` | `7` | Price/rate horizon. |
+| `SPECTRA_FRESH_NEWS_MAX_AGE_DAYS` | `30` | News horizon. |
+| `SPECTRA_FRESH_PAGE_CHARS` | `2000` | Text kept from each fallback page (max two pages). |
+| `SPECTRA_FRESH_GROUND_CHARS` | `8000` | Total grounded text per turn. |
+| `SPECTRA_FRESH_TOOL_ROUNDS` | `5` | Tool rounds for a grounded freshness turn; ordinary chat stays at 3. |
+| `SPECTRA_ROUTE_VERIFY` | empty | Optional verifier route; empty disables the extra call. |
+| `SPECTRA_VERIFY` | empty | `off` disables the verifier even if a route exists. |
+| `SPECTRA_VERIFY_MAX_TOKENS` | `300` | Hard output cap for the single verifier call. |
+| `SPECTRA_MEMORY_VOLATILE_DAYS` | `90` | Age after which a `volatile` memory is marked stale and forces a check. |
+
+Dated results are preferred, old ones are dropped or labelled, and thin/conflicting
+snippets read at most two pages through the existing SSRF-checked `fetch_url` path. All
+retrieved text stays inside `<untrusted>`. `node scripts/eval-freshness.js --live` is the
+manual live measurement; it needs Brave and a model route, uses a temporary database, and
+strips every non-web tool. `docs/FRESHNESS.md` has the full path and the measured offline
+diagnosis.
+
 ## Proactivity and quiet hours
 
 `SPECTRA_PROACTIVE_MAX_PER_DAY` (default 5) caps unprompted messages across check-ins,
