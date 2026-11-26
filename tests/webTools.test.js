@@ -125,6 +125,7 @@ test("search results are mapped, cleaned and wrapped as untrusted", async () => 
                 title: "Lagos <strong>weather</strong>",
                 url: "https://example.com/lagos",
                 description: "Humid &amp; <b>warm</b>",
+                page_age: "2026-11-24T06:00:00",
                 extra_snippets: ["Feels like 31C"],
               },
             ],
@@ -138,6 +139,7 @@ test("search results are mapped, cleaned and wrapped as untrusted", async () => 
   assert.equal(result.results.length, 1);
   assert.equal(result.results[0].title, "Lagos weather");
   assert.equal(result.results[0].snippet, "Humid & warm");
+  assert.equal(result.results[0].date, "2026-11-24T06:00:00");
   assert.match(result.text, /<untrusted>/);
   const called = new URL(fetchImpl.calls[0].url);
   assert.equal(called.origin + called.pathname, "https://api.search.brave.com/res/v1/web/search");
@@ -222,9 +224,10 @@ test("the model can call a web tool and read its result inside the conversation"
       web,
       now: () => 1_800_000_000_000,
     });
-    // Two requests: the check made for her before she speaks, and the one she asks for
-    // herself with a different query. A repeat of the same query is served from the first.
-    assert.equal(fetched, 2);
+    // The pre-check (one search plus a thin-snippet page fetch), then the search she
+    // asks for herself with a different query. A repeat of the same query is served
+    // from the first.
+    assert.equal(fetched, 3);
     assert.equal(response.text, "Found it.");
     const offered = provider.requests[0].tools.map((tool) => tool.function.name);
     assert.ok(offered.includes("web_search"));

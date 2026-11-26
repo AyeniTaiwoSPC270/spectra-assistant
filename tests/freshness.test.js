@@ -12,6 +12,7 @@ import {
   freshnessFailureNote,
   groundTurn,
   looksTimeSensitive,
+  rankFreshnessResults,
 } from "../lib/spectra/freshness.js";
 
 const RESULTS = [
@@ -91,6 +92,81 @@ test("grounding searches once and returns results within budget", async () => {
   assert.match(block, /they are right and I am wrong/);
 });
 
+test("freshness queries carry the current year without changing the stable query helper", () => {
+  const now = () => Date.UTC(2026, 10, 24, 9);
+  assert.equal(buildSearchQuery("what's the price of bitcoin now", { withYear: true, now }), "what's the price of bitcoin now 2026");
+  assert.equal(buildSearchQuery("what's the price of bitcoin now"), "what's the price of bitcoin now");
+  assert.equal(buildSearchQuery("who won AFCON 2025", { withYear: true, now }), "who won AFCON 2025");
+});
+
+test("dated results are preferred, old results are dropped and stale-only is surfaced", () => {
+  const now = () => Date.UTC(2026, 10, 24, 9);
+  const env = { SPECTRA_FRESH_PRICE_MAX_AGE_DAYS: "7" };
+  const ranked = rankFreshnessResults(
+    [
+      { title: "old", url: "https://example.com/old", date: "2024-01-01", snippet: "old price" },
+      { title: "undated", url: "https://example.com/undated", snippet: "undated price" },
+      { title: "fresh", url: "https://example.com/fresh", date: "2026-11-24", snippet: "fresh price" },
+    ],
+    { text: "what is the price today", now, env },
+  );
+  assert.deepEqual(ranked.results.map((item) => item.title), ["fresh", "undated"]);
+  assert.equal(ranked.oldDropped, 1);
+  assert.equal(ranked.undatedCount, 1);
+  assert.equal(ranked.staleOnly, false);
+
+  const onlyOld = rankFreshnessResults(
+    [{ title: "old", url: "https://example.com/old", date: "2024-01-01", snippet: "old price" }],
+    { text: "what is the price today", now, env },
+  );
+  assert.equal(onlyOld.staleOnly, true);
+  assert.equal(onlyOld.results.length, 1);
+});
+
+test("the fresh block gives the model the source date and warns about stale-only results", async () => {
+  const now = () => Date.UTC(2026, 10, 24, 9);
+  const web = fakeWeb([
+    { title: "Lagos petrol", url: "https://example.com/fuel", date: "2024-01-01", snippet: "Petrol was 650 naira." },
+  ]);
+  const grounded = await groundTurn({ text: "price of petrol in Lagos today", web, now, env: { SPECTRA_FRESH_PRICE_MAX_AGE_DAYS: "7" } });
+  assert.equal(grounded.checked, true);
+  assert.equal(grounded.staleOnly, true);
+  const block = freshnessBlock(grounded);
+  assert.match(block, /published 2024-01-01/);
+  assert.match(block, /Only older results were found/);
+});
+
+test("thin snippets fetch at most two pages and the fetched text is capped", async () => {
+  const calls = [];
+  const web = {
+    toolDefinitions: [],
+    handles: (name) => name === "web_search" || name === "fetch_url",
+    async execute(name, args) {
+      calls.push({ name, args });
+      if (name === "web_search")
+        return {
+          ok: true,
+          results: [
+            { title: "one", url: "https://example.com/one", date: "2026-11-24", snippet: "short" },
+            { title: "two", url: "https://example.com/two", date: "2026-11-24", snippet: "short" },
+            { title: "three", url: "https://example.com/three", date: "2026-11-24", snippet: "short" },
+          ],
+        };
+      return { ok: true, text: `<untrusted>${args.url} page text ${"x".repeat(500)}</untrusted>` };
+    },
+  };
+  const grounded = await groundTurn({
+    text: "price of petrol in Lagos today",
+    web,
+    now: () => Date.UTC(2026, 10, 24, 9),
+    env: { SPECTRA_FRESH_PAGE_CHARS: "120", SPECTRA_FRESH_GROUND_CHARS: "2000" },
+  });
+  assert.deepEqual(calls.map((call) => call.name), ["web_search", "fetch_url", "fetch_url"]);
+  assert.equal(grounded.pages.length, 2);
+  assert.ok(grounded.pages.every((page) => page.text.length <= 120));
+  assert.equal((freshnessBlock(grounded).match(/<untrusted>/g) || []).length, 1);
+});
+
 test("a slow search gives up instead of delaying the reply", async () => {
   const web = {
     toolDefinitions: [],
@@ -145,7 +221,7 @@ test("she is handed the fresh results before she answers, without being asked to
     const prompt = requests[0].messages.map((message) => message.content).join("\n");
     assert.match(prompt, /I checked the web for this message/);
     assert.match(prompt, /91,200 dollars/);
-    assert.deepEqual(result.grounding, { query: "what's the price of bitcoin now", results: 2 });
+    assert.deepEqual(result.grounding, { query: "what's the price of bitcoin now 2026", results: 2 });
   });
 });
 
