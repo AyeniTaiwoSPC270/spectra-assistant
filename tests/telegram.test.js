@@ -344,3 +344,44 @@ test("a failed poll records the cause, not only that it failed", async () => {
     );
   });
 });
+
+test("a polling outage is reported once, again at the tenth attempt, and closed with a recovery", async () => {
+  await withDb(async (db) => {
+    let updates = 0;
+    const errors = [];
+    const transport = createTelegramTransport({
+      token: "test-token",
+      ownerId: "100",
+      db,
+      initialBackoffMs: 1,
+      onError: (detail) => errors.push(detail),
+      fetchImpl: async () => {
+        updates += 1;
+        // Ten failed polls, then the link is back. A real long poll holds the
+        // connection; without a pause the loop would spin in microtasks and starve
+        // every timer in this test.
+        if (updates > 10) await new Promise((resolve) => setTimeout(resolve, 5));
+        if (updates <= 10)
+          return new Response(JSON.stringify({ ok: false, description: "Bad Gateway" }), {
+            status: 502,
+            headers: { "content-type": "application/json" },
+          });
+        return new Response(JSON.stringify({ ok: true, result: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      },
+    });
+    transport.start();
+    for (let i = 0; i < 400 && !errors.some((detail) => detail.code === "TELEGRAM_POLL_RECOVERED"); i += 1)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    await transport.stop();
+
+    const failed = errors.filter((detail) => detail.code === "TELEGRAM_POLL_FAILED");
+    assert.deepEqual(failed.map((detail) => detail.failures), [1, 10]);
+    assert.equal(failed[0].status, 502);
+    const recovered = errors.find((detail) => detail.code === "TELEGRAM_POLL_RECOVERED");
+    assert.ok(recovered, "the end of the outage is reported");
+    assert.equal(recovered.failures, 10);
+  });
+});
