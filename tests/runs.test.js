@@ -495,3 +495,23 @@ test("a failed run whose notice cannot be sent is retried and then recorded", as
     assert.ok(failed.some((row) => row.detail.includes('"event":"failed"')), JSON.stringify(failed));
   });
 });
+
+test("asking for the same goal again joins the goal already running instead of starting a twin", async () => {
+  await withDb(async (db) => {
+    const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));
+    const tools = createRunTools({ db, manager: { tick: async () => {} }, env: {}, now });
+    const first = await tools.execute("start_goal", { goal: "Compare three options" });
+    const second = await tools.execute("start_goal", { goal: "compare  three options." });
+    assert.equal(first.duplicate, undefined);
+    assert.equal(second.duplicate, true);
+    assert.equal(second.id, first.id);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM runs").get().n, 1);
+
+    // A finished run is not reused: the same goal asked again later is new work.
+    db.prepare("UPDATE runs SET state = 'done' WHERE id = ?").run(first.id);
+    const third = await tools.execute("start_goal", { goal: "Compare three options" });
+    assert.equal(third.duplicate, undefined);
+    assert.notEqual(third.id, first.id);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM runs").get().n, 2);
+  });
+});
