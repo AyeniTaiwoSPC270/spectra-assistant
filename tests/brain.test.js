@@ -355,7 +355,9 @@ test("repeating the same call in one turn stores it once", async () => {
     assert.equal(result.actions[0].result.ok, true);
     assert.equal(result.actions[1].result.duplicate, true);
     assert.match(result.text, /^Done\./);
-    assert.equal(result.text.match(/already in force/g).length, 1, "one confirmation, not three");
+    // The repeat is skipped rather than executed again, so the turn carries the
+    // confirmation of the one call that ran, once.
+    assert.equal(result.text.match(/Understood, until you say stop\./g).length, 1, "one confirmation, not three");
   });
 });
 
@@ -646,7 +648,7 @@ test("running out of tool rounds hands over what the tool found, not the same sh
       timezone: "Africa/Lagos",
     });
     assert.match(result.text, /^Nothing is in play right now/);
-    assert.match(result.text, /as far as this turn got/);
+    assert.doesNotMatch(result.text, /as far as this turn got|needed more steps/);
   });
 });
 
@@ -676,6 +678,94 @@ test("the same stuck answer twice becomes a different sentence", async () => {
     const first = await ask();
     const second = await ask();
     assert.notEqual(second.text, first.text);
-    assert.match(second.text, /^I'm circling on that one/);
+    assert.match(second.text, /^Nothing is in play right now\./);
+    assert.match(second.text, /I still don't have the part I need/);
+    assert.doesNotMatch(second.text, /circling|needed more steps|as far as this turn got/);
   });
+});
+
+test("a repeated identical tool call does not spend the turn's rounds", async () => {
+  await withDb(async (db) => {
+    let calls = 0;
+    const provider = {
+      async generate(request) {
+        calls += 1;
+        if (!request.tools?.length) return { text: "Arsenal 2-1 Chelsea, full time.", toolCalls: [], model: "m" };
+        return { text: "", toolCalls: [{ id: `c${calls}`, name: "football_live", args: {} }], model: "m" };
+      },
+    };
+    const football = {
+      toolDefinitions: [],
+      handles: (name) => name === "football_live",
+      async execute() {
+        return { ok: true, message: "Arsenal 2-1 Chelsea, full time." };
+      },
+    };
+    const result = await chat({
+      text: "any live games",
+      db,
+      provider,
+      integrations: football,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.match(result.text, /Arsenal 2-1 Chelsea/);
+    assert.doesNotMatch(result.text, /needed more steps|as far as this turn got/);
+    assert.ok(calls <= 4, `expected the turn to stop early, took ${calls} model calls`);
+  });
+});
+
+test("rejected tool arguments are corrected once instead of becoming the reply", async () => {
+  await withDb(async (db) => {
+    let calls = 0;
+    const provider = {
+      async generate() {
+        calls += 1;
+        if (calls === 1)
+          return {
+            text: "",
+            toolCalls: [{ id: "bad-1", name: "football_fixtures", args: { date: "yesterday" } }],
+            model: "m",
+          };
+        return { text: "Two fixtures today: Arsenal and Chelsea.", toolCalls: [], model: "m" };
+      },
+    };
+    const football = {
+      toolDefinitions: [],
+      handles: (name) => name === "football_fixtures",
+      async execute() {
+        return { ok: false, code: "BAD_ARGS", message: "date must be YYYY-MM-DD" };
+      },
+    };
+    const result = await chat({
+      text: "what fixtures today",
+      db,
+      provider,
+      integrations: football,
+      now: () => 1_800_000_000_000,
+      timezone: "Africa/Lagos",
+    });
+    assert.match(result.text, /Two fixtures today/);
+    assert.doesNotMatch(result.text, /arguments I cannot use/);
+    assert.equal(calls, 2);
+  });
+});
+
+test("no code path still contains the old canned bail-out sentences", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const root = new URL("../lib/spectra/", import.meta.url);
+  const banned = [/needed more steps than I take/i, /as far as this turn got/i, /I'm circling on that one/i];
+  const offenders = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const target = new URL(entry.name + (entry.isDirectory() ? "/" : ""), dir);
+      if (entry.isDirectory()) walk(target);
+      else if (/\.(js|mjs)$/.test(entry.name)) {
+        const source = readFileSync(target, "utf8");
+        for (const phrase of banned) if (phrase.test(source)) offenders.push(`${entry.name}: ${phrase}`);
+      }
+    }
+  };
+  walk(root);
+  assert.deepEqual(offenders, []);
 });
