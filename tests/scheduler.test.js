@@ -431,6 +431,22 @@ test("daily retention trims conversations and per-chat logs but keeps audit hist
     db.prepare("INSERT INTO chat_log(jid, text, ts) VALUES ('chat-b', 'within retention', ?)").run(
       clock - 8 * 86_400_000,
     );
+    db.prepare("INSERT INTO guest_log(jid, chat_jid, role, text, ts) VALUES ('member', 'chat-a', 'guest', 'old', ?)")
+      .run(clock - 8 * 86_400_000);
+    db.prepare("INSERT INTO guest_log(jid, chat_jid, role, text, ts) VALUES ('member', 'chat-a', 'guest', 'recent', ?)")
+      .run(clock - 2 * 86_400_000);
+    db.prepare("INSERT INTO group_signals(chat_jid, kind, ts) VALUES ('chat-a', 'reaction', ?)")
+      .run(clock - 8 * 86_400_000);
+    db.prepare("INSERT INTO group_signals(chat_jid, kind, ts) VALUES ('chat-a', 'reaction', ?)")
+      .run(clock - 2 * 86_400_000);
+    db.prepare("INSERT INTO group_outbound(chat_jid, kind, ts) VALUES ('chat-a', 'reply', ?)")
+      .run(clock - 8 * 86_400_000);
+    db.prepare("INSERT INTO group_outbound(chat_jid, kind, ts) VALUES ('chat-a', 'reply', ?)")
+      .run(clock - 2 * 86_400_000);
+    db.prepare("INSERT INTO group_notes(chat_jid, note, created_at) VALUES ('chat-a', 'old note', ?)")
+      .run(clock - 8 * 86_400_000);
+    db.prepare("INSERT INTO group_summaries(chat_jid, window_start, window_end, message_count, summary, ts) VALUES ('chat-a', 0, 1, 1, 'old summary', ?)")
+      .run(clock - 8 * 86_400_000);
     db.prepare("INSERT INTO audit_log(ts, actor, event) VALUES (?, 'system', 'keep')").run(clock - 365 * 86_400_000);
 
     const scheduler = createScheduler({
@@ -444,7 +460,16 @@ test("daily retention trims conversations and per-chat logs but keeps audit hist
     });
     const first = await scheduler.tick();
     const second = await scheduler.tick();
-    assert.deepEqual(first.retention, { skipped: false, chatRowsDeleted: 1, conversationsDeleted: 1 });
+    assert.deepEqual(first.retention, {
+      skipped: false,
+      chatRowsDeleted: 1,
+      guestTurnsDeleted: 1,
+      groupSignalsDeleted: 1,
+      groupOutboundDeleted: 1,
+      groupNotesDeleted: 1,
+      groupSummariesDeleted: 1,
+      conversationsDeleted: 1,
+    });
     assert.deepEqual(second.retention, { skipped: true });
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM conversations").get().count, 1);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM chat_log").get().count, 2);

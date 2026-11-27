@@ -172,3 +172,89 @@ test("a private chat he allowed is readable, and one he blocked or never decided
     );
   });
 });
+
+test("a group line keeps its quote, mentions and forward metadata", async () => {
+  await withDb((db) => {
+    const jid = "120363000000000001@g.us";
+    allow(db, jid, true);
+    const message = {
+      key: { remoteJid: jid, participant: "2348000000001@s.whatsapp.net", id: "meta-1", fromMe: false },
+      pushName: "Sam",
+      message: {
+        extendedTextMessage: {
+          text: "look at this",
+          contextInfo: {
+            stanzaId: "earlier-1",
+            participant: "2348000000002@s.whatsapp.net",
+            quotedMessage: { conversation: "the earlier words" },
+            mentionedJid: ["2348000000003@s.whatsapp.net"],
+            isForwarded: true,
+            forwardingScore: 3,
+          },
+        },
+      },
+    };
+    assert.equal(recordAllowedChatMessage(db, message, 2000), true);
+    const row = db.prepare("SELECT * FROM chat_log WHERE msg_id = 'meta-1'").get();
+    assert.equal(row.quoted_msg_id, "earlier-1");
+    assert.equal(row.quoted_author_jid, "2348000000002@s.whatsapp.net");
+    assert.equal(row.quoted_text, "the earlier words");
+    assert.deepEqual(JSON.parse(row.mentions), ["2348000000003@s.whatsapp.net"]);
+    assert.equal(row.forwarded, 1);
+    const member = db.prepare("SELECT * FROM group_members WHERE chat_jid = ? AND member_jid = ?")
+      .get(jid, "2348000000001@s.whatsapp.net");
+    assert.equal(member.display_name, "Sam");
+    assert.equal(member.message_count, 1);
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS n FROM group_signals WHERE chat_jid = ? AND kind = 'forward'").get(jid).n,
+      1,
+    );
+  });
+});
+
+test("a reaction is kept as a signal and never as a chat line", async () => {
+  await withDb((db) => {
+    const jid = "120363000000000001@g.us";
+    allow(db, jid, true);
+    assert.equal(
+      recordAllowedChatMessage(db, {
+        key: { remoteJid: jid, participant: "2348000000001@s.whatsapp.net", id: "reaction-1", fromMe: false },
+        pushName: "Sam",
+        message: { reactionMessage: { text: "🔥", key: { id: "target-1" } } },
+      }, 3000),
+      false,
+    );
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chat_log").get().n, 0);
+    const signal = db.prepare("SELECT * FROM group_signals WHERE chat_jid = ? AND kind = 'reaction'").get(jid);
+    assert.equal(signal.emoji, "🔥");
+    assert.equal(signal.target_msg_id, "target-1");
+  });
+});
+
+test("a revoke leaves a tombstone behind, not the member's words", async () => {
+  await withDb((db) => {
+    const jid = "120363000000000001@g.us";
+    allow(db, jid, true);
+    assert.equal(
+      recordAllowedChatMessage(db, {
+        key: { remoteJid: jid, participant: "2348000000001@s.whatsapp.net", id: "gone-1", fromMe: false },
+        message: { conversation: "take this back" },
+      }, 4000),
+      true,
+    );
+    assert.equal(
+      recordAllowedChatMessage(db, {
+        key: { remoteJid: jid, participant: "2348000000001@s.whatsapp.net", id: "revoke-1", fromMe: false },
+        message: { protocolMessage: { type: "REVOKE", key: { id: "gone-1" } } },
+      }, 5000),
+      false,
+    );
+    const row = db.prepare("SELECT text, deleted_at FROM chat_log WHERE msg_id = 'gone-1'").get();
+    assert.equal(row.text, "[deleted message]");
+    assert.equal(row.deleted_at, 5000);
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS n FROM group_signals WHERE chat_jid = ? AND kind = 'delete'").get(jid).n,
+      1,
+    );
+  });
+});

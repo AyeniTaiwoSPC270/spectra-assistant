@@ -587,3 +587,56 @@ test("autonomy routes require auth, validate input and never return secrets", as
     assert.equal((await stats.json()).decisions, 0);
   });
 });
+
+test("the dashboard can set a group's level, review notes and purge it", async () => {
+  await withApi(async ({ base, db }) => {
+    const response = await login(base);
+    const cookie = response.headers.get("set-cookie").split(";")[0];
+    const { csrfToken } = await response.json();
+    const jid = "120363000000000099@g.us";
+    db.prepare("INSERT INTO chat_access(jid, label, can_read, can_send, retention_days, updated_at) VALUES (?, 'Crew', 1, 1, 30, 1)")
+      .run(jid);
+    db.prepare("INSERT INTO group_notes(chat_jid, note, kind, created_at) VALUES (?, 'Sam will call the pitch', 'commitment', 1)")
+      .run(jid);
+
+    const listed = await fetch(`${base}/api/groups`, { headers: { Origin: ORIGIN, Cookie: cookie } });
+    const listBody = await listed.json();
+    assert.equal(listBody.items.length, 1);
+    assert.equal(listBody.items[0].level, "responsive");
+    assert.equal(listBody.items[0].pendingNotes, 1);
+    assert.equal(listBody.items[0].retentionDays, 30);
+
+    const changed = await fetch(`${base}/api/groups/${encodeURIComponent(jid)}`, {
+      method: "PUT",
+      headers: { Origin: ORIGIN, Cookie: cookie, "X-Spectra-CSRF": csrfToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ level: "social", ambient: true, retentionDays: 7 }),
+    });
+    assert.equal(changed.status, 200);
+    const changedBody = await changed.json();
+    assert.equal(changedBody.level, "social");
+    assert.equal(changedBody.ambient, true);
+    assert.equal(changedBody.retentionDays, 7);
+
+    const notes = await fetch(`${base}/api/groups/${encodeURIComponent(jid)}/notes`, {
+      headers: { Origin: ORIGIN, Cookie: cookie },
+    });
+    const noteItems = (await notes.json()).items;
+    assert.equal(noteItems.length, 1);
+    const decided = await fetch(`${base}/api/groups/notes/${noteItems[0].id}/decision`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookie, "X-Spectra-CSRF": csrfToken, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "approved" }),
+    });
+    assert.equal(decided.status, 200);
+
+    db.prepare("INSERT INTO chat_log(jid, sender, text, ts) VALUES (?, 'member', 'hello', 1)").run(jid);
+    const purged = await fetch(`${base}/api/groups/${encodeURIComponent(jid)}/purge`, {
+      method: "POST",
+      headers: { Origin: ORIGIN, Cookie: cookie, "X-Spectra-CSRF": csrfToken, "Content-Type": "application/json" },
+      body: "{}",
+    });
+    assert.equal(purged.status, 200);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM chat_log WHERE jid = ?").get(jid).n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM group_notes WHERE chat_jid = ?").get(jid).n, 0);
+  });
+});
