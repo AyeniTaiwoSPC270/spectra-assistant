@@ -100,6 +100,34 @@ before enabling it. Router accuracy is measured with `node scripts/eval-router.j
 
 Set `OPENROUTER_API_KEY` only in the server's ignored `config.env`. Leave all `SPECTRA_ROUTE_*` entries empty until the owner chooses model IDs; an empty route is expected to fail safely with a no-model-configured response. `PROVIDER_TIMEOUT_MS` bounds each provider call and `PROVIDER_MAX_RETRIES` controls retries per model before the configured fallback model is tried. Never paste the API key into chat or commit it.
 
+## Chat turn limits after the 23–27 November incidents
+
+`SPECTRA_REPLY_WATCHDOG_MS` (default 90000) is how long a chat turn may run before it is
+closed with an honest "this is taking longer than it should" reply; a late answer is then
+dropped rather than arriving after the apology. `SPECTRA_GROUP_POSTS_PER_TURN` (default 2)
+caps how many messages she may post into one group turn, and the same text twice in a turn
+is refused with `GROUP_POST_LIMIT`. `SPECTRA_RUN_NOTICE_RETRY_MS` (default 1500) is the
+single wait before a failed goal-run notice is retried; a second failure writes
+`run_notice_failed` to the audit log instead of disappearing.
+
+Provider retries are narrower than before: a model that answers with nothing is asked
+once more with a nudge, while a 429, a 5xx or a timeout hands the turn to the next
+configured model instead of retrying the same one. Cooldowns are zero for an empty or
+too-long answer, `Retry-After` for a 429 (clamped to 5–120s), and `PROVIDER_COOLDOWN_MS`
+otherwise. `PROVIDER_MAX_RETRIES` no longer means a same-model retry for a failing model.
+
+Stop and resume are deterministic and need no model call: "stop", "stop it", "stand
+down", "leave that", "that's enough" and "stop that" (and their pidgin forms) halt reply,
+voice and group posting; in a group they mute the conversation; `/stop` on Telegram still
+cancels every open run. "carry on", "continue", "keep going", "you can talk now" and
+"you can post now" resume only when something was actually stopped or muted. Ordinary
+speech ("stop by later", "stop the music", a trailing question) is not a stop.
+
+Runtime errors are reported in the audit log, never thrown into a chat turn:
+`reply_send_failed`, `fabricated_source_removed`, `run_notice_failed`, and the Telegram
+poll codes `TELEGRAM_POLL_FAILED` (first failure, a changed cause, then every tenth
+attempt) and `TELEGRAM_POLL_RECOVERED` (once, with the failure count).
+
 ## Memory and context
 
 Memory upkeep runs in the background and never blocks or fails a reply.

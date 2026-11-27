@@ -467,3 +467,51 @@ test("every action and shipped tool name is in a group, or explicitly excluded f
   assert.ok(groups.has("add_watcher"));
   assert.ok(groups.has("create_routine"));
 });
+
+test("a failed run whose notice cannot be sent is retried and then recorded", async () => {
+  await withDb(async (db) => {
+    const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));
+    const provider = fakeProvider({ plan: "not a plan at all" });
+    const attempts = [];
+    const manager = createRunManager({
+      db,
+      provider,
+      env: { SPECTRA_RUN_NOTICE_RETRY_MS: "0" },
+      now,
+      timezone: TZ,
+      toolbox: { definitions: [], handles: () => false, execute: async () => ({ ok: true }) },
+      notify: async (text) => {
+        attempts.push(text);
+        throw new Error("sending failed");
+      },
+    });
+    const created = createRun(db, { goal: "something impossible", now, budgets: resolveBudgets({}) });
+    await manager.runOnce(created.id);
+    assert.equal(getRun(db, created.id).state, "failed");
+    // Every notice is attempted twice, and the undelivered one leaves a row behind.
+    const starting = attempts.filter((text) => text.startsWith("Starting:"));
+    assert.equal(starting.length, 2);
+    const failed = db.prepare("SELECT detail FROM audit_log WHERE event = 'run_notice_failed'").all();
+    assert.ok(failed.some((row) => row.detail.includes('"event":"failed"')), JSON.stringify(failed));
+  });
+});
+
+test("asking for the same goal again joins the goal already running instead of starting a twin", async () => {
+  await withDb(async (db) => {
+    const now = clockAt(Date.UTC(2026, 10, 24, 9, 0));
+    const tools = createRunTools({ db, manager: { tick: async () => {} }, env: {}, now });
+    const first = await tools.execute("start_goal", { goal: "Compare three options" });
+    const second = await tools.execute("start_goal", { goal: "compare  three options." });
+    assert.equal(first.duplicate, undefined);
+    assert.equal(second.duplicate, true);
+    assert.equal(second.id, first.id);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM runs").get().n, 1);
+
+    // A finished run is not reused: the same goal asked again later is new work.
+    db.prepare("UPDATE runs SET state = 'done' WHERE id = ?").run(first.id);
+    const third = await tools.execute("start_goal", { goal: "Compare three options" });
+    assert.equal(third.duplicate, undefined);
+    assert.notEqual(third.id, first.id);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM runs").get().n, 2);
+  });
+});

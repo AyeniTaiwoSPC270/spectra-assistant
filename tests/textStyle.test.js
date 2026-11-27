@@ -61,3 +61,13 @@ test("a time she says on purpose is still allowed", () => {
   assert.equal(stripStamps(""), "");
   assert.equal(stripStamps(null), "");
 });
+
+test("a markdown table becomes plain lines instead of pipes", () => {
+  const table = "Here are the scores:\n\n| Team | Points |\n| --- | --- |\n| Reds | 12 |\n| Blues | 9 |\n";
+  const plain = stripMarkdown(table);
+  assert.doesNotMatch(plain, /\|/);
+  assert.doesNotMatch(plain, /---/);
+  assert.match(plain, /Team — Points/);
+  assert.match(plain, /Reds — 12/);
+  assert.match(plain, /Blues — 9/);
+});

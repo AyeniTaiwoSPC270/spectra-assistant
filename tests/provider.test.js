@@ -456,7 +456,45 @@ test("a model that answers with nothing is a failed attempt, not an empty reply"
   const answer = await provider.generate({ task: "chat", messages: [{ role: "user", content: "hello" }] });
   assert.equal(answer.text, "Here, properly.");
   assert.equal(answer.model, "talker/model");
-  assert.deepEqual(seen, ["thinker/model", "talker/model"]);
+  // The empty model gets one more ask, with the nudge, before the turn moves on.
+  assert.deepEqual(seen, ["thinker/model", "thinker/model", "talker/model"]);
+
+});
+
+test("the second ask of an empty model carries a nudge, not the same prompt again", async () => {
+  const prompts = [];
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "thinker/model" },
+    requestCompletion: async (request) => {
+      prompts.push(request.messages.at(-1).content);
+      if (prompts.length === 1) return { text: "", toolCalls: [], model: request.model, usage: null };
+      return { text: "Answered on the second ask.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const answer = await provider.generate({ task: "chat", messages: [{ role: "user", content: "hello" }] });
+  assert.equal(answer.text, "Answered on the second ask.");
+  assert.equal(prompts.length, 2);
+  assert.match(prompts[1], /came back with no words/);
+});
+
+test("a rate limit's own wait is used instead of a blanket cooldown", async () => {
+  const seen = [];
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "limited/model,backup/model", PROVIDER_COOLDOWN_MS: "600000" },
+    requestCompletion: async (request) => {
+      seen.push(request.model);
+      if (request.model === "limited/model")
+        throw new ProviderRequestError("rate limited", { code: "RATE_LIMITED", status: 429, retryable: true, retryAfterMs: 5000 });
+      return { text: "fine", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  await provider.generate({ task: "chat", messages: [{ role: "user", content: "one" }] });
+  // A 429 is not retried on the same model: the turn goes to the next one at once.
+  assert.deepEqual(seen, ["limited/model", "backup/model"]);
+  seen.length = 0;
+  await provider.generate({ task: "chat", messages: [{ role: "user", content: "two" }] });
+  // Five seconds, not the ten minutes the blanket setting asks for.
+  assert.deepEqual(seen, ["backup/model"]);
 });
 
 test("a route that names groq goes to groq, with the prefix removed from the model name", async () => {
