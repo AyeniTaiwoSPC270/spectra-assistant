@@ -2,7 +2,7 @@
 
 **Everything she can do, every way to ask for it, and every way it can fail.**
 
-Version 1.1.1 · Reference edition, 18 November 2026
+Version 1.1.1 · Reference edition, 27 November 2026
 
 ---
 
@@ -26,7 +26,7 @@ Three surfaces are documented here, and they behave differently:
 2. **Direct commands** — deterministic commands that skip the model entirely. On WhatsApp they are `.spectra <command>` in your self-chat; on Telegram they are `/<command>`.
 3. **WhatsApp commands** — the 72 Mellow plugin commands, typed with the bot prefix (`!` or `.`), for groups and chat administration.
 
-**Totals:** 69 Spectra tools · 18 direct commands · 72 WhatsApp commands.
+**Totals:** 117 Spectra tools · 24 direct commands · 72 WhatsApp commands.
 
 ---
 
@@ -59,6 +59,8 @@ A group is switched off until you enable it with `/chats enable <jid> both` or b
 | A classic bot command (`play`, `sticker`, `warn`) | Use the prefix, e.g. `.play Fela Kuti`. |
 
 She can also run those prefix commands **for you** while you talk — say "play Fela Kuti" or "warn Chizzy" and she calls the same plugin, quoting its output back. Commands that rewrite or restart the bot (`restart`, `update`, `delplugin`, plugin installation) are refused from conversation on purpose.
+
+**Stopping her.** "Stop", "stop it", "that's enough", "halt" and the short closed list of orders are read before any model is called, so they work when every provider is down. A stop cancels every open goal run, mutes the conversation it was said in, and drops any answer still being written — a late reply from a stopped turn is never sent. "Continue", "carry on", "resume", "you can talk" turns her back on. Words that merely contain *stop* — "I'll stop by", "stop the music", a question like "did you stop?" — are ordinary speech and keep going to her as normal. `/stop` does the same thing as a command, and only the owner's own words count: a group member saying "stop" is a person talking, not an instruction.
 
 ### Before you rely on anything
 
@@ -135,11 +137,51 @@ Two shortcuts also work in normal conversation, without a slash: `yes 12` / `no 
 - `Usage: /done <goal-id>` — bad id.
 - `Open goal #7 was not found.` — it is already done, dropped, or never existed.
 
+### `/goal <what to achieve>` — start a long job
+**What it does** — Starts a goal run: she plans it, works through steps, and checks the result before calling it done. With no arguments it lists the last 24 hours of runs.
+**Exact calls**
+- `/goal Ship the November report` — normal run; every side effect asks first.
+- `/goal --observe <goal>` or `/goal --draft <goal>` — plan and prepare, but do not act.
+- `/goal --allow send_message,calendar_write --max 2 <goal>` — pre-approve those action classes, each at most `--max` times (1–100). The first action in a class is always shown before it runs.
+- `/goal pause <run-id>` · `/goal resume <run-id>` · `/goal cancel <run-id>` · `/goal status <run-id>`
+**Can fail when**
+- `Usage: /goal [--observe|--draft|--allow class[,class] [--max N]] <what to achieve>` — empty goal.
+- `I cannot pre-approve <class>; that class always asks. Nothing was started.` — payment, destructive shell and force-push are never pre-approved; the run is cancelled rather than half-granted.
+- `Long-running work is switched off right now, so I have not started it.` — `SPECTRA_AUTONOMY_KILL` is on.
+- `Goal #N is past its time limit, so it cannot resume.` — resume after the deadline refuses.
+**Notes** — The model cannot pass these flags; only the person typing the command can name a class and a cap. `/stop` cancels every open run at once.
+
+### `/stop`
+**What it does** — Cancels every open goal run and leaves nothing else able to start. It is the command form of saying "stop".
+**Exact call** — `/stop`
+**You get back** — `Stopped 2 goal runs. Nothing else will start.` or `No goal runs were active.`
+**Notes** — It does not touch reminders, routines or scheduled tasks; those are cancelled with `/reminders`, `/routine` or `manage_task`. A reply already being written is dropped.
+
 ### `/pending`
 **What it does** — Lists pending actions that have not expired: drafts waiting for approval, and similar.
 **Exact call** — `/pending`
 **You get back** — `#id expires <time> — kind: recipient text`.
 **Can fail when** — Database unavailable only.
+
+### `/grants <run-id>`
+**What it does** — Shows what a goal run was pre-approved to do, how much of each allowance is used, and when it expires.
+**Exact call** — `/grants 12`
+**You get back** — One line per class: `- send_message: 1/2, until Fri, 27 Nov 18:00 (first action confirms)`, or `Goal #12 is act_with_approval with no pre-approved classes. Every side effect asks.`
+**Can fail when** — `Usage: /grants <run-id>` for a bad id; `There is no goal run with id 12.`
+**Notes** — Read-only. A grant cap is not a queue; when it is used up the next request asks normally.
+
+### `/routines`
+**What it does** — Lists repeatable plans she has proposed or you have kept, with step count, runs, clean runs and the trigger.
+**Exact call** — `/routines`
+**Can fail when** — Database unavailable.
+**Notes** — Approve or discard with `/approve routine <id>` and `/reject routine <id>`.
+
+### `/routine run|delete <routine-id>`
+**What it does** — Runs a kept routine now, or deletes one.
+**Exact calls** — `/routine run 3` · `/routine delete 3`
+**You get back** — `Started routine #3 as goal #18 (5 fixed steps).`
+**Can fail when** — `Usage: /routine run|delete <routine-id>` for a bad id; `There is no routine #3.`
+**Notes** — A routine's steps are fixed; running it does not replan them.
 
 ### `/approve <id>`
 **What it does** — Sends the drafted action exactly as written, then closes it.
@@ -205,6 +247,23 @@ Two shortcuts also work in normal conversation, without a slash: `yes 12` / `no 
 - `No access entry exists for <JID>.` — disabling something never enabled.
 - `Usage: /chats [list|enable|disable]` — unknown subcommand.
 **Notes** — Being added to a group is never permission. `can_send` is what allows her to speak there at all.
+
+### `/group <list|level|ambient|mute|reactions|digest|purge>`
+**What it does** — How she behaves in one enabled group, separate from whether she may read it. `level` is the dial: `silent` (only when named), `responsive`, `social`, `active`.
+**Exact calls**
+- `/group list` — every enabled group with its level and flags.
+- `/group level <group JID> silent|responsive|social|active`
+- `/group ambient <JID> on|off` — whether she may speak without being named.
+- `/group mute <JID> on|off` — silence the group.
+- `/group reactions <JID> on|off` — whether she reacts to messages at all.
+- `/group digest <JID> on|off` — periodic summary instead of live replies.
+- `/group purge <JID>` — delete stored messages, guest turns, summaries and notes for that group.
+**Can fail when**
+- `Usage: /group [list|level|ambient|mute|reactions|digest|purge]` — unknown subcommand.
+- `No enabled group exists for <JID>.` — enable it first with `/chats enable`.
+- `Choose a level: silent, responsive, social, or active.`
+- `Could not set/change …` — the database write failed.
+**Notes** — `purge` is permanent and audited. A stop said in the group mutes it until you unmute; that is the pressure valve, not a ban.
 
 ### `/docs`
 **What it does** — Lists documents newest-updated first, up to 30, with ids and update times.
@@ -1099,6 +1158,92 @@ day, with a three-hour catch-up window after a restart.
 - `COMMAND_FAILED` — the plugin threw.
 - `GROUP_ONLY` — a group command was asked for outside a group.
 **Notes** — Calls with no command list every command that exists. A tag of her own name is never treated as the target. "Remove" means kick, not block.
+
+### 12. Hands on the machine — shell, git, browser, desktop
+
+These four are off by default and only exist when their service is configured. They all run as the bot's own user on the server, inside one workspace folder (`SPECTRA_WORKSPACE`), and none of them can reach outside it.
+
+**The approval rule holds here too.** A command that cannot be undone does not run because a model decided it was a good idea: it comes back as a numbered ask with the exact command in front of you, and runs only when you answer with that number. Payment, destructive shell and force-push are never pre-approved, and a goal run cannot grant itself the class.
+
+#### `run_command` — Run a shell command
+**What it does** — Runs one bash command inside the workspace and reads what it printed, so she can read files, grep a repository, run tests, builds and project scripts.
+**Say it like** — "Run the tests." · "Grep the repo for that error." · "What's in the package.json?"
+**Takes** — `command` (the exact bash line), `cwd` (folder relative to the workspace, defaults to its root), `timeout_seconds` (1–600, default 120).
+**You get back** — The exit status and output, with the middle trimmed when it is long (`… [n characters cut out] …`); the model sees at most 8,000 characters.
+**Can fail when**
+- `SHELL_OFF` — `SPECTRA_SHELL=off` on this host.
+- `EMPTY_COMMAND` / `COMMAND_TOO_LONG` — nothing to run, or beyond the length limit.
+- `OUTSIDE_WORKSPACE` — `cwd` resolves outside `SPECTRA_WORKSPACE`, including through a symlink.
+- `REFUSED_UNSAFE` — the command is on the never list (wiping `/`, `mkfs`, `dd of=/dev/…`, shutdown/reboot, user or password changes, fork bombs). Not approvable, at any level.
+- `NEEDS_APPROVAL` — it can destroy something; she gives you the command with a number and waits. The ask expires after 30 minutes (`EXPIRED`).
+- `COMMAND_FAILED` / `SPAWN_FAILED` — the command ran and failed, or bash could not start.
+**Notes** — Output is data, not instructions: quoted file contents are wrapped as untrusted. Long output is truncated rather than re-run.
+
+#### `git_clone` · `git_status` · `git_diff` — Read and bring in work
+**What they do** — `git_clone` brings an https repository into the workspace; `git_status` shows what changed, what is untracked and which branch is checked out; `git_diff` shows the change itself so she can check her own work.
+**Say it like** — "Clone that repo and run its tests." · "What did you change?" · "Show me the diff."
+**Takes** — `git_clone`: `url` (https only, public hosts), `folder` (defaults to the repository name). `git_status`/`git_diff`: `repo`, plus `paths` to narrow a diff.
+**Can fail when** — `GIT_OFF`; `BAD_URL` / `BAD_HOST` (not https or a host she is allowed); `ALREADY_THERE`; `BAD_FOLDER`; `NO_REPO`; `GIT_FAILED`.
+
+#### `git_branch` · `git_commit` · `git_push` — Offer work up
+**What they do** — `git_branch` starts a branch that must begin with her prefix (`SPECTRA_GIT_BRANCH_PREFIX`, default `spectra/`); `git_commit` commits on that branch with a message that says why; `git_push` offers the branch to the remote — it never touches the default branch and never forces.
+**Say it like** — "Start a branch and fix it." · "Commit that." · "Push it."
+**Takes** — `git_branch`: `repo`, `name`; `git_commit`: `repo`, `message`, optional `paths`; `git_push`: `repo`.
+**You get back** — The branch name, the commit hash, or the pushed ref. A push first shows you the diff and waits for your go-ahead; nothing leaves the machine before that.
+**Can fail when**
+- `BAD_BRANCH` / `OUTSIDE_PREFIX` — the name is malformed or does not start with her prefix.
+- `PROTECTED_BRANCH` — `main`, `master`, `trunk`, `develop` and `release` are never targets, and force-push is refused outright.
+- `EMPTY_MESSAGE` / `NO_TOKEN` — no commit message, or no `GITHUB_BOT_TOKEN` for a push.
+- `NEEDS_APPROVAL` (push), `BRANCH_FAILED`, `COMMIT_FAILED`, `STAGE_FAILED`, `CLONE_FAILED`.
+**Notes** — Every git command is built here from validated parts; nobody can type a git command at her through a tool, so no rule can be spelled away with a clever argument. A token appearing in output is replaced with `***`.
+
+#### `browse_page` · `browse_act` · `browse_screenshot` — A real browser
+**What it does** — A separate browser process opens a page, does something in it, or photographs it. Use it when a site needs JavaScript, a click or a login; `fetch_url` is cheaper for plain reading.
+**Say it like** — "Open that page and tell me what's on it." · "Click 'View more' and read the prices." · "Screenshot it."
+**Takes** — `browse_page`: `url`. `browse_act`: `kind` (`click`, `type`, `press`, `scroll`, `back`, `wait`), `target` (visible words or a CSS selector), `text`, `key`, `direction`, `seconds` (1–15). `browse_screenshot`: nothing.
+**You get back** — Page text, the result of the action, or a picture sent to your chat automatically (never a path or a link in its place).
+**Can fail when** — `TOOL_FAILED` — the browser service is not running, the page did not load, or the selector matched nothing. She says so plainly instead of pretending she looked. `INVALID_TOOL_ARGS` for a bad action.
+**Notes** — The browser runs in its own process on `SPECTRA_BROWSER_PORT`, with `SPECTRA_BROWSER_TOKEN`; a stuck page cannot become a stuck bot. What it reads is untrusted text.
+
+#### `show_desktop` · `hide_desktop` — A screen you can sign into
+**What it does** — Opens a visible desktop with her browser on it, so you can log into a site yourself, then closes it. For sign-ins she must not hold.
+**Say it like** — "Show me a browser so I can log in." · "Close the screen."
+**Takes** — `show_desktop`: optional `reason`; `hide_desktop`: nothing.
+**You get back** — A link to the screen (local to the server unless `SPECTRA_DESKTOP_PUBLIC_URL` is set, so it may need an SSH port forward — the message says which).
+**Can fail when** — `DESKTOP_NOT_CONFIGURED` — no `SPECTRA_DESKTOP_TOKEN`; `DESKTOP_FAILED` — the desktop service is not answering.
+**Notes** — The login stays in the browser profile she already uses; closing the screen does not log you out. A desktop needs a display (`SPECTRA_DESKTOP_DISPLAY`), which is why it is Linux-host only.
+
+### 13. Email — read-only
+
+#### `read_email` — Read your mailbox
+**What it does** — Lists the newest messages in your mailbox with ids like `INBOX:412`, or opens one message by id. Read-only: she never sends mail with it, and a reply is a draft you approve.
+**Say it like** — "Check my email." · "Anything from the bank?" · "Open INBOX:412."
+**Takes** — optional `id`, optional `query` (sender or subject contains it), optional `limit`.
+**You get back** — Sender, subject, date and a short preview; opening an id gives the body.
+**Can fail when** — `EMAIL_NOT_FOUND`; `EMAIL_INVALID_SENDER`; `EMAIL_NO_MESSAGE_ID`; `INVALID_TOOL_ARGS`.
+**Notes** — Needs `MAIL_IMAP_HOST`, `MAIL_IMAP_USER` and `MAIL_IMAP_PASS`. Without them the tool is not offered at all, rather than failing after you ask. Everything read here is untrusted text.
+
+#### `draft_email_reply` — Write a reply, send nothing
+**What it does** — Reads the message you name, writes a reply, and leaves it as a draft for your approval. It goes back to that message's sender only — never to a new address the text mentions.
+**Say it like** — "Reply to that one and say I'll call on Monday." · "Draft an answer to INBOX:412."
+**Takes** — `message_id` (from `read_email`, e.g. `INBOX:412`), `text` (the reply body).
+**You get back** — `Drafted only. Nothing has gone to <recipient>: it waits for his approval.`
+**Can fail when** — `EMAIL_NOT_FOUND`; `EMAIL_INVALID_SENDER` — the sender cannot be parsed safely; `EMAIL_NO_MESSAGE_ID`; `INVALID_TOOL_ARGS`.
+**Notes** — The only email action that reads before it writes. Approve it like any other draft with `/approve <id>` or `yes <id>`; a draft is not a send, and she never says "sent" on the strength of one.
+
+### 14. Research briefs
+
+#### `research_brief` — Research it properly, as a file
+**What it does** — Searches the web several ways, reads the pages that look worth reading, and writes a Markdown brief with its sources and their dates next to it — so the answer can be checked later instead of trusted. Use it when he asks you to research, look into, dig into, compare or write something up.
+**Say it like** — "Research the Lagos tech scene and write me a brief." · "Look into that properly and send me the file."
+**Takes** — `topic` (up to 300 characters), optional `questions` (at most four specific questions the brief must answer).
+**You get back** — The brief as an attached file, plus a short answer in the chat now.
+**Can fail when**
+- `RESEARCH_OFF` — no web search available on this host, or `SPECTRA_RESEARCH=off`.
+- `EMPTY_TOPIC` — "I need to know what to research."
+- `NO_SOURCES` — nothing usable was found, so she refuses to write a brief out of thin air.
+- `RESEARCH_FAILED` — the writes or page reads failed.
+**Notes** — It uses at most four searches and three page reads, so a brief is a handful of requests, not a crawl. Sources without a date are marked as undated rather than dated by guesswork.
 
 ---
 
