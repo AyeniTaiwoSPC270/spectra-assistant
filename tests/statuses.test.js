@@ -174,3 +174,44 @@ test("a status with nobody attached is refused instead of saved as a mystery", a
     assert.equal(result.reason, "NO_AUTHOR");
   });
 });
+
+test("a sticker, a location and a poll are kept instead of being called unsupported", async () => {
+  await withTemp(async ({ db, root }) => {
+    const base = (id, message) => ({
+      key: { remoteJid: "status@broadcast", participant: "2348030000002@s.whatsapp.net", id },
+      messageTimestamp: Math.floor(NOW / 1000),
+      message,
+    });
+    const sticker = base("STICKER1", { stickerMessage: { mimetype: "image/webp" } });
+    const location = base("LOCATION1", { locationMessage: { name: "National Theatre", address: "Iganmu, Lagos" } });
+    const poll = base("POLL1", {
+      pollCreationMessageV3: { name: "Where are we watching?", options: [{ optionName: "Mine" }, { optionName: "Yours" }] },
+    });
+    assert.equal(statusKind(sticker), "sticker");
+    assert.equal(statusKind(location), "location");
+    assert.equal(statusKind(poll), "poll");
+    const downloaded = [];
+    const save = (message, id) =>
+      saveStatus({
+        db,
+        root,
+        message,
+        meta: { authorName: "Chidi" },
+        download: async (kind) => {
+          downloaded.push(`${id}:${kind}`);
+          return Buffer.from([1, 2, 3]);
+        },
+        now: NOW,
+      });
+    assert.equal((await save(sticker, "s")).saved, true);
+    assert.equal((await save(location, "l")).saved, true);
+    assert.equal((await save(poll, "p")).saved, true);
+    // Only the sticker had bytes to fetch; a location and a poll are words.
+    assert.deepEqual(downloaded, ["s:sticker"]);
+    const rows = Object.fromEntries(db.prepare("SELECT kind, caption FROM saved_statuses").all().map((row) => [row.kind, row.caption]));
+    assert.equal(rows.sticker, null);
+    assert.equal(rows.location, "National Theatre");
+    assert.match(rows.poll, /Where are we watching\?/);
+    assert.match(rows.poll, /- Mine/);
+  });
+});
