@@ -94,7 +94,7 @@ test("too big, empty and unreadable each fail with their own name", async () => 
   });
   await assert.rejects(broken.describe(Buffer.from("x")), (error) => {
     assert.ok(error instanceof VisionError);
-    assert.equal(error.code, "HTTP_429");
+    assert.equal(error.code, "RATE_LIMITED");
     return true;
   });
 });
