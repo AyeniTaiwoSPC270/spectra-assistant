@@ -15,6 +15,20 @@ ALTER TABLE chat_log ADD COLUMN media_meta TEXT;
 ALTER TABLE chat_log ADD COLUMN edited_at INTEGER;
 ALTER TABLE chat_log ADD COLUMN deleted_at INTEGER;
 
+-- Older builds could log the same message twice (a replay or a retry), so duplicate
+-- keys exist on long-lived databases. The index below is what makes chat_log an
+-- upsert target, and one live database is enough to make CREATE UNIQUE INDEX abort
+-- the whole migration, so the older copy of a repeated id is dropped here. Rows with
+-- no message id are left alone: the index is partial, and those are distinct rows.
+DELETE FROM chat_log
+WHERE msg_id IS NOT NULL
+  AND rowid <> (
+    SELECT kept.rowid FROM chat_log AS kept
+    WHERE kept.jid = chat_log.jid AND kept.msg_id = chat_log.msg_id
+    ORDER BY kept.ts DESC, kept.rowid DESC
+    LIMIT 1
+  );
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_chat_log_chat_msg
   ON chat_log(jid, msg_id) WHERE msg_id IS NOT NULL;
 

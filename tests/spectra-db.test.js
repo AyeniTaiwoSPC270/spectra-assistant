@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import Database from "better-sqlite3";
 import { openSpectraDb } from "../lib/spectra/db.js";
 
 // Read the newest migration instead of hard-coding a number: a version that drifts
@@ -79,6 +80,43 @@ test("reopening an existing database is idempotent", () => {
     assert.equal(second.prepare("SELECT COUNT(*) AS count FROM schema_version").get().count, LATEST_SCHEMA_VERSION);
     assert.equal(second.prepare("SELECT content FROM memories").get().content, "test");
     second.close();
+  });
+});
+
+test("a legacy database with duplicate chat_log rows still migrates", () => {
+  withTempDb((dbPath) => {
+    // The shape version 19 left behind, with the duplicate keys a replay could write
+    // before chat_log had a unique index.
+    const legacy = new Database(dbPath);
+    legacy.exec(`
+      CREATE TABLE schema_version (version INTEGER NOT NULL);
+      INSERT INTO schema_version(version) VALUES (19);
+      CREATE TABLE chat_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        jid TEXT NOT NULL,
+        msg_id TEXT,
+        text TEXT,
+        ts INTEGER NOT NULL
+      );
+      CREATE TABLE chat_access (jid TEXT PRIMARY KEY);
+      CREATE TABLE provider_routes (task TEXT PRIMARY KEY, models TEXT NOT NULL, updated_at INTEGER NOT NULL);
+      INSERT INTO chat_log(jid, msg_id, text, ts) VALUES
+        ('1203@g.us', 'M1', 'older copy', 1),
+        ('1203@g.us', 'M1', 'newest copy', 2),
+        ('1203@g.us', 'M2', 'only copy', 3),
+        ('1203@g.us', NULL, 'status one', 4),
+        ('1203@g.us', NULL, 'status two', 5);
+    `);
+    legacy.close();
+
+    const db = openSpectraDb(dbPath);
+    assert.equal(db.prepare("SELECT MAX(version) AS version FROM schema_version").get().version, LATEST_SCHEMA_VERSION);
+
+    const kept = db.prepare("SELECT text FROM chat_log WHERE msg_id = 'M1'").all();
+    assert.deepEqual(kept, [{ text: "newest copy" }]);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM chat_log WHERE msg_id IS NULL").get().count, 2);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM chat_log WHERE msg_id = 'M2'").get().count, 1);
+    db.close();
   });
 });
 
