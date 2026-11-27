@@ -116,8 +116,8 @@ configured model instead of retrying the same one. Cooldowns are zero for an emp
 too-long answer, `Retry-After` for a 429 (clamped to 5–120s), and `PROVIDER_COOLDOWN_MS`
 otherwise. `PROVIDER_MAX_RETRIES` no longer means a same-model retry for a failing model.
 
-Stop and resume are deterministic and need no model call: "stop", "stop it", "stand
-down", "leave that", "that's enough" and "stop that" (and their pidgin forms) halt reply,
+Stop and resume are deterministic and need no model call: "stop", "stop it", "stop now",
+"that's enough", "halt" and "stop that" (and their pidgin forms) halt reply,
 voice and group posting; in a group they mute the conversation; `/stop` on Telegram still
 cancels every open run. "carry on", "continue", "keep going", "you can talk now" and
 "you can post now" resume only when something was actually stopped or muted. Ordinary

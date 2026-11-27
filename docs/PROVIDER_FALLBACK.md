@@ -82,6 +82,25 @@ her.
    narrate her plumbing. Only if answer quality actually suffers should she say
    something, plainly.
 
+## Decision, 27 November 2026 — A + C with a paid primary
+
+Taken after the 23–27 November incidents. The free chain was the failure: 63 provider
+errors in a single morning, including 39 `EMPTY_COMPLETION` on summaries, 8 `413` from
+Groq's request cap and repeated `429` from the free pool.
+
+`anthropic/claude-haiku-5.5` through OpenRouter is now first on the three lanes that
+touch the owner — `chat`, `actions`, `summarize` — with the free chain kept behind it as
+fallback rather than replaced. At the measured volume (~64 messages a day, ~2.4M input
+and ~100k output tokens) it costs roughly $0.30 a day at $0.10/$0.50 per MTok. The
+cheap classification lanes (`router`, `verify`, `critic`, `rerank`, `freshness`,
+`checkin`, group context) stay on the free models: a better model buys them almost
+nothing, and keeping them free keeps the fallback chain exercised.
+
+Routes live in the `provider_routes` table, seeded from `SPECTRA_ROUTE_*` — and **the
+table wins over `config.env`**. Editing `config.env` alone changes nothing on an install
+that already has rows; update the rows too (dashboard, `/api/provider-routes`, or SQL),
+or the old chain survives the deploy.
+
 ## Related, not part of this
 
 Rotations still outstanding: bot token, `APIFY_TOKEN`, `GROQ_API_KEY` (all pasted
