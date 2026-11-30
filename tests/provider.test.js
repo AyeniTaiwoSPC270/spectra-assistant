@@ -686,3 +686,54 @@ test("a groq trim never leaves a tool result without the call that asked for it"
     assert.ok(toolIds.has(message.tool_call_id), "a tool result must keep its assistant call");
   assert.equal(seen.messages.at(-1).content, "The newest message.");
 });
+
+test("a groq route that cannot fit its ceiling is skipped, not counted as a failure", async () => {
+  let groqCalls = 0;
+  const db = openSpectraDb(":memory:");
+  const provider = createProvider({
+    db,
+    env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b,backup/model" },
+    groqCompletion: async () => {
+      groqCalls += 1;
+      assert.fail("an over-limit groq route must not be sent at all");
+    },
+    requestCompletion: async (request) => ({ text: "The backup answered.", toolCalls: [], model: request.model, usage: null }),
+  });
+  const huge = "his very long history paragraph ".repeat(20_000);
+  const answer = await provider.generate({
+    task: "chat",
+    messages: [
+      { role: "system", content: "Her rules." },
+      { role: "user", content: huge },
+    ],
+  });
+  assert.equal(answer.text, "The backup answered.");
+  assert.equal(groqCalls, 0);
+  const errors = db.prepare("SELECT detail FROM audit_log WHERE event = 'provider_call_error'").all();
+  assert.equal(errors.length, 0, "a size skip is not a provider error");
+  const skips = db.prepare("SELECT detail FROM audit_log WHERE event = 'provider_route_skipped'").all();
+  assert.equal(skips.length, 1);
+  assert.equal(JSON.parse(skips[0].detail).code, "REQUEST_TOO_LARGE");
+  db.close();
+});
+
+test("when every route is over the ceiling the owner is told it was size, not health", async () => {
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "groq:openai/gpt-oss-120b" },
+    groqCompletion: async () => assert.fail("nothing should be sent"),
+  });
+  const huge = "his very long history paragraph ".repeat(20_000);
+  await assert.rejects(
+    provider.generate({
+      task: "chat",
+      messages: [
+        { role: "system", content: "Her rules." },
+        { role: "user", content: huge },
+      ],
+    }),
+    (error) => {
+      assert.equal(error.code, "REQUEST_TOO_LARGE");
+      return true;
+    },
+  );
+});

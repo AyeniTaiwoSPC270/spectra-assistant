@@ -11,7 +11,7 @@ import store from "./lib/store.js";
 import { explicitLog } from "./lib/log.js";
 import messagem from "./lib/message.js";
 import { initSpectra, onWhatsAppCall } from "./lib/spectra/index.js";
-import { createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spectra/reconnect.js";
+import { createOpenWatchdog, createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spectra/reconnect.js";
 import { createDropLog, createLagMonitor, formatUptime } from "./lib/spectra/stability.js";
 import { openSpectraDb } from "./lib/spectra/db.js";
 import { loadMellowFeatureOverrides } from "./lib/spectra/mellow-settings.js";
@@ -38,6 +38,17 @@ const lagMonitor = createLagMonitor({
 });
 let reconnectTimer = null;
 let connectedStabilityTimer = null;
+// A fresh socket that never reports "open" used to hang the reconnect loop with no
+// evidence beyond a missing "Connected" line. Bound it and rebuild instead.
+const openWatchdog = createOpenWatchdog({
+  timeoutMs: Number(process.env.WHATSAPP_OPEN_WATCHDOG_MS) || 120_000,
+  onTimeout: () => {
+    if (whatsappState.connected || !sock) return;
+    print("connection", "WhatsApp did not open in time; closing the socket and retrying.");
+    retireSocket();
+    if (!isRestarting) scheduleReconnect();
+  },
+});
 let whatsappManualRelinkNotified = false;
 // What the owner can be told from Telegram when WhatsApp is the broken side.
 const whatsappState = { connected: false, jid: null, lastClose: null };
@@ -303,14 +314,32 @@ const whatsappControl = {
   unlink: unlinkWhatsApp,
 };
 
+/**
+ * Closes the current socket without letting its close event start a second reconnect.
+ * Two live sockets sharing one credentials folder is how a reconnect loop turns into
+ * duplicate messages and server-side session invalidation.
+ */
+function retireSocket() {
+  const dying = sock;
+  sock = null;
+  if (!dying) return;
+  try {
+    dying.end?.(undefined);
+  } catch {
+    // Best-effort: the socket is being replaced either way.
+  }
+}
+
 async function startBot() {
+  // A manual reconnect, or a watchdog retry, must not leave the previous socket alive.
+  retireSocket();
   if (webApiEnabled()) loadMellowFeatureOverrides(openSpectraDb());
   const { state, saveCreds } = await useMultiFileAuthState(whatsappSessionDir(process.env));
   const logger = pino({ level: "fatal" });
   // A stale announced web version is rejected at link time and can drop a valid session.
   const { version, source } = await resolveWaWebVersion();
   if (source === "bundled") print("info", "Could not reach WhatsApp for its current web version; using the bundled one.");
-  sock = makeWASocket({
+  const socket = makeWASocket({
     auth: state,
     creds: state.creds,
     ...versionOption(version),
@@ -340,10 +369,14 @@ async function startBot() {
     browser: Browsers.android("Mellow"),
     markOnlineOnConnect: process.env.ALWAYS_ONLINE === "true" || false,
   });
+  sock = socket;
   const spectraRuntime = await initSpectra({ sock, contactStore: store, whatsappControl });
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("connection.update", async ({ connection, lastDisconnect }) => {
+    // Events from a socket that has already been replaced belong to the old line.
+    if (sock !== socket) return;
     if (connection === "open") {
+      openWatchdog.disarm();
       spectraRuntime?.whatsapp.setConnected(true);
       spectraRuntime?.events.emit("event", { type: "status", ts: Date.now(), transport: "whatsapp", connected: true });
       whatsappManualRelinkNotified = false;
@@ -376,6 +409,7 @@ async function startBot() {
       // nothing is due most of the time, so this costs one query.
       void spectraRuntime?.runSelfReview?.().catch(() => {});
     } else if (connection === "close") {
+      openWatchdog.disarm();
       if (whatsappUnlinking) {
         whatsappUnlinking = false;
         isRestarting = false;
@@ -428,8 +462,9 @@ async function startBot() {
   });
 
   sock.ev.on("messages.upsert", async (message) => {
+    if (sock !== socket) return;
     try {
-      await handleMessage(sock, message);
+      await handleMessage(socket, message);
     } catch (error) {
       console.error("Error in message handler:", error);
     }
@@ -437,14 +472,16 @@ async function startBot() {
 
   // A call can never reach her, so it is declined and answered by text instead.
   sock.ev.on("call", async (calls) => {
+    if (sock !== socket) return;
     try {
-      await onWhatsAppCall(sock, calls);
+      await onWhatsAppCall(socket, calls);
     } catch (error) {
       print("error", "Error in call handler: " + error.message);
     }
   });
 
   sock.ev.on("group-participants.update", async (update) => {
+    if (sock !== socket) return;
     try {
       await handleGroupUpdate(sock, update);
     } catch (error) {
@@ -453,6 +490,7 @@ async function startBot() {
   });
 
   sock.ev.on("contacts.update", async (update) => {
+    if (sock !== socket) return;
     try {
       for (const contact of update) {
         store.saveContact(contact);
@@ -462,6 +500,7 @@ async function startBot() {
     }
   });
   sock.ev.on("contacts.upsert", async (update) => {
+    if (sock !== socket) return;
     try {
       for (const contact of update) {
         store.saveContact(contact);
@@ -472,6 +511,7 @@ async function startBot() {
   });
 
   sock.ev.on("messaging-history.set", async (update) => {
+    if (sock !== socket) return;
     const { messages, contacts } = update;
     try {
       if (!messages || !contacts) {
@@ -490,7 +530,8 @@ async function startBot() {
     }
   });
 
-  return sock;
+  openWatchdog.arm();
+  return socket;
 }
 
 function scheduleReconnect() {
