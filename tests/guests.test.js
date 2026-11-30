@@ -125,6 +125,29 @@ test("she can name the groups she is switched on in, and everyone he has decided
   });
 });
 
+test("a group she has left is not reported as one she is in", async () => {
+  await withDb(async (db) => {
+    allowGroup(db, GROUP);
+    db.prepare("INSERT INTO chat_access(jid, label, can_read, can_send, retention_days, updated_at) VALUES (?, ?, 1, 1, 30, ?)").run(
+      OTHER_GROUP,
+      "Quiet group",
+      1,
+    );
+    // WhatsApp says she is only on the first group now; the row for the other one stays.
+    const tools = createGuestTools({ db, groupMembership: async () => [GROUP] });
+    const groups = await tools.execute("list_groups", {});
+    assert.equal(groups.ok, true);
+    assert.deepEqual(groups.groups.map((entry) => entry.label), ["Ayeni test group"]);
+    assert.deepEqual(groups.left, ["Quiet group"]);
+    assert.match(groups.text, /I have left Quiet group/);
+
+    // Membership unreadable: hiding a group on a guess would be worse than a stale row.
+    const blind = createGuestTools({ db });
+    const all = await blind.execute("list_groups", {});
+    assert.equal(all.groups.length, 2);
+  });
+});
+
 test("he can read what everyone but him has said to her, and decide from it", async () => {
   await withDb(async (db) => {
     allowGroup(db, GROUP);
@@ -418,6 +441,25 @@ test("she is told her privacy id and the group she is in, so she never denies be
     assert.ok(reminder, "a capability reminder must be present");
     assert.match(reminder.content, /privacy id/);
     assert.match(reminder.content, /Ayeni test group/);
+  });
+});
+
+test("she is told to teach a forgotten tool from the toolbook, not to refuse", async () => {
+  await withDb(async (db) => {
+    const requests = [];
+    const provider = {
+      async generate(request) {
+        requests.push(request);
+        return { text: "Here is how.", toolCalls: [] };
+      },
+    };
+    await chat({ text: "i forgot how to use the football tool", transport: "whatsapp", db, provider });
+    const reminder = requests[0].messages.find(
+      (entry) => entry.role === "system" && /Capability check/.test(entry.content),
+    );
+    assert.ok(reminder, "a capability reminder must be present");
+    assert.match(reminder.content, /lookup_toolbook/);
+    assert.match(reminder.content, /teach him/);
   });
 });
 

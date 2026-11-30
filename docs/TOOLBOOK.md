@@ -592,8 +592,8 @@ This is the most sensitive area, so it has two doors: **drafting** (approval req
 #### `list_groups` — Which groups she is switched on in
 **Say it like** — "Which groups are you in?" · "Where are you allowed to speak?"
 **Takes** — Nothing.
-**You get back** — Labels of groups with access rows.
-**Can fail when** — Database failure. An empty list means no group has been enabled.
+**You get back** — Labels of the groups she is still a member of, by WhatsApp's own membership list. A group she left, or was removed from, is not listed as one she is in; those labels come back in a separate `left` field and in the sentence she says.
+**Can fail when** — Database failure. If WhatsApp cannot report membership, every access row is shown rather than hiding one on a guess — so a stale row can still appear during an outage. An empty list means no group has been enabled.
 
 #### `list_guests` — Everyone you have decided about
 **Say it like** — "Who are you allowed to answer?" · "Who have I blocked?"
