@@ -117,6 +117,33 @@ test("an empty or failed model reply leaves the summary and boundary untouched",
   assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_log WHERE event = 'conversation_summary_failed'").get().n, 1);
 });
 
+test("an empty completion is retried once with fewer turns", async () => {
+  const db = openSpectraDb(":memory:");
+  addTurns(db, 45);
+  const batchSizes = [];
+  let attempts = 0;
+  const provider = {
+    async generate(request) {
+      attempts += 1;
+      const turns = request.messages.at(-1).content.split("<turns>\n")[1].split("\n</turns>")[0];
+      batchSizes.push(turns.split("\n").filter(Boolean).length);
+      if (attempts === 1) {
+        const error = new Error("the model answered with nothing");
+        error.code = "EMPTY_COMPLETION";
+        throw error;
+      }
+      return { text: "The retry folded the thread." };
+    },
+  };
+  const summarizer = createRollingSummarizer({ db, provider, env: {}, now: () => NOW });
+  const result = await summarizer.run();
+
+  assert.equal(result.ran, true);
+  assert.equal(attempts, 2);
+  assert.ok(batchSizes[1] < batchSizes[0]);
+  assert.match(getRollingSummary(db).summary, /retry folded/);
+});
+
 test("brain puts the summary before the recent turns, labelled as her own notes", async () => {
   const db = openSpectraDb(":memory:");
   const old = addTurns(db, 45, NOW - 10_000_000, "old thread");

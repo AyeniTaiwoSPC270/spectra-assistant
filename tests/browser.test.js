@@ -29,6 +29,24 @@ async function withService(handler, run) {
   }
 }
 
+test("a screenshot is handed to him, and she is told she cannot see it", async () => {
+  await withService(
+    () => ({
+      status: 200,
+      payload: { ok: true, url: "https://example.com/", title: "Example Domain", path: "/tmp/shot.jpg" },
+    }),
+    async (port) => {
+      const tools = createBrowserTools({ env: { SPECTRA_BROWSER_PORT: String(port), SPECTRA_BROWSER_TOKEN: "t" } });
+      const result = await tools.execute("browse_screenshot", {});
+      assert.equal(result.ok, true);
+      // Without this the model answered as though the picture were in front of it.
+      assert.match(result.text, /cannot see it/i);
+      assert.match(result.text, /for his eyes only/i);
+      assert.match(result.text, /Example Domain/);
+    },
+  );
+});
+
 test("a page she opens comes back as words with where they came from", async () => {
   await withService(
     () => ({
