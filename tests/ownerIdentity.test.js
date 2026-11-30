@@ -4,6 +4,7 @@ import {
   addressedToHer,
   namedOrMentioned,
   asksAboutTaggedMessage,
+  isOwnerDirectChat,
   isOwnerSelfChat,
   isOwnerSender,
   ownerPhones,
@@ -172,5 +173,32 @@ test("a question about the message he tagged is aimed at her, without her name i
       "what is this",
     ),
     true,
+  );
+});
+
+test("a direct chat from the owner's own number is an owner chat, whichever address it uses", () => {
+  // The chat WhatsApp addresses by the owner's LID; his number is only in remoteJidAlt.
+  assert.equal(
+    isOwnerDirectChat(
+      sock,
+      { key: { fromMe: false, remoteJid: "13490760749203@lid", remoteJidAlt: "2348011112222@s.whatsapp.net" } },
+      env,
+    ),
+    true,
+  );
+  // His own self-chat, still addressed by LID.
+  assert.equal(
+    isOwnerDirectChat(sock, { key: { fromMe: true, remoteJid: "29584456204522@lid" } }, env),
+    true,
+  );
+  // A stranger in a private chat is not an owner chat, whatever the address form.
+  assert.equal(
+    isOwnerDirectChat(sock, { key: { fromMe: false, remoteJid: "2349999999999@lid", remoteJidAlt: "2349999999999@s.whatsapp.net" } }, env),
+    false,
+  );
+  // A group is never a direct chat, even when he is the one speaking.
+  assert.equal(
+    isOwnerDirectChat(sock, { key: { fromMe: false, remoteJid: "120363@g.us", participant: "2348011112222@s.whatsapp.net" } }, env),
+    false,
   );
 });
