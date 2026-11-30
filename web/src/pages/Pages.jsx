@@ -65,7 +65,7 @@ export function CompanionPage({ demo }) {
             <span className="welcome-mark">
               <Icon name="sparkle" size={19} />
             </span>
-            <div className="eyebrow">SPECTRA · MELLOW</div>
+            <div className="eyebrow">SPECTRA · SPECS</div>
             <h2>
               A thoughtful space
               <br />
@@ -399,9 +399,9 @@ export function BotPage() {
   return (
     <motion.div {...fadeUp} className="page-content">
       <PageHeader
-        eyebrow="BOT · MELLOW SETTINGS"
+        eyebrow="BOT · SPECS SETTINGS"
         title="Keep the controls close"
-        description="Connection health and existing Mellow settings belong in one place."
+        description="Connection health and existing Specs settings belong in one place."
       />
       <div className="bot-grid">
         <Card>
@@ -433,7 +433,7 @@ export function BotPage() {
         </Card>
         <Card>
           <div className="eyebrow">SAFE DEFAULTS</div>
-          <h3>Existing Mellow features</h3>
+          <h3>Existing Specs features</h3>
           <p className="muted-copy">
             Risky automatic features remain unchanged until their controls are wired through the API.
           </p>

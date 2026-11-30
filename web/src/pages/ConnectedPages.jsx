@@ -2682,7 +2682,7 @@ export function BotPage() {
         <Card className="settings-save-card">
           <div>
             <div className="eyebrow">Save changes</div>
-            <p className="muted-copy">Settings apply to this Mellow instance and are stored locally.</p>
+            <p className="muted-copy">Settings apply to this Specs instance and are stored locally.</p>
             <ErrorText>{save.error}</ErrorText>
           </div>
           <Button onClick={saveSettings} disabled={demo || save.busy || !form}>

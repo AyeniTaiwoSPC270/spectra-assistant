@@ -6,7 +6,7 @@ import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import spectraPlugin from "../plugins/spectra.js";
 import { handleDirectCommand } from "../lib/spectra/commands.js";
-import { isOwnerSelfChat } from "../plugins/spectra.js";
+import { isOwnerCommand } from "../plugins/spectra.js";
 
 async function withDb(run) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-commands-test-"));
@@ -86,7 +86,7 @@ test("direct approval fails closed when no approval service is active", async ()
   });
 });
 
-test("WhatsApp Spectra command owner guard requires fromMe and a self-chat, not a group or sudo sender", async () => {
+test("WhatsApp Spectra command owner guard accepts an owner DM and the owner-only tool lane, never a group", async () => {
   const sock = {
     user: { id: "2348000000000:1@s.whatsapp.net" },
     signalRepository: {
@@ -97,17 +97,23 @@ test("WhatsApp Spectra command owner guard requires fromMe and a self-chat, not 
       },
     },
   };
+  const selfMessage = { key: { fromMe: true, remoteJid: "2348000000000@s.whatsapp.net" } };
   assert.equal(
-    await isOwnerSelfChat(sock, { fromMe: true, chatIDisGroup: false, chatID: "2348000000000@s.whatsapp.net" }),
+    await isOwnerCommand(sock, { fromMe: true, chatIDisGroup: false, chatID: "2348000000000@s.whatsapp.net" }, selfMessage),
     true,
   );
-  assert.equal(await isOwnerSelfChat(sock, { fromMe: true, chatIDisGroup: true, chatID: "123@g.us" }), false);
   assert.equal(
-    await isOwnerSelfChat(sock, { fromMe: false, chatIDisGroup: false, chatID: "2348000000000@s.whatsapp.net" }),
+    await isOwnerCommand(sock, { fromMe: true, chatIDisGroup: false, chatID: "2348000000000@s.whatsapp.net", ownerVerified: true }),
+    true,
+  );
+  assert.equal(
+    await isOwnerCommand(sock, { fromMe: true, chatIDisGroup: true, chatID: "123@g.us", ownerVerified: true }),
     false,
   );
   assert.equal(
-    await isOwnerSelfChat(sock, { fromMe: true, chatIDisGroup: false, chatID: "2348111111111@s.whatsapp.net" }),
+    await isOwnerCommand(sock, { fromMe: false, chatIDisGroup: false, chatID: "2348111111111@s.whatsapp.net" }, {
+      key: { fromMe: false, remoteJid: "2348111111111@s.whatsapp.net" },
+    }),
     false,
   );
 });

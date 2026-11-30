@@ -12,7 +12,9 @@ export default {
     const API_KEY = process.env.GENIUS_API_KEY;
     if (!API_KEY) {
       return sock.sendMessage(chatID, {
-        text: "set GENIUS_API_KEY",
+        text:
+          "Lyrics aren't available yet: this bot needs a Genius API key, and GENIUS_API_KEY is empty " +
+          "in config.env. Add the key and restart, then try .lyrics again.",
       });
     }
     let song;

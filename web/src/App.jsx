@@ -179,7 +179,7 @@ function Brand() {
       </span>
       <span>
         <strong>Spectra</strong>
-        <small>by Mellow</small>
+        <small>by Specs</small>
       </span>
     </Link>
   );

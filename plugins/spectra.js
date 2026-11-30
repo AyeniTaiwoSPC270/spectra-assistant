@@ -1,21 +1,21 @@
-import normaliseJidToPN from "../lib/normaliseJidToPN.js";
 import { runSpectraDirectCommand, sendWhatsAppText } from "../lib/spectra/index.js";
+import { isOwnerDirectChat } from "../lib/spectra/ownerIdentity.js";
 
-function phonePart(jid) {
-  return typeof jid === "string" ? jid.split(":")[0].split("@")[0] : null;
-}
-
-export async function isOwnerSelfChat(sock, mellow) {
-  if (mellow.fromMe !== true || mellow.chatIDisGroup || !mellow.chatID || !sock.user?.id) return false;
-  if (mellow.chatID === mellow.botID) return true;
-
-  try {
-    const ownerPhone = phonePart(sock.user.id);
-    const chatPhone = await normaliseJidToPN(sock, mellow.chatID);
-    return Boolean(ownerPhone && chatPhone && ownerPhone === chatPhone);
-  } catch {
-    return false;
-  }
+/**
+ * Whether this call may run one of Spectra's own commands.
+ *
+ * The owner reaches her from his own phone number as well as the linked account's
+ * self-chat, so the narrow self-chat test this used to apply made every subcommand
+ * return silently. The same owner-DM test the /model path uses is the right one here.
+ *
+ * A command run through `mellow_command` arrives as a tool call from an owner turn,
+ * where the message was already checked in the owner lane; it is marked so the plugin
+ * does not refuse it for lacking a WhatsApp message of its own.
+ */
+export function isOwnerCommand(sock, mellow, message) {
+  if (mellow?.ownerVerified === true) return mellow?.chatIDisGroup !== true;
+  if (mellow?.chatIDisGroup) return false;
+  return isOwnerDirectChat(sock, message || { key: { fromMe: mellow?.fromMe === true, remoteJid: mellow?.chatID } });
 }
 
 export default {
@@ -36,7 +36,7 @@ export default {
     )
       return;
     // Mellow sudo is not Spectra's owner lane. Never answer this command in groups/other chats.
-    if (!(await isOwnerSelfChat(sock, mellow))) return;
+    if (!isOwnerCommand(sock, mellow, msg)) return;
 
     const command = args[0] || "help";
     const result = await runSpectraDirectCommand({

@@ -88,7 +88,7 @@ export default {
     const botRamUsed = (process.memoryUsage().rss / 1024 / 1024).toFixed(2);
 
     const text =
-      "```┏━━━『 MELLOW MD 』━━━\n" +
+      "```┏━━━『 SPECS 』━━━\n" +
       "┃★┏━━━━━━━━━━━━━━\n" +
       `┃★┃Prefix: ${process.env.PREFIX || config.prefix}\n` +
       `┃★┃User: ${pushname || "Unknown"}\n` +

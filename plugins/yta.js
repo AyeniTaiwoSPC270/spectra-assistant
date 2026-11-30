@@ -1,5 +1,5 @@
 import { print } from "../lib/log.js";
-import { ytAudio } from "../lib/yt.js";
+import { ytAudio, ytErrorMessage } from "../lib/yt.js";
 import fs from "fs";
 
 export default {
@@ -50,7 +50,7 @@ export default {
       }
     } catch (e) {
       print("error", "YTA Error:" + e.stack);
-      await sock.sendMessage(chatID, { text: e.message });
+      await sock.sendMessage(chatID, { text: ytErrorMessage(e) });
     }
   },
 };

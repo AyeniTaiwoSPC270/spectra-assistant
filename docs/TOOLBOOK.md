@@ -24,7 +24,7 @@ Three surfaces are documented here, and they behave differently:
 
 1. **Spectra tools** — she calls these herself while talking to you. You never type their names.
 2. **Direct commands** — deterministic commands that skip the model entirely. On WhatsApp they are `.spectra <command>` in your self-chat; on Telegram they are `/<command>`.
-3. **WhatsApp commands** — the 72 Mellow plugin commands, typed with the bot prefix (`!` or `.`), for groups and chat administration.
+3. **WhatsApp commands** — the 72 Specs bot commands, typed with the bot prefix (`!` or `.`), for groups and chat administration.
 
 **Totals:** 117 Spectra tools · 24 direct commands · 72 WhatsApp commands.
 
@@ -1288,7 +1288,7 @@ These four are off by default and only exist when their service is configured. T
 
 ---
 
-## Part IV — WhatsApp commands (Mellow plugins)
+## Part IV — WhatsApp commands (Specs commands)
 
 These are the classic bot commands. They are typed with the bot prefix, which is `!` or `.` by default and configurable with `.prefix` or the `PREFIX` variable.
 
@@ -1312,7 +1312,7 @@ These are the classic bot commands. They are typed with the bot prefix, which is
 
 #### `.add <number>` — Add someone to the group
 **What it does** — Adds a phone number to the current group.
-**Fails when** — DM (`This command only works in groups.`); sender not admin (`Admin only.`); no number (`Provide a valid number.` or `Reply to a user or use .add <number>.`); WhatsApp refuses (`Failed to add user.`) — common when the person's privacy settings block group adds.
+**Fails when** — DM (`This command only works in groups.`); sender not admin (`Admin only.`); no number (`Reply to the person with .add, or use .add <number>.`); WhatsApp refuses (`Couldn't add that number — … (status …).`) — the message names the reason, commonly privacy settings that block group adds.
 
 #### `.kick` (`remove`, `kickuser`, `removeuser`, `k`) — Remove someone
 **What it does** — Removes the mentioned or quoted member.
@@ -1331,6 +1331,10 @@ These are the classic bot commands. They are typed with the bot prefix, which is
 
 #### `.getwarn @user` — Read a member's warnings
 **Fails when** — DM; sender not admin; no target (`Please mention or reply to a user to get their warnings.`). A clean member returns "has no warnings."
+
+#### `.warnlist` — List warned members
+**What it does** — Lists every member of this group who still carries a warning, worst first, with mentions.
+**Fails when** — DM (`This command only works in groups.`); sender not admin (`Admin only.`). A clean group returns "Nobody in this group has a warning."
 
 #### `.warnreset` (`wr`) — Reset a member's warnings
 **Fails when** — DM; sender not admin; no target. Note: the sender check here is synchronous, so a bad lookup can make a non-admin appear unauthorised rather than producing a tailored message.
@@ -1473,12 +1477,12 @@ These are the classic bot commands. They are typed with the bot prefix, which is
 
 #### `.lyrics [song]` — Song lyrics
 **What it does** — Searches Genius and sends lyrics with the cover art.
-**Fails when** — No `GENIUS_API_KEY` (`set GENIUS_API_KEY`); no song name (`Provide a song name.`); no match (`Song not found.`); lyrics lookup failure (uncaught).
+**Fails when** — No `GENIUS_API_KEY` (she says lyrics aren't available yet and names the key); no song name (`Provide a song name.`); no match (`Song not found.`); lyrics lookup failure (uncaught).
 **Notes** — Replying to a message uses that text as the song name. Genius can return instrumentals with no lyrics.
 
 ---
 
-### Utility & information (12)
+### Utility & information (17)
 
 #### `.ping` (`p`, `pong`, `latency`) — Latency check
 **What it does** — Sends "Pong!" then the round-trip time in milliseconds.
@@ -1492,8 +1496,32 @@ These are the classic bot commands. They are typed with the bot prefix, which is
 **Fails when** — An invalid IANA zone makes dayjs throw (generic processing error).
 **Notes** — Example: `.time Africa/Accra`.
 
+#### `.weather <city>` — Weather now and for three days
+**What it does** — Finds the city and reports current temperature, feels-like, humidity, wind, rain, and a three-day min/max with rain chance.
+**Fails when** — No city (`Usage: .weather <city>…`); unknown place (`I couldn't find a place called …`); the service is unreachable (`I couldn't reach the weather service just now…`).
+**Notes** — Keyless (Open-Meteo).
+
+#### `.translate <language> <text>` — Translate text
+**What it does** — Translates to English, French, Spanish, Portuguese, German, Italian, Arabic, Yoruba, Igbo, Hausa, Swahili, Chinese, Japanese, Korean, Hindi, Russian, Dutch or Turkish. Replying to a message uses that text.
+**Fails when** — Unknown language (it lists the supported ones); no text; the translator is unreachable.
+**Notes** — Keyless. Long text is capped at 4,000 characters.
+
+#### `.define <word>` — Dictionary lookup
+**What it does** — Returns up to three definitions with part of speech and an example.
+**Fails when** — No word; no entry (`I couldn't find a dictionary entry for …`); service unreachable.
+**Notes** — Keyless (dictionaryapi.dev).
+
+#### `.calc <expression>` — Arithmetic
+**What it does** — Evaluates numbers with `+ - * / % ^` and brackets. Never uses JavaScript `eval`; the expression is parsed by hand.
+**Fails when** — Empty (`Usage: .calc …`); unreadable input, missing bracket or division by zero (it says which).
+
+#### `.shorten <url>` — Short link
+**What it does** — Returns a TinyURL short link for an http(s) URL.
+**Fails when** — Not a URL or not http(s); the shortener is unreachable.
+**Notes** — Keyless.
+
 #### `.version` — Bot version
-**You get back** — "Mellow MD Version: 1.1.1".
+**You get back** — "Specs Version: 1.1.1".
 
 #### `.menu` — Command menu with system stats
 **What it does** — Groups every loaded command by category, with prefix, uptime, plugin count, CPU, system RAM and bot RAM.
@@ -1513,7 +1541,7 @@ These are the classic bot commands. They are typed with the bot prefix, which is
 **Notes** — Mostly useful when WhatsApp addresses a chat by privacy id instead of phone number.
 
 #### `.repo` — Repository link
-**You get back** — The upstream Mellow MD GitHub link with a preview card.
+**You get back** — The Specs GitHub link with a preview card.
 
 #### `.qr <text>` — QR code
 **What it does** — Renders text as a QR image.
@@ -1612,22 +1640,42 @@ Commands marked owner-only are refused for everyone except the linked account an
 
 #### `.aza` (`bank`, `bankinfo`, `bankdetails`) — Bank details
 **You get back** — The configured bank name, account number and account name.
-**Fails when** — Variables unset: it prints `undefined` values rather than refusing.
+**Fails when** — `BANK_NAME`, `BANK_NUMBER` or `BANK_ACCOUNT_NAME` unset: she says the details aren't set up yet instead of sending blank fields.
 
 #### `.spectra <command> [args]` — Spectra direct commands from WhatsApp
 **What it does** — Runs the deterministic command set (`goals`, `wins`, `reminders`, `events`, `memories`, `forget`, `done`, `pending`, `approve`, `reject`, `edit`, `status`, `usage`, `docs`, `chats`, `summarize`).
-**Fails when** — Used outside your self-chat: silently ignored. Quoted or forwarded text: silently ignored. A quoted message also blocks `approve`/`reject`/`edit` on purpose.
-**Notes** — Owner-only. This is the WhatsApp form of `/goals` etc.
+**Fails when** — Used in a group or from a non-owner number: silently ignored. Quoted or forwarded text: silently ignored. A quoted message also blocks `approve`/`reject`/`edit` on purpose.
+**Notes** — Owner-only. It works in any private chat that passes the owner test (the same one `/model` uses), and through `mellow_command`. This is the WhatsApp form of `/goals` etc.
 
 ---
 
-### Fun (2)
+### Fun (7)
 
 #### `.morse <text>` — Text to Morse
 **Fails when** — No text (`Please provide text to convert to morse code`); encoding error (the message is echoed back).
 
 #### `.demorse <morse>` — Morse to text
 **Fails when** — No input (`Please provide morse code to convert to text`); decoding error (the message is echoed back).
+
+#### `.joke` — Random joke
+**Fails when** — The joke service is unreachable (`The joke service is quiet right now…`).
+**Notes** — Keyless (official-joke-api).
+
+#### `.fact` — Random fact
+**Fails when** — The fact service is unreachable.
+**Notes** — Keyless (uselessfacts).
+
+#### `.quote` — Inspiring quote
+**Fails when** — Nothing fatal: a small offline list answers when the quote service can't be reached.
+
+#### `.8ball <question>` — Magic 8-ball
+**Fails when** — No question (`Usage: .8ball <your question>.`).
+**Notes** — Answers come from a fixed local list; no network call.
+
+#### `.meme` — Random meme image
+**What it does** — Sends a meme image with its title. NSFW entries are skipped (up to three attempts).
+**Fails when** — The feed is unreachable or only returns unsuitable entries.
+**Notes** — Keyless (meme-api).
 
 ---
 
@@ -1883,7 +1931,7 @@ Spectra degrades honestly: a tool whose key is missing is simply not offered, an
 | `CONVERSATION_RETENTION_DAYS` | How long chat history is kept | Built-in default. |
 | `SPECTRA_WEB_PASSPHRASE_HASH`, `SPECTRA_WEB_PORT` | The web console | Console disabled. |
 | `SPECTRA_BACKUP_PASSPHRASE`, `SPECTRA_BACKUP_DIR` | Encrypted backups | No backups. |
-| `MONGO_URL` | The legacy Mellow store | Local JSON/SQLite store. |
+| `MONGO_URL` | The legacy store | Local JSON/SQLite store. |
 | `WARN_LIMIT` | Kicks after N warnings | 3. |
 | `STATUS_ONLY_VIEW`, `STATUS_EXCEPT_VIEW`, `STATUS_DOWNLOAD_JID` | `.autostatus` behaviour | No statuses handled. |
 | `BANK_NAME`, `BANK_NUMBER`, `BANK_ACCOUNT_NAME` | `.aza` | Prints `undefined`. |
@@ -2005,6 +2053,9 @@ Send it, then ask: `convert_document` (PDF/DOCX/Markdown/text) · `convert_image
 ### "I want to know something"
 `web_search` · `fetch_url` · `wikipedia` · `define_word` · `world_news` · `news_headlines` · `football_results` · `football_fixtures` · `hacker_news` · `arxiv_search` · `find_book` · `github_repo` · `npm_package`
 
+### "I want a quick answer from chat"
+`.weather` · `.translate` · `.define` · `.calc` · `.shorten` · `.joke` · `.fact` · `.quote` · `.8ball` · `.meme`
+
 ### "I want to check something"
 `get_weather` · `find_place` · `get_route` · `convert_currency` · `crypto_price` · `check_site` · `read_feed` · `reddit_posts` · `youtube_channel` · `mastodon_posts` · `bluesky_posts`
 
@@ -2015,7 +2066,7 @@ Send it, then ask: `convert_document` (PDF/DOCX/Markdown/text) · `convert_image
 `instagram_posts` · `tiktok_posts` · `x_posts` · `maps_places` · `apify_run` · `.insta` · `.tiktok` · `.twitter` · `.fb`
 
 ### "I want to run the group"
-`.add` · `.kick` · `.promote` · `.demote` · `.warn` · `.getwarn` · `.warnreset` · `.antilink` · `.welcome` · `.goodbye` · `.tag` · `.mute` · `.unmute` · `.gpp` · `.gcname` · `.gcdesc` · `.gclabel` · `.invite` · `.revoke` · `.leave` · `.ginfo` · `.enable` · `.disable` · `.delete` · `.edit`
+`.add` · `.kick` · `.promote` · `.demote` · `.warn` · `.getwarn` · `.warnlist` · `.warnreset` · `.antilink` · `.welcome` · `.goodbye` · `.tag` · `.mute` · `.unmute` · `.gpp` · `.gcname` · `.gcdesc` · `.gclabel` · `.invite` · `.revoke` · `.leave` · `.ginfo` · `.enable` · `.disable` · `.delete` · `.edit`
 
 ### "I want to change how she is"
 `set_instruction` · `clear_instruction` · `set_behaviour_rule` · `clear_behaviour_rule` · `set_mood` · `set_emotion` · `remember_lesson` · `revise_persona` · `note_choice` · `choose_nickname`

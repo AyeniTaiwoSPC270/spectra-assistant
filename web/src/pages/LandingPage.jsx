@@ -16,7 +16,7 @@ function Wordmark() {
       </span>
       <span>
         <strong>Spectra</strong>
-        <small>by Mellow</small>
+        <small>by Specs</small>
       </span>
     </Link>
   );
@@ -561,7 +561,7 @@ export default function LandingPage() {
           <a href="#faq">Questions</a>
           <Link to="/companion">Open workspace</Link>
         </div>
-        <span className="lp-mono">© 2026 Spectra · by Mellow</span>
+        <span className="lp-mono">© 2026 Spectra · by Specs</span>
       </footer>
     </div>
   );

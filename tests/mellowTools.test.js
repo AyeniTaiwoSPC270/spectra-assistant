@@ -194,7 +194,40 @@ test("a file a command produces lands in the chat, while its words come back to 
   assert.equal(sent[0].to, "1203630000000@g.us");
   assert.ok(sent[0].content.audio);
   assert.match(result.output, /Here it is\./);
-  assert.doesNotMatch(result.output, /\[audio\]/);
+  // The file really went out, and she is told so rather than reporting silence.
+  assert.match(result.output, /\[sent an audio\]/);
+});
+
+test("a command that sends only a file reports what went out", async () => {
+  const sock = { user: { id: "2349135302482:3@s.whatsapp.net" }, sendMessage: async () => ({}) };
+  const plugin = {
+    execute: async (pluginSock) => {
+      await pluginSock.sendMessage("1203630000000@g.us", { image: { url: "https://example.com/qr.png" }, caption: "Here is your QR code" });
+    },
+  };
+  const tools = createMellowTools({
+    sock,
+    whatsapp: null,
+    commandHandler: fakeCommandHandler(plugin),
+    ownerJid: "2349135302482@s.whatsapp.net",
+  });
+  const result = await tools.execute("mellow_command", { command: "antilink on" });
+  assert.equal(result.ok, true);
+  assert.match(result.output, /\[sent an image\]/);
+  assert.match(result.output, /Here is your QR code/);
+});
+
+test("the owner-only tool lane tells the command plugin it is already verified", async () => {
+  let seen = null;
+  const plugin = {
+    execute: async (_sock, _message, _args, mellow) => {
+      seen = mellow;
+    },
+  };
+  const tools = build({ plugin });
+  await tools.execute("mellow_command", { command: "antilink on" });
+  assert.equal(seen.ownerVerified, true);
+  assert.equal(seen.fromMe, true);
 });
 
 test("a plugin that throws is reported honestly instead of crashing the turn", async () => {

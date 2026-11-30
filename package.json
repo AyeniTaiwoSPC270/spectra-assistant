@@ -5,18 +5,18 @@
   "keywords": [
     "bot",
     "baileys",
-    "mellow",
+    "specs",
     "demmy",
     "whatsapp",
     "automation",
     "chat",
     "@whiskeysockets/baileys",
-    "Mellow",
+    "Specs",
     "MD",
     "baileysQR"
   ],
   "license": "MIT",
-  "author": "Mellow",
+  "author": "Specs",
   "type": "module",
   "main": "index.js",
   "scripts": {

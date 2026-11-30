@@ -22,8 +22,8 @@ export default {
       return;
     }
     const [stickerNameRaw, stickerAuthorRaw] = (process.env.STICKER_PACKNAME || "").split(",");
-    const stickerName = args[0] || stickerNameRaw || "Mellow MD";
-    const author = args[1] || stickerAuthorRaw || "Mellow";
+    const stickerName = args[0] || stickerNameRaw || "Specs";
+    const author = args[1] || stickerAuthorRaw || "Specs";
     const stream = await downloadContentFromMessage(sticker, "sticker");
     const chunks = [];
     for await (const chunk of stream) {

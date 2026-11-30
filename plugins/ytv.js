@@ -1,5 +1,5 @@
 import { print } from "../lib/log.js";
-import { ytVideo } from "../lib/yt.js";
+import { ytVideo, ytErrorMessage } from "../lib/yt.js";
 import fs from "fs";
 
 export default {
@@ -44,9 +44,7 @@ export default {
       }
     } catch (error) {
       console.error("Error downloading YouTube video:", error);
-      await sock.sendMessage(chatID, {
-        text: "An error occurred while downloading the YouTube video.",
-      });
+      await sock.sendMessage(chatID, { text: ytErrorMessage(error) });
     }
   },
 };

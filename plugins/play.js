@@ -1,5 +1,5 @@
 import yts from "yt-search";
-import { ytAudio } from "../lib/yt.js";
+import { ytAudio, ytErrorMessage } from "../lib/yt.js";
 import fs from "fs";
 import { fetchBuffer } from "../lib/index.js";
 import id3 from "node-id3";
@@ -74,7 +74,7 @@ export default {
       }
     } catch (e) {
       print("error", "Play Error:" + e.stack);
-      await sock.sendMessage(chatID, { text: e.message });
+      await sock.sendMessage(chatID, { text: ytErrorMessage(e) });
     }
   },
 };
