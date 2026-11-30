@@ -181,7 +181,16 @@ test("owner self-chat recognizes phone and LID forms but never groups", async ()
 test("another of his numbers reaches her, and groups need an invite plus a name", async () => {
   const sent = [];
   const queue = { sendText: async (to, text) => sent.push({ to, text }) };
-  const sock = { user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" } };
+  const sock = {
+    user: { id: "2349135302482:3@s.whatsapp.net", lid: "29584456204522:3@lid" },
+    signalRepository: {
+      lidMapping: {
+        async getPNForLID(jid) {
+          return jid === "13490760749203@lid" ? "2348011112222@s.whatsapp.net" : null;
+        },
+      },
+    },
+  };
   const env = { OWNER_WHATSAPP_NUMBERS: "2348011112222" };
   const allowed = new Set(["120363@g.us"]);
   const transport = createWhatsAppTransport({
@@ -300,11 +309,21 @@ test("another of his numbers reaches her, and groups need an invite plus a name"
     }),
     false,
   );
+  // A group that names him only by LID: the number is resolved before the lane is
+  // chosen, so his own message is not read as a guest's.
+  assert.equal(
+    await transport.handleIncoming({
+      key: { id: "g-7", fromMe: false, remoteJid: "120363@g.us", participant: "13490760749203@lid" },
+      message: { extendedTextMessage: { text: "Spectra, say hi from lid", contextInfo: {} } },
+    }),
+    true,
+  );
   assert.deepEqual(heard, [
     "from the other phone",
     "from the other phone, addressed by lid",
     "Spectra, say hi",
     "What did it say",
+    "Spectra, say hi from lid",
   ]);
 });
 

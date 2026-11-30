@@ -43,6 +43,39 @@ test("no command returns the catalogue she can choose from", async () => {
     result.commands.map((entry) => entry.name),
     ["antilink", "menu"],
   );
+  // The catalogue is also words: a model handed only a JSON array said "there's the
+  // full list" while sending nothing.
+  assert.match(result.output, /antilink/);
+  assert.match(result.output, /menu/);
+  assert.match(result.output, /2 commands/);
+});
+
+test("a mention list is sent to the chat, not read back as her own words", async () => {
+  const sent = [];
+  const tools = createMellowTools({
+    sock: {
+      user: { id: "2349135302482:3@s.whatsapp.net" },
+      sendMessage: async (to, content) => {
+        sent.push({ to, content });
+        return {};
+      },
+    },
+    whatsapp: null,
+    commandHandler: fakeCommandHandler({
+      execute: async (sock, _msg, _args, mellow) => {
+        await sock.sendMessage(mellow.chatID, {
+          text: "Everyone:\n@1\n@2",
+          mentions: ["1@s.whatsapp.net", "2@s.whatsapp.net"],
+        });
+      },
+    }),
+    ownerJid: "2349135302482@s.whatsapp.net",
+  });
+  const result = await tools.execute("mellow_command", { command: "antilink on" });
+  assert.equal(result.ok, true);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].content.mentions, ["1@s.whatsapp.net", "2@s.whatsapp.net"]);
+  assert.match(result.output, /Tagged 2 people/);
 });
 
 test("an unknown or self-destructive command is refused with a reason", async () => {

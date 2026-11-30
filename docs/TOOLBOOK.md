@@ -1360,6 +1360,11 @@ These are the classic bot commands. They are typed with the bot prefix, which is
 **Fails when** — DM; no text and no quoted message (`Provide a message to tag members with.`).
 **Notes** — Large groups can hit WhatsApp mention limits or become very long messages.
 
+#### `.tagall [message]` (`mentionall`, `everyone`) — Mention everyone in one word
+**What it does** — Mentions every member in the group, with an optional line above the mentions. The old `.tag all` spelling still works.
+**Fails when** — DM (`This command only works in groups.`).
+**Notes** — Owner only: anybody else's `.tagall` is ignored, and so is a request made through her chat unless it came from an owner turn.
+
 #### `.mute <minutes>` (`silence`) — Close the group
 **What it does** — Switches the group to announcement mode, optionally reopening after the given minutes.
 **Fails when** — DM; sender not admin; bot not admin; WhatsApp refuses (`An error occurred while muting/unmuting the group. Please try again.`).

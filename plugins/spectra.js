@@ -1,5 +1,5 @@
 import { runSpectraDirectCommand, sendWhatsAppText } from "../lib/spectra/index.js";
-import { isOwnerDirectChat } from "../lib/spectra/ownerIdentity.js";
+import { isOwnerDirectChat, isOwnerGroupMessage, isOwnerSender } from "../lib/spectra/ownerIdentity.js";
 
 /**
  * Whether this call may run one of Spectra's own commands.
@@ -10,12 +10,18 @@ import { isOwnerDirectChat } from "../lib/spectra/ownerIdentity.js";
  *
  * A command run through `mellow_command` arrives as a tool call from an owner turn,
  * where the message was already checked in the owner lane; it is marked so the plugin
- * does not refuse it for lacking a WhatsApp message of its own.
+ * does not refuse it for lacking a WhatsApp message of its own. The same mark means a
+ * group command is fine: a guest turn never carries it.
  */
 export function isOwnerCommand(sock, mellow, message) {
-  if (mellow?.ownerVerified === true) return mellow?.chatIDisGroup !== true;
-  if (mellow?.chatIDisGroup) return false;
-  return isOwnerDirectChat(sock, message || { key: { fromMe: mellow?.fromMe === true, remoteJid: mellow?.chatID } });
+  if (mellow?.ownerVerified === true) return true;
+  if (message?.key) {
+    return mellow?.chatIDisGroup ? isOwnerGroupMessage(sock, message) : isOwnerDirectChat(sock, message);
+  }
+  // No WhatsApp message of its own: fall back to what the chat metadata says.
+  const key = { fromMe: mellow?.fromMe === true, remoteJid: mellow?.chatID };
+  if (mellow?.chatIDisGroup) return isOwnerSender(sock, { key: { ...key, participant: mellow?.senderID } });
+  return isOwnerDirectChat(sock, { key });
 }
 
 export default {
@@ -35,7 +41,7 @@ export default {
       Number(context.forwardingScore) > 0
     )
       return;
-    // Mellow sudo is not Spectra's owner lane. Never answer this command in groups/other chats.
+    // Only his own messages run this, in a DM or in a group he is speaking in.
     if (!isOwnerCommand(sock, mellow, msg)) return;
 
     const command = args[0] || "help";

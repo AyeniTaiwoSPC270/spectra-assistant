@@ -93,6 +93,22 @@ test("a LID-addressed chat still names the owner, using the phone form in the al
     ),
     true,
   );
+  // Baileys may name the phone form `participantPn` instead of `participantAlt`.
+  assert.equal(
+    isOwnerSender(
+      sock,
+      {
+        key: {
+          fromMe: false,
+          remoteJid: "120363@g.us",
+          participant: "13490760749203@lid",
+          participantPn: "2348011112222@s.whatsapp.net",
+        },
+      },
+      env,
+    ),
+    true,
+  );
   // Her own outgoing message is not an inbound owner turn, whoever the chat is with.
   assert.equal(
     isOwnerSender(

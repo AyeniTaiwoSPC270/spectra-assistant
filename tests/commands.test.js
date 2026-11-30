@@ -86,7 +86,7 @@ test("direct approval fails closed when no approval service is active", async ()
   });
 });
 
-test("WhatsApp Spectra command owner guard accepts an owner DM and the owner-only tool lane, never a group", async () => {
+test("WhatsApp Spectra command owner guard accepts an owner DM and an owner turn, group or not", async () => {
   const sock = {
     user: { id: "2348000000000:1@s.whatsapp.net" },
     signalRepository: {
@@ -108,6 +108,23 @@ test("WhatsApp Spectra command owner guard accepts an owner DM and the owner-onl
   );
   assert.equal(
     await isOwnerCommand(sock, { fromMe: true, chatIDisGroup: true, chatID: "123@g.us", ownerVerified: true }),
+    true,
+  );
+  // A typed command in a group is his when the participant is his number.
+  assert.equal(
+    await isOwnerCommand(
+      sock,
+      { fromMe: false, chatIDisGroup: true, chatID: "123@g.us", senderID: "2348000000000@s.whatsapp.net" },
+      { key: { fromMe: false, remoteJid: "123@g.us", participant: "2348000000000@s.whatsapp.net" } },
+    ),
+    true,
+  );
+  assert.equal(
+    await isOwnerCommand(
+      sock,
+      { fromMe: false, chatIDisGroup: true, chatID: "123@g.us", senderID: "2348999999999@s.whatsapp.net" },
+      { key: { fromMe: false, remoteJid: "123@g.us", participant: "2348999999999@s.whatsapp.net" } },
+    ),
     false,
   );
   assert.equal(
