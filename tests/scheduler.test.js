@@ -478,3 +478,81 @@ test("daily retention trims conversations and per-chat logs but keeps audit hist
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM audit_log WHERE event = 'keep'").get().count, 1);
   });
 });
+
+test("the news briefing fires once at the chosen time and never invents a headline", async () => {
+  await withDb(async (db) => {
+    let clock = ms("2027-04-02 07:00");
+    const sent = [];
+    const scheduler = createScheduler({
+      db,
+      sendText: async (text, metadata) => sent.push({ text, metadata }),
+      provider: silentProvider(""),
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      checkinCatchupWindowMin: 1,
+      newsBriefingAt: "07:00",
+      newsBriefingCatchupWindowMin: 5,
+      newsSource: async () => ({
+        ok: true,
+        label: "Top stories — Nigeria",
+        headlines: [{ title: "Rail line opens", source: "The Guardian" }],
+      }),
+      now: () => clock,
+    });
+    const first = await scheduler.tick();
+    assert.equal(first.newsBriefing.sent, true);
+    const briefing = sent.find((entry) => entry.metadata?.kind === "news");
+    assert.ok(briefing, "the briefing was sent");
+    assert.match(briefing.text, /Top stories — Nigeria/);
+    assert.match(briefing.text, /1\. Rail line opens — The Guardian/);
+
+    await scheduler.tick();
+    assert.equal(sent.filter((entry) => entry.metadata?.kind === "news").length, 1, "once per day");
+  });
+});
+
+test("the news briefing is skipped when the source has nothing, and stays off when turned off", async () => {
+  await withDb(async (db) => {
+    let clock = ms("2027-04-03 07:00");
+    const sent = [];
+    const scheduler = createScheduler({
+      db,
+      sendText: async (text, metadata) => sent.push({ text, metadata }),
+      provider: silentProvider(""),
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      checkinCatchupWindowMin: 1,
+      newsBriefingAt: "07:00",
+      newsBriefingCatchupWindowMin: 5,
+      newsSource: async () => ({ ok: false, code: "NO_RESULTS" }),
+      now: () => clock,
+    });
+    const result = await scheduler.tick();
+    assert.equal(result.newsBriefing.sent, false);
+    assert.equal(sent.filter((entry) => entry.metadata?.kind === "news").length, 0);
+
+    db.prepare("INSERT INTO state(key, value) VALUES ('setting.schedule.news_briefing', 'off')").run();
+    clock = ms("2027-04-04 07:00");
+    let asked = 0;
+    const offScheduler = createScheduler({
+      db,
+      sendText: async () => {},
+      provider: silentProvider(""),
+      timezone: ZONE,
+      morning: "23:59",
+      evening: "23:58",
+      checkinCatchupWindowMin: 1,
+      newsBriefingAt: "07:00",
+      newsSource: async () => {
+        asked += 1;
+        return { ok: true, label: "x", headlines: [{ title: "y" }] };
+      },
+      now: () => clock,
+    });
+    const off = await offScheduler.tick();
+    assert.equal(off.newsBriefing.sent, false);
+    assert.equal(asked, 0, "an off briefing does not even call the source");
+  });
+});

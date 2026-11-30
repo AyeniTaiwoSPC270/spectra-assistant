@@ -527,3 +527,59 @@ test("a table the plan refuses leaves the model at the league baseline", async (
   // No card records means no card market: a floor total would argue for a near-certainty.
   assert.ok(!analysis.picks.some((pick) => pick.market === "cards"));
 });
+
+test("results and fixtures are plain match lists, by team and by day", async () => {
+  const env = { RAPIDAPI_KEY: "test-key", BETTING_DAILY_CALLS: "40" };
+  const db = openSpectraDb(":memory:");
+  const fixture = (id, status, home, away, goals) => ({
+    fixture: { id, date: "2026-11-29T15:00:00+00:00", status: { short: status, elapsed: 90 } },
+    league: { id: 39, name: "Premier League", season: 2026 },
+    teams: { home: { id: 1, name: home }, away: { id: 2, name: away } },
+    goals: { home: goals[0], away: goals[1] },
+  });
+  const fetchImpl = fakeFetch({
+    "/fixtures?date=2026-11-29": { body: { response: [fixture(1, "FT", "Arsenal", "Chelsea", [2, 1])] } },
+    "/fixtures?date=2026-11-30": { body: { response: [fixture(2, "NS", "Liverpool", "Everton", [null, null])] } },
+  });
+  const betting = createBetting({
+    env,
+    db,
+    fetchImpl,
+    now: () => Date.parse("2026-11-30T06:00:00Z"),
+    timezone: "Africa/Lagos",
+  });
+
+  const results = await betting.execute("football_results", { date: "2026-11-29" });
+  assert.equal(results.ok, true);
+  assert.match(results.message, /Arsenal 2-1 Chelsea — Premier League/);
+
+  const today = await betting.execute("football_fixtures", { date: "2026-11-30" });
+  assert.equal(today.ok, true);
+  assert.match(today.message, /Liverpool vs Everton/);
+});
+
+test("a team filter that matches nothing returns an empty list, never a guess", async () => {
+  const env = { RAPIDAPI_KEY: "test-key", BETTING_DAILY_CALLS: "40" };
+  const db = openSpectraDb(":memory:");
+  const fetchImpl = fakeFetch({
+    "/fixtures?date=": { body: { response: [
+      {
+        fixture: { id: 9, date: "2026-11-30T15:00:00+00:00", status: { short: "FT", elapsed: 90 } },
+        league: { id: 39, name: "Premier League", season: 2026 },
+        teams: { home: { id: 1, name: "Arsenal" }, away: { id: 2, name: "Chelsea" } },
+        goals: { home: 1, away: 1 },
+      },
+    ] } },
+  });
+  const betting = createBetting({
+    env,
+    db,
+    fetchImpl,
+    now: () => Date.parse("2026-11-30T06:00:00Z"),
+    timezone: "Africa/Lagos",
+  });
+  const result = await betting.execute("football_results", { team: "Real Madrid", date: "2026-11-30" });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.fixtures, []);
+  assert.match(result.message, /No finished matches for Real Madrid/);
+});

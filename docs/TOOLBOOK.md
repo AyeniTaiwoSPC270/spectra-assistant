@@ -850,7 +850,27 @@ All keyless, all free, all injected as untrusted text. Shared failures: `UNREACH
 #### `world_news` — Global news coverage
 **Say it like** — "What's the news on the election in Ghana?"
 **Takes** — `query`, `limit` (1–10).
-**Can fail when** — `NO_RESULTS`.
+**Can fail when** — `NO_RESULTS`. Use `news_headlines` instead when there is no subject.
+
+#### `news_headlines` — Top stories right now
+**What it does** — The current top stories for a topic and country, without needing a subject. Newest first, duplicates collapsed, each with its publisher and link.
+**Say it like** — "What's the news?" · "Any news today?" · "What's happening in Nigeria?" · "Tech news" · "Sports headlines" · "World news" · "News from Ghana."
+**Takes** — `topic` (`top`, `world`, `nation`, `business`, `technology`, `entertainment`, `sports`, `science`, `health`; aliases like `tech`, `naija`, `football` are understood), `country` (two-letter code or a country name, default Nigeria), `limit` (1–10, default 6).
+**You get back** — Headlines with their publisher, publication time and link.
+**Can fail when** — `NO_RESULTS` — the topic feed had nothing fresh; `UNREACHABLE` / `TIMEOUT` / `HTTP_ERROR` — the feed did not answer. It never fills an empty list with an invented story.
+**Notes** — Keyless. A topic with no stories falls back to that country's top stories before failing. For a specific subject, use `world_news`.
+
+#### `football_results` — Finished matches and scores
+**Say it like** — "How did Arsenal play?" · "Yesterday's results" · "Last weekend's scores."
+**Takes** — `team` (a name he used), `date` (YYYY-MM-DD, optional), `limit` (1–20).
+**You get back** — Home team, final score, away team, league and date. With no date it looks back through today and the three days before.
+**Can fail when** — `PLAN_LIMIT` (competition outside the football key's plan), `QUOTA` (day's budget spent), `NO_KEY` (no football key). No match returns an empty list, never a guessed score.
+
+#### `football_fixtures` — Upcoming and in-play matches
+**Say it like** — "When do Liverpool play next?" · "Today's fixtures" · "What's on tonight?"
+**Takes** — `team`, `date` (YYYY-MM-DD), `limit` (1–20).
+**You get back** — Home, away, league, kickoff time and status. With neither team nor date it reads today and the next three days.
+**Can fail when** — `PLAN_LIMIT`, `QUOTA`, `NO_KEY`; an empty list when nothing matches.
 
 #### `github_repo` — Repository stats
 **Say it like** — "How many stars does Baileys have?" · "What's the latest release of pdfkit?"
@@ -1093,6 +1113,8 @@ when the model disagrees with the price by at least 3%. Nothing places a bet.
 | `betting_log` | Records a bet he actually placed — selection, odds, units, optional naira stake. |
 | `betting_bets` | The log with running totals: units staked, profit in units and naira, ROI. |
 | `betting_settle` | Marks a logged bet won, lost or void. |
+| `football_results` | Finished matches and final scores, by team or day. |
+| `football_fixtures` | Upcoming and in-play matches, by team or day. |
 
 Divisions followed: Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Eredivisie,
 Primeira Liga, Süper Lig, Scottish Premiership, Belgian Pro League, Saudi Pro League.
@@ -1144,6 +1166,25 @@ day, with a three-hour catch-up window after a restart.
 **Can fail when**
 - `TOOLBOOK_MISSING` — the Markdown is not on this host; she says she cannot look it up.
 **Notes** — Read-only, and cheap: the file is parsed once and reused until it changes on disk.
+
+#### `settings_list` — What can be configured, and what it is now
+**What it does** — Reads every setting she may change: the model for each task, check-in and news-briefing times, monthly budgets, voice replies, group access and autonomous work.
+**Say it like** — "What can I configure?" · "What model are you on?" · "How many pictures are left this month?"
+**Takes** — Nothing.
+**You get back** — Each setting's key, its current value, and what it controls.
+
+#### `settings_get` — Read one setting
+**Say it like** — "What is my chat model?" · "What time is the news briefing?"
+**Takes** — `key` (from `settings_list`, e.g. `model.chat`).
+**Can fail when** — `UNKNOWN_SETTING`.
+
+#### `settings_propose` — Change a setting, with your approval
+**What it does** — Records the change and tells you exactly what would move, then waits. Nothing takes effect until you answer yes; answering no leaves everything as it was. A pending proposal is fresh for 30 minutes, and your reply is read before any model turn, so it applies even if the model side is down.
+**Say it like** — "Switch to Claude Haiku 5.5 for chat." · "Send the news at 7 every morning." · "Keep pictures to 30 a month." · "Turn voice replies off." · "Allow both in that group."
+**Takes** — `key`, `value`.
+**You get back** — A sentence such as "Setting Model for chat replies: A → B. Nothing has changed yet — say yes to apply it, or no to leave it as it is."
+**Can fail when** — `UNKNOWN_SETTING`, `BAD_VALUE` (a model id, time, country code or number that does not validate), `NOT_FOUND` for a chat JID that was never configured.
+**Notes** — Every applied change is audited as `setting_changed`. The confirmation gate is deliberate: she cannot change a model, a budget or a group's access on her own word.
 
 #### `mellow_command` — Run any WhatsApp command for you
 **What it does** — Runs one of the 72 prefix commands in the chat you are talking in, captures its output, and hands it back so she can repeat it.
@@ -1962,7 +2003,7 @@ Send it, then ask: `convert_document` (PDF/DOCX/Markdown/text) · `convert_image
 `lookup_toolbook` · `send_toolbook` · `/help` · `.help` · `.menu`
 
 ### "I want to know something"
-`web_search` · `fetch_url` · `wikipedia` · `define_word` · `world_news` · `hacker_news` · `arxiv_search` · `find_book` · `github_repo` · `npm_package`
+`web_search` · `fetch_url` · `wikipedia` · `define_word` · `world_news` · `news_headlines` · `football_results` · `football_fixtures` · `hacker_news` · `arxiv_search` · `find_book` · `github_repo` · `npm_package`
 
 ### "I want to check something"
 `get_weather` · `find_place` · `get_route` · `convert_currency` · `crypto_price` · `check_site` · `read_feed` · `reddit_posts` · `youtube_channel` · `mastodon_posts` · `bluesky_posts`

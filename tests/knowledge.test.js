@@ -29,6 +29,7 @@ test("every keyless tool is offered", () => {
     "arxiv_search",
     "find_book",
     "world_news",
+    "news_headlines",
     "github_repo",
     "npm_package",
   ])
@@ -181,4 +182,48 @@ test("reads are audited and failures stay as data", async () => {
   assert.equal(unknown.code, "UNKNOWN_TOOL");
   const audit = db.prepare("SELECT event FROM audit_log").all();
   assert.equal(audit.length, 0);
+});
+
+test("news_headlines reads the top stories for a topic and names the publisher", async () => {
+  const feed = `<?xml version="1.0"?><rss><channel>
+    <item><title>Lagos opens a new rail line - The Guardian</title><link>https://example.com/a</link><pubDate>Tue, 30 Nov 2026 06:00:00 GMT</pubDate></item>
+    <item><title>Lagos opens a new rail line - The Guardian</title><link>https://example.com/a2</link></item>
+    <item><title>Economy grows faster than expected - BusinessDay</title><link>https://example.com/b</link></item>
+  </channel></rss>`;
+  const fetchImpl = fakeFetch({ "news.google.com/rss": () => new Response(feed, { status: 200 }) });
+  const tools = createKnowledgeTools({ fetchImpl, env: {} });
+  const result = await tools.execute("news_headlines", { topic: "nation", limit: 5 });
+  assert.equal(result.ok, true);
+  assert.equal(result.label, "Nation — Nigeria");
+  assert.equal(result.headlines.length, 2, "the duplicate story is kept once");
+  assert.deepEqual(result.headlines[0], {
+    title: "Lagos opens a new rail line",
+    source: "The Guardian",
+    at: "Tue, 30 Nov 2026 06:00:00 GMT",
+    url: "https://example.com/a",
+  });
+  assert.match(result.text, /Economy grows faster than expected — BusinessDay/);
+});
+
+test("news_headlines accepts a topic alias and a named country", async () => {
+  const seen = [];
+  const fetchImpl = fakeFetch({ "news.google.com/rss": (url) => {
+    seen.push(url);
+    return new Response("<rss><channel><item><title>Story - Source</title><link>https://example.com/x</link></item></channel></rss>");
+  } });
+  const tools = createKnowledgeTools({ fetchImpl, env: {} });
+  const result = await tools.execute("news_headlines", { topic: "tech", country: "Ghana" });
+  assert.equal(result.ok, true);
+  assert.equal(result.topic, "technology");
+  assert.equal(result.country, "GH");
+  assert.ok(seen[0].includes("topic/TECHNOLOGY"));
+  assert.ok(seen[0].includes("gl=gh"));
+});
+
+test("news_headlines says so when the feed returns nothing", async () => {
+  const fetchImpl = fakeFetch({ "news.google.com/rss": () => new Response("<rss><channel></channel></rss>") });
+  const tools = createKnowledgeTools({ fetchImpl, env: {} });
+  const result = await tools.execute("news_headlines", { topic: "sports" });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "NO_RESULTS");
 });
