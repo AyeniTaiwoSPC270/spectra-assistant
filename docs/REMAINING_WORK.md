@@ -167,11 +167,12 @@ not a leak into the repo.
 - If the dashboard is ever put on a public port, set `SPECTRA_WEB_NO_AUTH=false`
   and a passphrase hash from `scripts/hash-passphrase.js` first.
 
-### 3.3 Free image model expires 2026-11-28
+### 3.3 Image model switched to paid Recraft (2026-11-30)
 
-`recraft/recraft-v4.1-flash-v2:free` is marked _going away_ on that date. She
-already reports `IMAGE_MODEL_GONE` plainly. Options when it dies: pay per image
-(~1¢), or point `IMAGE_MODEL` at a new free model if one appears.
+The free route `recraft/recraft-v4.1-flash-v2:free` went away on 2026-11-28 as
+announced. The default is now the paid model `recraft/recraft-v4.1-flash-v2`
+(~$0.007 an image, still inside the 60/month cap). A retired model still reports
+`IMAGE_MODEL_GONE` plainly, and `IMAGE_MODEL` overrides the default.
 
 ### 3.4 Database artefacts
 

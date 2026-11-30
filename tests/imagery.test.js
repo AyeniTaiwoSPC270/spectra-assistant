@@ -52,7 +52,7 @@ test("a prompt becomes a hosted picture plus an image result", async () => {
   assert.ok(fetchImpl.calls.some((call) => call.url.includes("catbox")));
 });
 
-test("a retired free model explains itself instead of failing silently", async () => {
+test("a retired model explains itself instead of failing silently", async () => {
   const tools = createImageTools({
     env: { OPENROUTER_API_KEY: "k" },
     fetchImpl: fakeFetch({ imageStatus: 404 }),
@@ -61,7 +61,7 @@ test("a retired free model explains itself instead of failing silently", async (
   const result = await tools.execute("generate_image", { prompt: "anything" });
   assert.equal(result.ok, false);
   assert.equal(result.code, "IMAGE_MODEL_GONE");
-  assert.match(result.message, /free image model is gone/);
+  assert.match(result.message, /configured image model is unavailable/);
 });
 
 test("the image model can be overridden and billing is named", async () => {

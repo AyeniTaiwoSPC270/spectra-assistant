@@ -19,6 +19,25 @@ async function withDb(run) {
   }
 }
 
+test("the chat model can be changed and reset without a provider", async () => {
+  await withDb(async (db) => {
+    assert.match(await handleDirectCommand({ command: "model", db, now: 10 }), /Chat model:/);
+    const set = await handleDirectCommand({
+      command: "model",
+      args: ["anthropic/claude-haiku-5.5,", "groq:openai/gpt-oss-120b"],
+      db,
+      now: 11,
+    });
+    assert.match(set, /Chat model set to anthropic\/claude-haiku-5.5, groq:openai\/gpt-oss-120b/);
+    const row = db.prepare("SELECT models FROM provider_routes WHERE task = 'chat'").get();
+    assert.deepEqual(JSON.parse(row.models), ["anthropic/claude-haiku-5.5", "groq:openai/gpt-oss-120b"]);
+    assert.match(await handleDirectCommand({ command: "model", db, now: 12 }), /haiku-5.5/);
+    assert.match(await handleDirectCommand({ command: "model", args: ["reset"], db, now: 13 }), /reset/);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM provider_routes WHERE task = 'chat'").get().count, 0);
+    assert.match(await handleDirectCommand({ command: "model", args: ["not a model!"], db, now: 14 }), /Usage: \/model/);
+  });
+});
+
 test("direct commands list records and update goals/memories without a provider", async () => {
   await withDb(async (db) => {
     const goalId = Number(
