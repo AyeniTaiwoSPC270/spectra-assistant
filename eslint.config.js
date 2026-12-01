@@ -4,7 +4,8 @@ import { defineConfig } from "eslint/config";
 
 export default defineConfig([
   {
-    ignores: ["test/**", "setup.js"],
+    // web/dist is vite's build output and unslop/ is a local tool checkout, not this project's source.
+    ignores: ["test/**", "setup.js", "web/dist/**", "unslop/**"],
     files: ["**/*.{js,mjs,cjs}"],
     plugins: { js },
     extends: ["js/recommended"],

@@ -22,7 +22,7 @@ export default {
     }
     function isFb(url) {
       const fbRegex = new RegExp(
-        /https?:\/\/(www\.)?facebook\.com\/(share\/v\/[A-Za-z0-9]+\/?|[^\/]+\/videos\/\d+|watch\/\?v=\d+)/i,
+        /https?:\/\/(www\.)?facebook\.com\/(share\/v\/[A-Za-z0-9]+\/?|[^/]+\/videos\/\d+|watch\/\?v=\d+)/i,
       );
       return fbRegex.test(url);
     }

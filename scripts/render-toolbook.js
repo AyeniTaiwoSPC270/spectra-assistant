@@ -49,6 +49,7 @@ function clean(text) {
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
   // Anything else outside Latin-1 would render as a blank box.
+  // eslint-disable-next-line no-control-regex -- the kept range starts at NUL on purpose.
   return out.replace(/[^\u0000-\u024F\u2010-\u2015\u2018\u2019\u201C\u201D\u2026\u00b7]/g, "");
 }
 
