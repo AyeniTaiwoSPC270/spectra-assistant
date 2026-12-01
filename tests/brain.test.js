@@ -751,6 +751,27 @@ test("rejected tool arguments are corrected once instead of becoming the reply",
   });
 });
 
+test("his reminders and events reach her with the times already worked out", async () => {
+  await withDb(async (db) => {
+    const now = Date.UTC(2027, 5, 1, 6, 31); // 07:31 in Lagos
+    db.prepare("INSERT INTO reminders(text, due_at, created_at) VALUES (?, ?, ?)").run("Submit form", now + 29 * 60_000, now - 1000);
+    db.prepare("INSERT INTO events(title, starts_at, created_at) VALUES (?, ?, ?)").run("Class", now + 104 * 60_000, now - 1000);
+    let system = "";
+    const provider = {
+      async generate(request) {
+        system = request.messages[0].content;
+        return { text: "Class is in 1 hour 44 minutes.", toolCalls: [], model: "m" };
+      },
+    };
+    await chat({ text: "when is my class", db, provider, now: () => now, timezone: "Africa/Lagos" });
+    const context = JSON.parse(system.slice(system.lastIndexOf("{\"memories\"")));
+    assert.deepEqual(context.reminders[0], { id: 1, text: "Submit form", at: "08:00", when: "in 29 minutes" });
+    assert.equal(context.events[0].at, "09:15");
+    assert.equal(context.events[0].when, "in 1 hour 44 minutes");
+    assert.doesNotMatch(JSON.stringify({ r: context.reminders, e: context.events }), /\d{13}/);
+  });
+});
+
 test("a zod-checked tool's refused arguments earn the same single correction", async () => {
   await withDb(async (db) => {
     const seen = [];

@@ -171,6 +171,43 @@ test("morning check-in uses owner context and fires once per local day", async (
   });
 });
 
+test("a check-in is handed the times already worked out, so the model never does date sums", async () => {
+  await withDb(async (db) => {
+    const clock = ms("2027-06-01 07:31");
+    db.prepare("INSERT INTO reminders(text, due_at, created_at) VALUES (?, ?, ?)").run("Submit form", ms("2027-06-01 08:00"), clock - 1000);
+    db.prepare("INSERT INTO events(title, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?)").run(
+      "Class",
+      ms("2027-06-01 09:15"),
+      ms("2027-06-01 10:45"),
+      clock - 1000,
+    );
+    let request;
+    const scheduler = createScheduler({
+      db,
+      sendText: async () => {},
+      provider: silentProvider("Good morning!", (seen) => {
+        request = seen;
+      }),
+      env: { SPECTRA_ROUTE_CHECKIN: "mock/checkin" },
+      timezone: ZONE,
+      morning: "07:30",
+      evening: "21:00",
+      checkinCatchupWindowMin: 90,
+      now: () => clock,
+    });
+    await scheduler.tick();
+    const context = JSON.parse(request.messages[1].content);
+    assert.equal(context.now, "07:31");
+    assert.deepEqual(context.reminders[0], { text: "Submit form", at: "08:00", when: "in 29 minutes" });
+    assert.equal(context.events[0].at, "09:15");
+    assert.equal(context.events[0].until, "10:45");
+    assert.equal(context.events[0].when, "in 1 hour 44 minutes");
+    // No epoch milliseconds are left for the model to convert.
+    assert.doesNotMatch(request.messages[1].content, /\d{13}/);
+    assert.match(request.messages[0].content, /use the `when` and `at` values exactly/i);
+  });
+});
+
 test("check-ins are held safely until a model route is configured", async () => {
   await withDb(async (db) => {
     const clock = ms("2027-06-01 07:31");
