@@ -10,7 +10,7 @@ import { handleGroupUpdate, handleMessage } from "./lib/handlers.js";
 import store from "./lib/store.js";
 import { explicitLog } from "./lib/log.js";
 import messagem from "./lib/message.js";
-import { initSpectra, onWhatsAppCall } from "./lib/spectra/index.js";
+import { initSpectra, onWhatsAppCall, onWhatsAppReceipts } from "./lib/spectra/index.js";
 import { createOpenWatchdog, createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spectra/reconnect.js";
 import { createDropLog, createLagMonitor, formatUptime } from "./lib/spectra/stability.js";
 import { openSpectraDb } from "./lib/spectra/db.js";
@@ -467,6 +467,16 @@ async function startBot() {
       await handleMessage(socket, message);
     } catch (error) {
       console.error("Error in message handler:", error);
+    }
+  });
+
+  // Delivery receipts for what she sent: the one proof a reply reached his phone.
+  sock.ev.on("messages.update", (updates) => {
+    if (sock !== socket) return;
+    try {
+      onWhatsAppReceipts(socket, updates);
+    } catch (error) {
+      print("error", "Error in receipt handler: " + error.message);
     }
   });
 
