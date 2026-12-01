@@ -38,6 +38,35 @@ const cases = [
     check: () => ownerStopIntent("don't stop"),
     expect: null,
   },
+  // The words he actually used. Each one returned null from the closed list and
+  // went to the model, which kept talking.
+  ...[
+    "Stop it please",
+    "just stop abeg",
+    "stop abeg",
+    "stop it abeg",
+    "please stop it",
+    "abeg stop am joor",
+    "shut up",
+    "Omo just stop abeg ur a disgrace",
+  ].map((said) => ({
+    id: `"${said}" is a stop`,
+    incident: "a real stop of his reached the model instead of stopping her",
+    check: () => ownerStopIntent(said),
+    expect: "stop",
+  })),
+  {
+    id: "a stop with a question mark is a question",
+    incident: "the guard stripped the ? before checking for it",
+    check: () => ownerStopIntent("abeg stop?"),
+    expect: null,
+  },
+  {
+    id: "stop with an object is a sentence",
+    incident: "a looser matcher must not swallow ordinary requests",
+    check: () => ownerStopIntent("stop calling me bro"),
+    expect: null,
+  },
   {
     id: "resume only applies when something stopped",
     incident: "carry on after normal chat",

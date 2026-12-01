@@ -31,6 +31,43 @@ test("a sentence that merely contains stop is ordinary speech", () => {
     assert.equal(ownerStopIntent(said), null, said);
 });
 
+test("the ways he actually said stop are all a stop, with fillers, Pidgin and a parting shot", () => {
+  // Every one of these reached the model in November and was talked over.
+  for (const said of [
+    "Stop it please",
+    "just stop abeg",
+    "stop abeg",
+    "stop it abeg",
+    "please stop it",
+    "abeg stop am joor",
+    "shut up",
+    "Omo just stop abeg ur a disgrace",
+    "Shut up abeg",
+    "keep quiet",
+    "Spectra stop",
+    "stop talking abeg",
+  ])
+    assert.equal(ownerStopIntent(said), "stop", said);
+});
+
+test("the looser stop still leaves ordinary sentences alone", () => {
+  for (const said of [
+    "stop calling me bro",
+    "stop the download",
+    "stop by the shop",
+    "bus stop abeg",
+    "don't stop abeg",
+    "never stop",
+    "did you stop it?",
+    "abeg stop?",
+    "shut up and listen to this one",
+    "I said the bus will stop at the junction",
+    "stop the music abeg",
+    "he told me to stop",
+  ])
+    assert.equal(ownerStopIntent(said), null, said);
+});
+
 test("a question is never an order", () => {
   assert.equal(stopIntent("stop?"), null);
   assert.equal(stopIntent("Did you stop it?"), null);
