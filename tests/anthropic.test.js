@@ -62,3 +62,12 @@ test("a missing key is reported, and images become Anthropic image blocks", asyn
   ]);
   assert.deepEqual(messages[0].content[1], { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } });
 });
+
+test("a thread that ends on her own words is closed with a user turn, since prefill is refused", () => {
+  const { messages } = toAnthropicMessages([
+    { role: "system", content: "sys" },
+    { role: "user", content: "hi" },
+    { role: "assistant", content: "hello" },
+  ]);
+  assert.deepEqual(messages.map((m) => m.role), ["user", "assistant", "user"]);
+});
