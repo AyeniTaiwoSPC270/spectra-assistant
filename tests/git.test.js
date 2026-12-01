@@ -128,6 +128,9 @@ test("a push waits for his go-ahead with the diff in front of him, and never for
     assert.equal(asked.code, "NEEDS_APPROVAL");
     assert.equal(typeof asked.id, "number");
     assert.match(asked.message, /go ahead/);
+    // Where the push goes is in front of him too, so a swapped remote cannot slip past.
+    assert.ok(asked.message.includes(asked.remote) && /remote\.git/.test(asked.remote), asked.message);
+    assert.doesNotMatch(asked.message, /tok@/);
     // Nothing is on the remote until he says so.
     const before = execFileSync("git", ["branch", "--list"], { cwd: remote }).toString();
     assert.doesNotMatch(before, /spectra\/offered/);
