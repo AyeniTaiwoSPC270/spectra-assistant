@@ -69,7 +69,7 @@ test("each service appears only when its own key is present", () => {
   assert.equal(markets.handles("inbox_unread"), false);
   assert.equal(markets.handles("now_playing"), false);
   const all = createIntegrations({ env: ALL_KEYS });
-  for (const name of ["inbox_recent", "calendar_events", "todo_list", "notion_search", "football_fixtures", "now_playing", "ocr_read", "uptime_status"])
+  for (const name of ["inbox_recent", "calendar_events", "todo_list", "notion_search", "competition_fixtures", "now_playing", "ocr_read", "uptime_status"])
     assert.equal(all.handles(name), true, name);
   // A time shows its real type, so the model is not told a day count is a string.
   const calendar = all.toolDefinitions.find((tool) => tool.function.name === "calendar_events");
