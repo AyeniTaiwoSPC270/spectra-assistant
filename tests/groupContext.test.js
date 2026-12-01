@@ -9,6 +9,7 @@ import {
   getGroupProfile,
   getGroupSummary,
   groupCatchup,
+  groupMemberPhones,
   groupSummaryConfigured,
   maybeSummarizeGroups,
   pendingGroupNotes,
@@ -134,6 +135,46 @@ test("a guest lane gets the room but never the owner's review notes", async () =
     const owner = buildGroupContext(db, { chatJid: GROUP, forOwner: true });
     assert.equal(owner.notes.length, 1);
   });
+});
+
+test("his own lines in the room are labelled as the owner's, whatever the room calls him", async () => {
+  const previous = process.env.OWNER_WHATSAPP_NUMBERS;
+  process.env.OWNER_WHATSAPP_NUMBERS = "2348029061967";
+  try {
+    await withDb(async (db) => {
+      const lid = "13490760749203@lid";
+      const phone = "2348029061967@s.whatsapp.net";
+      allow(db, GROUP);
+      db.prepare(
+        "INSERT INTO group_members(chat_jid, member_jid, member_alt_jid, phone_jid, display_name, first_seen, last_seen, role) VALUES (?, ?, ?, ?, 'Specstar27', 1, 1, 'admin')",
+      ).run(GROUP, lid, phone, phone);
+      db.prepare("INSERT INTO chat_log(jid, sender, sender_name, text, ts, msg_id) VALUES (?, ?, 'Specstar27', 'tag everyone', 1000, 'm-1')").run(GROUP, lid);
+      say(db, "Glory be to God", 1100);
+      assert.equal(groupMemberPhones(db, GROUP).get(lid), "2348029061967");
+      const requests = [];
+      const provider = {
+        async generate(request) {
+          requests.push(request);
+          return { text: "On it." };
+        },
+      };
+      await chat({
+        text: "Spectra tag everyone in this group",
+        transport: "whatsapp",
+        db,
+        provider,
+        now: () => 2000,
+        ownerGroup: { chatJid: GROUP, groupName: "Crew" },
+        channels: { whatsapp: { self: "2348000000000" } },
+      });
+      const transcript = requests[0].messages.map((message) => message.content).join("\n");
+      assert.match(transcript, /him — the owner \(Specstar27\): tag everyone/);
+      assert.match(transcript, /Sam: Glory be to God/);
+    });
+  } finally {
+    if (previous === undefined) delete process.env.OWNER_WHATSAPP_NUMBERS;
+    else process.env.OWNER_WHATSAPP_NUMBERS = previous;
+  }
 });
 
 test("his group turn has the room and none of his private context", async () => {
