@@ -170,6 +170,13 @@ test("his own lines in the room are labelled as the owner's, whatever the room c
       const transcript = requests[0].messages.map((message) => message.content).join("\n");
       assert.match(transcript, /him — the owner \(Specstar27\): tag everyone/);
       assert.match(transcript, /Sam: Glory be to God/);
+      // The history block inside the system prompt is written by a different function
+      // than the conversation itself, and it once kept the room's plain name for him.
+      const system = requests[0].messages[0].content;
+      assert.match(system, /him — the owner \(Specstar27\): tag everyone/);
+      assert.doesNotMatch(system, /"\[\d\d \w\w\w \d\d:\d\d\] Specstar27: tag everyone"/);
+      // And the turn he is answering is labelled as his, not left bare.
+      assert.match(requests[0].messages.at(-1).content, /^him — the owner: Spectra tag everyone in this group/);
     });
   } finally {
     if (previous === undefined) delete process.env.OWNER_WHATSAPP_NUMBERS;
