@@ -39,9 +39,11 @@ export default {
           text: "Downloaded file is empty",
         });
       }
+      // ytAudio converts to mp3; calling the bytes audio/mp4 made WhatsApp
+      // refuse to play them.
       await sock.sendMessage(chatID, {
         audio: buffer,
-        mimetype: "audio/mp4",
+        mimetype: "audio/mpeg",
       });
       try {
         fs.unlinkSync(filepath);
