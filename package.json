@@ -33,6 +33,7 @@
     "lint": "yarn eslint ."
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@resvg/resvg-js": "^2.6.2",
     "@whiskeysockets/baileys": "^7.0.0-rc14",
