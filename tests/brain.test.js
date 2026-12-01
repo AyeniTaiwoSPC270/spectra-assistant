@@ -751,6 +751,31 @@ test("rejected tool arguments are corrected once instead of becoming the reply",
   });
 });
 
+test("a zod-checked tool's refused arguments earn the same single correction", async () => {
+  await withDb(async (db) => {
+    const seen = [];
+    const provider = {
+      async generate(request) {
+        seen.push(request.messages);
+        if (seen.length === 1)
+          return { text: "", toolCalls: [{ id: "bad-2", name: "schedule_task", args: { when: "later" } }], model: "m" };
+        return { text: "Scheduled it for 9am.", toolCalls: [], model: "m" };
+      },
+    };
+    const tasks = {
+      toolDefinitions: [],
+      handles: (name) => name === "schedule_task",
+      async execute() {
+        return { ok: false, code: "INVALID_TOOL_ARGS", message: "Those arguments were not valid (title: Required)." };
+      },
+    };
+    const result = await chat({ text: "remind me", db, provider, tasks, now: () => 1_800_000_000_000, timezone: "Africa/Lagos" });
+    assert.match(result.text, /Scheduled it/);
+    const second = seen[1].map((message) => String(message.content || "")).join("\n");
+    assert.match(second, /schedule_task call was rejected before it ran: .*title: Required/);
+  });
+});
+
 test("no code path still contains the old canned bail-out sentences", async () => {
   const { readdirSync, readFileSync } = await import("node:fs");
   const root = new URL("../lib/spectra/", import.meta.url);
