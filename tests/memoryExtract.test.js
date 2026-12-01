@@ -150,6 +150,29 @@ test("a model failure or invalid JSON does nothing and never throws", async () =
   assert.equal(db.prepare("SELECT COUNT(*) n FROM memories").get().n, 0);
 });
 
+test("an unreadable answer does not lose the batch: it is read again once, then given up on the record", async () => {
+  const db = openSpectraDb(":memory:");
+  addOwnerTurn(db, "I am moving to Abuja in January.", NOW - 1000);
+  const replies = ["```not json```", JSON.stringify({ memories: [{ content: "He is moving to Abuja in January." }] })];
+  const provider = { async generate() { return { text: replies.shift() }; } };
+  const extractor = createMemoryExtractor({ db, provider, env: { SPECTRA_MEMORY_EXTRACT_EVERY: "1" }, now: () => NOW });
+  const first = await extractor.maybeRun();
+  assert.equal(first.saved, 0);
+  assert.equal(extractor.status().lastId, 0, "the batch is still waiting after one bad answer");
+  const second = await extractor.maybeRun();
+  assert.equal(second.saved, 1, "the same messages were read again and the fact kept");
+
+  // Two bad answers in a row for the same batch: moved past, and said so, instead of looping.
+  const db2 = openSpectraDb(":memory:");
+  addOwnerTurn(db2, "I am learning Rust.", NOW - 1000);
+  const garbage = { async generate() { return { text: "nope" }; } };
+  const stuck = createMemoryExtractor({ db: db2, provider: garbage, env: { SPECTRA_MEMORY_EXTRACT_EVERY: "1" }, now: () => NOW });
+  await stuck.maybeRun();
+  await stuck.maybeRun();
+  assert.ok(stuck.status().lastId > 0);
+  assert.equal(db2.prepare("SELECT COUNT(*) n FROM audit_log WHERE event = 'memory_extract_gave_up'").get().n, 1);
+});
+
 test("nothing is attempted until the batch is due", async () => {
   const db = openSpectraDb(":memory:");
   addOwnerTurn(db, "One thing.", NOW - 60_000);
