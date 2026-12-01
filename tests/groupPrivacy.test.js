@@ -43,6 +43,27 @@ test("a private memory that slips into a draft is removed before the room sees i
   });
 });
 
+test("his phone number and email never reach the group, however they are written", () => {
+  const env = { OWNER_WHATSAPP_NUMBERS: "2348029061967,447700900123", MAIL_FROM: "owner@example.com", GMAIL_USER: "Owner.Two@Gmail.com" };
+  for (const leak of [
+    "Call him on +234 802 906 1967",
+    "his number is 08029061967",
+    "2348029061967 is the one",
+    "try 0802-906-1967",
+    "UK line: +44 7700 900123",
+    "mail owner@example.com",
+    "or owner.two@gmail.com",
+  ]) {
+    const filtered = filterGroupOutput(leak, { env });
+    assert.ok(filtered.redacted >= 1, leak);
+    assert.doesNotMatch(filtered.text, /802.?906.?1967|7700.?900123|owner@example|owner\.two@/i, leak);
+  }
+  // Somebody else's number, a price and a year are not his details.
+  for (const fine of ["Ada's number is 08031112222", "It costs 25000 naira", "Back in 2019"]) {
+    assert.equal(filterGroupOutput(fine, { env }).text, fine);
+  }
+});
+
 test("ordinary group words pass through unchanged", () => {
   const text = "We are meeting at 6 by the pitch; bring the ball.";
   const filtered = filterGroupOutput(text);
