@@ -5,6 +5,9 @@ import { fetchImageBytes, toWhatsAppImage } from "../lib/spectra/imageBytes.js";
 import { createSendQueue } from "../lib/spectra/sendQueue.js";
 import { createWhatsAppTransport } from "../lib/spectra/transports/whatsapp.js";
 
+// example.test does not resolve offline; the link checker is handed a public address.
+const lookup = async () => [{ address: "93.184.216.34" }];
+
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/wD/9wAAAABJRU5ErkJggg==",
   "base64",
@@ -15,7 +18,7 @@ test("an image link becomes bytes with the type it actually is", async () => {
     assert.equal(url, "https://example.test/pic.png");
     return new Response(PNG, { status: 200, headers: { "content-type": "image/png" } });
   };
-  const { buffer, mimetype } = await fetchImageBytes("https://example.test/pic.png", { fetchImpl });
+  const { buffer, mimetype } = await fetchImageBytes("https://example.test/pic.png", { fetchImpl, lookup });
   assert.deepEqual(buffer, PNG);
   assert.equal(mimetype, "image/png");
 });
@@ -39,7 +42,7 @@ test("a webp is re-encoded for whatsapp, which cannot draw one", async () => {
 
 test("a link that is not a picture is refused instead of attached", async () => {
   const fetchImpl = async () => new Response("<html>404</html>", { status: 200 });
-  await assert.rejects(fetchImageBytes("https://example.test/nope", { fetchImpl }), (error) => {
+  await assert.rejects(fetchImageBytes("https://example.test/nope", { fetchImpl, lookup }), (error) => {
     assert.equal(error.code, "IMAGE_NOT_AN_IMAGE");
     return true;
   });
@@ -47,11 +50,12 @@ test("a link that is not a picture is refused instead of attached", async () => 
 
 test("a broken or huge picture gets a named failure, not a silent one", async () => {
   await assert.rejects(
-    fetchImageBytes("https://example.test/gone", { fetchImpl: async () => new Response("", { status: 404 }) }),
+    fetchImageBytes("https://example.test/gone", { lookup, fetchImpl: async () => new Response("", { status: 404 }) }),
     (error) => error.code === "IMAGE_FETCH_FAILED",
   );
   await assert.rejects(
     fetchImageBytes("https://example.test/big", {
+      lookup,
       fetchImpl: async () =>
         new Response(PNG, { status: 200, headers: { "content-length": String(PNG.length + 1) } }),
       maxBytes: PNG.length,

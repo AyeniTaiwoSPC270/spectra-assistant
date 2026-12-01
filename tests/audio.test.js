@@ -29,8 +29,11 @@ const FEED = `<?xml version="1.0"?><rss><channel>
   <item><title>Episode 11</title><enclosure url="https://cdn.example.com/ep11.mp3" type="audio/mpeg"/></item>
 </channel></rss>`;
 
+// Test hosts do not resolve offline; the link checker is handed a public address.
+const publicLookup = async () => [{ address: "93.184.216.34" }];
+
 test("a direct audio link is downloaded as a real file, once", async () => {
-  const sender = createAudioSender({ fetchImpl: async () => audioResponse() });
+  const sender = createAudioSender({ lookup: publicLookup, fetchImpl: async () => audioResponse() });
   const result = await sender.execute("send_audio", { url: "https://cdn.example.com/track.mp3", title: "Track" });
   assert.equal(result.ok, true);
   assert.equal(result.bytes, MP3.length);
@@ -43,7 +46,7 @@ test("a direct audio link is downloaded as a real file, once", async () => {
 });
 
 test("a web page is refused instead of being saved as a song", async () => {
-  const sender = createAudioSender({
+  const sender = createAudioSender({ lookup: publicLookup,
     fetchImpl: async () => audioResponse(Buffer.from("<html>listen here</html>"), { type: "text/html" }),
   });
   const result = await sender.execute("send_audio", { url: "https://example.com/songs/123" });
@@ -52,7 +55,7 @@ test("a web page is refused instead of being saved as a song", async () => {
 });
 
 test("a podcast feed gives up its newest episode, not its page", async () => {
-  const sender = createAudioSender({
+  const sender = createAudioSender({ lookup: publicLookup,
     fetchImpl: async (url) => (String(url).includes("ep12") ? audioResponse() : feedResponse(FEED)),
   });
   const result = await sender.execute("send_audio", { url: "https://feeds.example.com/show.xml" });
@@ -62,7 +65,7 @@ test("a podcast feed gives up its newest episode, not its page", async () => {
 });
 
 test("an archive.org details page is resolved through its metadata", async () => {
-  const sender = createAudioSender({
+  const sender = createAudioSender({ lookup: publicLookup,
     fetchImpl: async (url) => {
       if (String(url).includes("/metadata/")) {
         return {
@@ -90,7 +93,7 @@ test("an archive.org details page is resolved through its metadata", async () =>
 });
 
 test("a YouTube link without the downloader says so instead of pretending", async () => {
-  const sender = createAudioSender({
+  const sender = createAudioSender({ lookup: publicLookup,
     fetchImpl: async () => audioResponse(),
     execFileImpl: async () => {
       const error = new Error("spawn yt-dlp ENOENT");
@@ -108,7 +111,7 @@ test("a second request while one is downloading is refused, one at a time", asyn
   const gate = new Promise((resolve) => {
     release = resolve;
   });
-  const sender = createAudioSender({
+  const sender = createAudioSender({ lookup: publicLookup,
     fetchImpl: async () => {
       await gate;
       return audioResponse();
@@ -124,7 +127,7 @@ test("a second request while one is downloading is refused, one at a time", asyn
 
 test("a file over the size cap is refused before it is stored", async () => {
   const big = Buffer.alloc(50 * 1024 * 1024 + 1);
-  const sender = createAudioSender({ fetchImpl: async () => audioResponse(big) });
+  const sender = createAudioSender({ lookup: publicLookup, fetchImpl: async () => audioResponse(big) });
   const result = await sender.execute("send_audio", { url: "https://cdn.example.com/huge.mp3" });
   assert.equal(result.ok, false);
   assert.equal(result.code, "AUDIO_TOO_LARGE");
