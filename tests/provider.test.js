@@ -185,6 +185,33 @@ test("429 falls back to the next configured model and audits metadata only", asy
   });
 });
 
+test("a refused request keeps the provider's reason on the record, with anything key-shaped removed", async () => {
+  await withDb(async (db) => {
+    let count = 0;
+    await withServer(
+      (request, response) => {
+        count += 1;
+        if (count === 1)
+          reply(response, 400, { error: { message: "tools.3 input_schema: type is required (key sk-or-v1-abcdefabcdefabcdef)" } });
+        else reply(response, 200, completion("Second model answered.", "mock/second"));
+      },
+      async (baseUrl) => {
+        const provider = createProvider({
+          db,
+          env: { OPENROUTER_API_KEY: "test-secret", OPENROUTER_BASE_URL: baseUrl, SPECTRA_ROUTE_CHAT: "mock/first,mock/second" },
+        });
+        // Whether the chain moves on after a refused shape is not the point here; the record is.
+        await provider.generate({ task: "chat", lane: "owner", messages: [{ role: "user", content: "Hi" }] }).catch(() => null);
+        const row = db.prepare("SELECT detail FROM audit_log WHERE event = 'provider_call_error'").get();
+        const detail = JSON.parse(row.detail);
+        assert.match(detail.message, /input_schema: type is required/);
+        assert.doesNotMatch(row.detail, /sk-or-v1-abcdef/);
+        assert.doesNotMatch(row.detail, /test-secret/);
+      },
+    );
+  });
+});
+
 test("a model that just failed moves behind the one that answered", async () => {
   const calls = [];
   const provider = createProvider({
