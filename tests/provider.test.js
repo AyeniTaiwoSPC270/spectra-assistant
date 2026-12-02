@@ -764,3 +764,25 @@ test("when every route is over the ceiling the owner is told it was size, not he
     },
   );
 });
+
+test("a Groq route whose tools alone exceed its ceiling gives up instead of freezing the bot", async () => {
+  // A synchronous loop cannot be timed out from inside this process, so it runs in a child
+  // with a deadline: before the fix the child never finished and was killed.
+  const { spawnSync } = await import("node:child_process");
+  const code = `
+    import { fitMessages } from "./lib/spectra/providers/index.js";
+    const tools = Array.from({ length: 120 }, (_, i) => ({ type: "function", function: { name: "tool_" + i, description: "x".repeat(400), parameters: { type: "object", properties: {} } } }));
+    const messages = [
+      { role: "system", content: "rules" },
+      { role: "user", content: "goal" },
+      { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "fetch_url", arguments: "{}" } }] },
+      { role: "tool", tool_call_id: "c1", content: JSON.stringify({ ok: true, text: "page ".repeat(1200) }) },
+    ];
+    console.log(JSON.stringify(fitMessages(messages, tools, 2200, 7200)));
+  `;
+  const run = spawnSync(process.execPath, ["--input-type=module", "-e", code], { cwd: process.cwd(), timeout: 15_000, encoding: "utf8" });
+  assert.equal(run.error?.code, undefined, "the fitting loop never finished (the bot would freeze)");
+  assert.equal(run.status, 0, run.stderr);
+  // Over the ceiling even with everything cut away: the route is skipped, not retried forever.
+  assert.equal(run.stdout.trim(), "null");
+});
