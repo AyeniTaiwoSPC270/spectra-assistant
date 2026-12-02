@@ -2,7 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createBrowserTools, createBrowserClient } from "../lib/spectra/browser.js";
-import { createBrowserService } from "../lib/spectra/browserService.js";
+import { mkdtempSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createBrowserService, createRequestGuard } from "../lib/spectra/browserService.js";
+import { assertPublicUrl } from "../lib/spectra/web.js";
 
 /**
  * These run without a browser: what is worth pinning down is the handshake (a token, a
@@ -107,6 +111,37 @@ test("the service refuses a caller with the wrong token and never reaches the pa
   } finally {
     await service.close();
   }
+});
+
+test("every request the browser makes is checked, not only the first URL", async () => {
+  const allowed = createRequestGuard({ check: async (url) => assertPublicUrl(url, { lookup: async () => [{ address: "93.184.216.34" }] }) });
+  // A public page is fine; a redirect or a link to this machine or the metadata service is not.
+  assert.equal(await allowed("https://93.184.216.34/page"), true);
+  for (const inside of ["http://127.0.0.1:3998/open", "http://169.254.169.254/latest/meta-data/", "http://[::1]:3000/", "http://10.0.0.2/admin"])
+    assert.equal(await allowed(inside), false, inside);
+  assert.equal(await allowed("file:///etc/passwd"), false);
+  assert.equal(await allowed("chrome://settings"), false);
+  assert.equal(await allowed("data:text/html,hi"), true);
+
+  // And the guard is really installed on the browser context at launch.
+  const routes = [];
+  const fakePage = { isClosed: () => false, setDefaultTimeout() {}, setDefaultNavigationTimeout() {} };
+  const fakeContext = { route: async (pattern, handler) => routes.push({ pattern, handler }), pages: () => [fakePage], on() {}, close: async () => {} };
+  const service = createBrowserService({
+    token: "t",
+    profileDir: mkdtempSync(path.join(os.tmpdir(), "spectra-browser-profile-")),
+    loadPlaywright: async () => ({ chromium: { launchPersistentContext: async () => fakeContext } }),
+  });
+  try {
+    await service.ensurePage();
+  } finally {
+    await service.close();
+  }
+  assert.equal(routes.length, 1);
+  assert.equal(routes[0].pattern, "**/*");
+  let aborted = null;
+  await routes[0].handler({ request: () => ({ url: () => "http://127.0.0.1:3999/" }), abort: async (why) => (aborted = why), continue: async () => {} });
+  assert.equal(aborted, "blockedbyclient");
 });
 
 test("a page on this machine is refused before the browser touches it", async () => {
