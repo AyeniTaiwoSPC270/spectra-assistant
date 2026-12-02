@@ -37,6 +37,10 @@ test("the screen starts Xvfb, the viewer and her browser, and stops them togethe
   assert.ok(started.some((line) => line.startsWith("Xvfb :99")));
   assert.ok(started.some((line) => line.startsWith("x11vnc")));
   assert.ok(started.some((line) => line.startsWith("websockify")));
+  // x11vnc has no password, so the web viewer in front of it must not face the network.
+  const viewer = started.find((line) => line.startsWith("websockify"));
+  assert.match(viewer, /\s127\.0\.0\.1:6080\s/, viewer);
+  assert.match(started.find((line) => line.startsWith("x11vnc")), /-localhost/);
   assert.equal(service.running(), true);
   await service.stop("test");
   assert.equal(service.running(), false);
