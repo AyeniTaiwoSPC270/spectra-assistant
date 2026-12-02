@@ -129,3 +129,23 @@ test("audit log cannot be updated or deleted", () => {
     db.close();
   });
 });
+
+test("reading the audit log by event uses an index, not a scan of everything ever logged", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const os = (await import("node:os")).default;
+  const path = (await import("node:path")).default;
+  const { openSpectraDb } = await import("../lib/spectra/db.js");
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-audit-index-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  try {
+    const plan = db
+      .prepare("EXPLAIN QUERY PLAN SELECT ts FROM audit_log WHERE event = ? ORDER BY ts DESC LIMIT 5")
+      .all("voice_note_sent")
+      .map((row) => row.detail)
+      .join(" | ");
+    assert.match(plan, /idx_audit_log_event_ts/, plan);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
