@@ -5,3 +5,6 @@ local.properties
 *.aab
 .idea/
 captures/
+
+# The repository root ignores every directory named test; the app's tests must be tracked.
+!app/src/test/

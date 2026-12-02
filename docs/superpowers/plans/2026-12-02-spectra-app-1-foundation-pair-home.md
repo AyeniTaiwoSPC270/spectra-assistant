@@ -702,9 +702,13 @@ Expected: `BUILD SUCCESSFUL`. The first run downloads Gradle 8.10.2 and dependen
 
 - [ ] **Step 9: Commit**
 
+The repository's root `.gitignore` ignores every directory named `test`, which hides `android/app/src/test`. Un-ignore it first, or none of the app's tests will ever be committed:
+
 ```bash
+printf '\n# The repository root ignores every directory named test; the app'"'"'s tests must be tracked.\n!app/src/test/\n' >> android/.gitignore
+git check-ignore -v android/app/src/test/java/ng/spectra/app/SmokeTest.kt || echo "test sources are tracked"
 git add android/
-git status --short android | head   # nothing under build/ or .gradle/ may be listed
+git status --short android | head   # nothing under build/ or .gradle/ may be listed; the test files must be
 git commit -m "feat(android): a project that builds, with bundled fonts and the network rule" -m "Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 ```
 

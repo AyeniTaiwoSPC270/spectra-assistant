@@ -1,0 +1,38 @@
+{
+  "generatedAt": 1796202000000,
+  "spectra": {
+    "state": "needs"
+  },
+  "today": {
+    "needsYou": 2,
+    "running": 1,
+    "done": 2
+  },
+  "channels": [
+    {
+      "id": "general",
+      "name": "#general",
+      "agent": null,
+      "preview": "Morning. Two things are waiting for you.",
+      "badge": {
+        "kind": "needs",
+        "text": "Needs you"
+      },
+      "state": "needs"
+    },
+    {
+      "id": "agent:scout",
+      "name": "#scout",
+      "agent": {
+        "name": "scout",
+        "look": {
+          "shape": 3,
+          "hue": 2
+        }
+      },
+      "preview": "Found four new listings near Yaba.",
+      "badge": null,
+      "state": "done"
+    }
+  ]
+}
