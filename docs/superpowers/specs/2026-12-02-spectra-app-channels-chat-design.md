@@ -47,9 +47,9 @@ A #general turn runs through the existing `chatText` path unchanged, apart from 
 ## App
 
 - **Chat screen:** the owner's bubbles in `primary`, Spectra's in `surface` with a small Spectra, a teammate's in `surface` with their blob and name. A composer with a Send button and a Stop button that shows while a turn is pending. The top bar shows the channel name and, for topic channels, a back arrow.
-- **Her face:** the avatar shows the thinking face while a turn is pending, and the done face briefly when a reply lands.
+- **Her face:** the avatar shows the thinking face while a turn is pending and the idle face otherwise.
 - **Navigation:** the Chat tab is #general. Tapping a Home row opens that channel. Tapping her corner avatar on any other screen opens #general.
-- **Create channel:** a "New channel" row at the end of the Home list opens a sheet with a name field and the existing teammates as choices.
+- **Create channel:** a "New channel" button at the end of the Home list opens a dialog with a name field and the existing teammates as choices. When it is created the dialog closes and the new row appears on Home by itself.
 - **Sending:** a message shows at once as pending. If the send fails it shows "Not sent. Tap to retry". The live event stream and a 30-second poll keep the list current.
 
 ## Left out

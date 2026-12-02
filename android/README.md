@@ -23,7 +23,7 @@ cd android
 
 ## What the server needs
 
-Nothing beyond what is deployed: `POST /api/pair`, `GET /api/app/home`, `GET /api/events`. The dashboard on the server currently runs with `SPECTRA_WEB_NO_AUTH=true`, so the device token is accepted but not yet required; anyone on the tailnet can read the API. See `docs/superpowers/plans/2026-12-02-spectra-app-roadmap.md`.
+`POST /api/pair`, `GET /api/app/home`, `GET /api/events`, and for chat: `POST` and `DELETE /api/app/channels`, `GET` and `POST /api/app/channels/:id/messages`, and `POST /api/app/channels/:id/read`, with a live `channel_message` event. The chat routes need migration 031 (the `channels` and `channel_messages` tables), so the server must be updated before the chat screens work. The dashboard on the server currently runs with `SPECTRA_WEB_NO_AUTH=true`, so the device token is accepted but not yet required; anyone on the tailnet can read the API. See `docs/superpowers/plans/2026-12-02-spectra-app-roadmap.md`.
 
 ## What has been checked, and how
 
@@ -47,3 +47,10 @@ Tick each and report anything that differs.
 - [ ] Tap the Pair or Try again button: you feel a light tick and the button visibly sinks onto its lip.
 - [ ] Send `/unpair` for this phone in chat; within a minute the app returns to the Pair screen.
 - [ ] Turn off Tailscale on the phone: Home shows the offline note and keeps its old numbers, and recovers when Tailscale is back on.
+- [ ] Tap the Chat tab: it opens #general with your recent conversation, including what you said on Telegram or WhatsApp.
+- [ ] Send a message: it appears at once (faded, with SENDING), then her reply arrives by itself, and her avatar shows the thinking face while she works.
+- [ ] While she is answering, a Stop button shows beside Send. Tap it: she says she stopped, and nothing else starts.
+- [ ] Switch Tailscale off and send a message: it reads "Not sent. Tap to retry". Switch it back on and tap it: it goes.
+- [ ] On Home, tap "New channel", name it and pick a teammate if you have one, and tap Create: the dialog closes and the channel appears on Home.
+- [ ] Open that channel and ask for something its teammate can do: the teammate's report appears under their name and blob, then her summary.
+- [ ] Leave a channel with the arrow and with the phone's back gesture: both return to Home.
