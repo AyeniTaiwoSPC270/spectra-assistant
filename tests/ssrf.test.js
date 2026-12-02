@@ -94,3 +94,24 @@ test("a picture link is checked before it is fetched, and so is every redirect",
   assert.equal(bounced.asked.some(({ url }) => url.includes("10.0.0.7")), false);
   assert.ok(bounced.asked.every(({ redirect }) => redirect === "manual"));
 });
+
+test("a name that resolves public when checked and private when connecting is still refused", async () => {
+  const { createServer } = await import("node:http");
+  const { pinnedFetch } = await import("../lib/spectra/web.js");
+  let reached = 0;
+  const server = createServer((request, response) => {
+    reached += 1;
+    response.end("inside");
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const port = server.address().port;
+  try {
+    // The connection's own lookup answers 127.0.0.1, as a rebinding DNS would.
+    const rebinding = (hostname, options, callback) =>
+      options?.all ? callback(null, [{ address: "127.0.0.1", family: 4 }]) : callback(null, "127.0.0.1", 4);
+    await assert.rejects(pinnedFetch(`http://rebind.example:${port}/`, {}, { lookup: rebinding }));
+    assert.equal(reached, 0, "the inside server was reached");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
