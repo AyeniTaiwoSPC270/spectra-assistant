@@ -59,8 +59,9 @@ fun SpectraButton(
                 onClick()
             },
         contentAlignment = Alignment.Center,
+        propagateMinConstraints = true,
     ) {
-        Box(Modifier.padding(bottom = Lip)) {
+        Box(Modifier.padding(bottom = Lip), propagateMinConstraints = true) {
             if (primary) Box(Modifier.matchParentSize().offset(y = Lip).background(c.primaryLip, shape))
             Box(
                 Modifier
