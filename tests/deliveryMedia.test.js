@@ -169,3 +169,56 @@ test("a reply whose text send times out still delivers the file and records the 
   assert.ok(sent.some(({ content }) => Buffer.isBuffer(content.image)), "the picture still went out");
   assert.ok(audit.some(({ event }) => event === "reply_send_failed"), "the lost text is on the record");
 });
+
+test("a PDF made inside a goal run reaches his chat, and the run's words say so truthfully", async () => {
+  const { createRun, getRun } = await import("../lib/spectra/runs.js");
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-run-delivery-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const sent = [];
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net", lid: "999@lid" },
+    signalRepository: { lidMapping: { getPNForLID: async () => OWNER } },
+    async sendMessage(to, content, options) {
+      sent.push({ to, content });
+      return { key: { id: options?.messageId || `out-${sent.length}` } };
+    },
+  };
+  let stepCalls = 0;
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", SPECTRA_ROUTER: "off", SPECTRA_FRESHNESS: "off", SPECTRA_RUN_TICK_MS: "3600000" },
+    provider: {
+      async generate(request) {
+        if (request.task === "plan" && String(request.messages[0]?.content || "").startsWith("You are checking"))
+          return { text: JSON.stringify({ goalMet: true, report: "Made the PDF.", achieved: ["pdf"], unverified: [] }), toolCalls: [] };
+        if (request.task === "plan")
+          return { text: JSON.stringify({ summary: "One step", steps: [{ title: "Make the PDF", instruction: "Make a one page pdf." }] }), toolCalls: [] };
+        if (request.task === "step") {
+          stepCalls += 1;
+          return stepCalls === 1
+            ? { text: "", toolCalls: [{ id: "p1", name: "make_pdf", args: { title: "Run PDF", pages: [{ html: '<div style="display:flex;width:100%;height:100%;font-size:40px">Hello</div>' }] } }] }
+            : { text: JSON.stringify({ note: "Made it", result: "run.pdf", done: true }), toolCalls: [] };
+        }
+        return { text: "{}", toolCalls: [] };
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    const created = createRun(db, { goal: "Make a one page PDF", autonomy: "draft" });
+    await runtime.runs.runOnce(created.id);
+    assert.equal(getRun(db, created.id).state, "done");
+    const documents = sent.filter(({ content }) => Buffer.isBuffer(content.document));
+    assert.equal(documents.length, 1, JSON.stringify(sent.map(({ content }) => content.text || Object.keys(content))));
+    assert.equal(documents[0].to, OWNER);
+    assert.equal(documents[0].content.document.subarray(0, 5).toString(), "%PDF-");
+    // And the finished report was not held for quiet hours.
+    assert.ok(db.prepare("SELECT 1 FROM proactive_outbox WHERE kind = 'run' AND text LIKE 'Done:%' AND sent_at IS NULL").get() === undefined, "the finished report is still waiting in the queue");
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

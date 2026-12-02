@@ -515,3 +515,101 @@ test("asking for the same goal again joins the goal already running instead of s
     assert.equal(db.prepare("SELECT COUNT(*) AS n FROM runs").get().n, 2);
   });
 });
+
+const T0 = Date.UTC(2026, 10, 24, 9, 0);
+const emptyBox = { definitions: [], handles: () => false, execute: async () => ({}) };
+
+test("a run that found real results but not every detail finishes with caveats instead of failing", async () => {
+  await withDb(async (db) => {
+    const provider = fakeProvider({
+      plan: planText(1),
+      step: [{ text: JSON.stringify({ note: "Found three", result: "v26.14.0, v24.23.0", done: true }) }],
+      verify: JSON.stringify({
+        goalMet: false,
+        report: "Three releases found; third place is a tie.",
+        achieved: ["v26.14.0 and v24.23.0 confirmed"],
+        unverified: ["which one is third"],
+      }),
+    });
+    const sent = [];
+    const manager = createRunManager({ db, provider, env: {}, now: T0, toolbox: emptyBox, notify: async (text, metadata) => sent.push({ text, metadata }) });
+    const created = createRun(db, { goal: "Find the releases", now: T0 });
+    await manager.runOnce(created.id);
+    const run = getRun(db, created.id);
+    assert.equal(run.state, "done");
+    assert.equal(run.failure_reason, "done with caveats");
+    assert.match(run.result, /third place is a tie/);
+    const report = sent.find(({ metadata }) => metadata.event === "finished");
+    assert.match(report.text, /^Done, with caveats: Find the releases/);
+    assert.match(report.text, /Still unverified:\n- which one is third/);
+    assert.doesNotMatch(report.text, /couldn't finish/);
+  });
+});
+
+test("a plan is asked for in few steps, with no step that only re-checks the work", async () => {
+  await withDb(async (db) => {
+    const provider = fakeProvider({ plan: planText(1), step: [{ text: JSON.stringify({ note: "ok", result: "x", done: true }) }], verify: JSON.stringify({ goalMet: true, report: "ok", achieved: ["x"], unverified: [] }) });
+    const manager = createRunManager({ db, provider, env: {}, now: T0, toolbox: emptyBox, notify: async () => {} });
+    const created = createRun(db, { goal: "Do one small thing", now: T0 });
+    await manager.runOnce(created.id);
+    const prompt = provider.calls.find((call) => call.task === "plan").messages[0].content;
+    assert.match(prompt, /two to four/i);
+    assert.match(prompt, /Never make a step of confirming the scope, choosing a name/);
+    assert.doesNotMatch(prompt, /Include a final step that checks/);
+  });
+});
+
+test("a file a step makes is handed over, and the run never says it was attached when it was not sent", async () => {
+  await withDb(async (db) => {
+    const handed = [];
+    const toolbox = {
+      definitions: [{ type: "function", function: { name: "make_pdf", description: "d", parameters: { type: "object", properties: {} } } }],
+      handles: (name) => name === "make_pdf",
+      execute: async () => ({ ok: true, id: "f1", fileName: "dns.pdf", text: "PDF ready. It is attached." }),
+    };
+    const seenByModel = [];
+    const provider = fakeProvider({
+      plan: planText(1),
+      step: [
+        { toolCalls: [{ id: "t1", name: "make_pdf", args: {} }], text: "" },
+        { text: JSON.stringify({ note: "Made it", result: "dns.pdf", done: true }) },
+      ],
+      verify: JSON.stringify({ goalMet: true, report: "Made dns.pdf", achieved: ["pdf"], unverified: [] }),
+    });
+    const wrapped = { generate: async (request) => ((request.messages || []).forEach((m) => m.role === "tool" && seenByModel.push(m.content)), provider.generate(request)) };
+    const manager = createRunManager({
+      db, provider: wrapped, env: {}, now: T0, toolbox, notify: async () => {},
+      onArtifact: async ({ name, result }) => (handed.push({ name, id: result.id }), { text: "The file was sent to him as an attachment." }),
+    });
+    const created = createRun(db, { goal: "Make a pdf", autonomy: "draft", now: T0 });
+    await manager.runOnce(created.id);
+    assert.deepEqual(handed, [{ name: "make_pdf", id: "f1" }]);
+    assert.ok(seenByModel.some((content) => /sent to him as an attachment/.test(content)), JSON.stringify(seenByModel));
+    assert.ok(!seenByModel.some((content) => /It is attached/.test(content)), "the tool's unverified claim reached the model");
+  });
+});
+
+test("a delivery that throws does not fail the step", async () => {
+  await withDb(async (db) => {
+    const toolbox = {
+      definitions: [{ type: "function", function: { name: "make_pdf", description: "d", parameters: { type: "object", properties: {} } } }],
+      handles: (name) => name === "make_pdf",
+      execute: async () => ({ ok: true, id: "f1", text: "PDF ready." }),
+    };
+    const provider = fakeProvider({
+      plan: planText(1),
+      step: [{ toolCalls: [{ id: "t1", name: "make_pdf", args: {} }], text: "" }, { text: JSON.stringify({ note: "ok", result: "x", done: true }) }],
+      verify: JSON.stringify({ goalMet: true, report: "ok", achieved: ["x"], unverified: [] }),
+    });
+    const manager = createRunManager({ db, provider, env: {}, now: T0, toolbox, notify: async () => {}, onArtifact: async () => { throw new Error("transport down"); } });
+    const created = createRun(db, { goal: "Make a pdf", autonomy: "draft", now: T0 });
+    await manager.runOnce(created.id);
+    assert.equal(getRun(db, created.id).state, "done");
+  });
+});
+
+test("what he is waiting on is never held for quiet hours, and plain progress still is", async () => {
+  const { isUrgentRunEvent } = await import("../lib/spectra/runner.js");
+  for (const event of ["approval_required", "failed", "finished", "budget"]) assert.equal(isUrgentRunEvent(event), true, event);
+  for (const event of ["started", "progress", undefined]) assert.equal(isUrgentRunEvent(event), false, String(event));
+});
