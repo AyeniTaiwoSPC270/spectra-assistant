@@ -38,3 +38,6 @@ web/public/*.vrm
 
 # A live Chrome profile holds real cookies and logins, so it never leaves the machine
 data/browser-profile/
+
+# Files waiting for a retry to the owner (owner_outbox)
+data/outbox/

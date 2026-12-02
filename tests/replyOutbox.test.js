@@ -83,3 +83,57 @@ test("after a stop, a reply still waiting to be retried never arrives", async ()
     assert.equal(db.prepare("SELECT last_error FROM owner_outbox WHERE kind = 'reply'").get().last_error, "stopped");
   });
 });
+
+test("a picture that could not be sent is kept, retried, arrives once, and its file is removed", async () => {
+  const { existsSync } = await import("node:fs");
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-media-outbox-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const sent = [];
+  let imageSends = 0;
+  const sock = {
+    user: { id: "2348000000000:1@s.whatsapp.net", lid: "999@lid" },
+    signalRepository: { lidMapping: { getPNForLID: async () => OWNER } },
+    async sendMessage(to, content, options) {
+      if (Buffer.isBuffer(content.image)) {
+        imageSends += 1;
+        if (imageSends === 1) throw new Error("Timed Out");
+      }
+      sent.push({ to, content });
+      return { key: { id: options?.messageId || `out-${sent.length}` } };
+    },
+  };
+  let calls = 0;
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", SPECTRA_ROUTER: "off", SPECTRA_FRESHNESS: "off" },
+    provider: {
+      async generate(request) {
+        if (request.task !== "chat") return { text: "{}", toolCalls: [] };
+        calls += 1;
+        return calls === 1
+          ? { text: "", toolCalls: [{ id: "p", name: "make_picture", args: { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"/>', format: "png" } }] }
+          : { text: "Here.", toolCalls: [] };
+      },
+    },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    await ask(sock, "draw it");
+    assert.equal(sent.filter(({ content }) => Buffer.isBuffer(content.image)).length, 0, "first send failed");
+    const row = db.prepare("SELECT id, state, media_path FROM owner_outbox WHERE kind = 'file-image'").get();
+    assert.ok(row && row.state === "queued" && existsSync(row.media_path), JSON.stringify(row));
+    db.prepare("UPDATE owner_outbox SET next_attempt_at = 0").run();
+    await runtime.ownerOutbox.sweep();
+    assert.equal(sent.filter(({ content }) => Buffer.isBuffer(content.image)).length, 1);
+    const after = db.prepare("SELECT state, media_path FROM owner_outbox WHERE id = ?").get(row.id);
+    assert.equal(after.state, "sent");
+    assert.equal(after.media_path, null);
+    assert.equal(existsSync(row.media_path), false, "the kept file was removed");
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
