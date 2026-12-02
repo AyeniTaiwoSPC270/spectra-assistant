@@ -76,7 +76,8 @@ test("the words of a voice note he tags reach her, wrapped as untrusted", async 
   const asked = prompts.at(-1);
   assert.match(asked, /what did I say there/);
   assert.match(asked, /<untrusted>[\s\S]*I will be late tonight[\s\S]*<\/untrusted>/);
-  assert.match(sent.at(-1).content.text, /You said you'd be late/);
+  // The start-up self-review may also speak once quiet hours end; find the reply itself.
+  assert.ok(sent.some(({ content }) => /You said you'd be late/.test(content.text || "")));
 });
 
 test("a tagged voice note that cannot be heard gets a plain reason, and no model call", async () => {
@@ -86,5 +87,5 @@ test("a tagged voice note that cannot be heard gets a plain reason, and no model
   assert.ok(audit.includes("voice_note_transcription_failed"));
   // The weekly self-review may also run at start-up; only his turn must not reach a model.
   assert.equal(prompts.filter((prompt) => /what did I say there/.test(prompt)).length, 0);
-  assert.match(sent.at(-1).content.text, /couldn't listen to that tagged voice note/);
+  assert.ok(sent.some(({ content }) => /couldn't listen to that tagged voice note/.test(content.text || "")));
 });
