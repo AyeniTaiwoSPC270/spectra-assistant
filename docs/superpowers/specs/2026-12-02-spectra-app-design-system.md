@@ -1,9 +1,11 @@
 # Spectra app: design system (direction "Prism")
 
-Status: draft for review. No app code exists yet. This document is the source the Android app (Kotlin, Jetpack Compose) is built from.
+Status: draft. Plan 1 (foundation, pairing, Home) is built on the branch `app/plan-1-foundation-pair-home`. This document is the source the Android app (Kotlin, Jetpack Compose) is built from.
 
 Audience: one person, sideloaded, no accounts and no store listing.
 Reference board: the "Spectra Design Boards" page, direction A. Where this document and the board disagree, this document wins.
+
+Platform: native Android, Kotlin and Jetpack Compose, `minSdk` 26, `targetSdk` 34. Plain HTTP is accepted only on the owner's own network (private ranges, Tailscale 100.64.0.0/10, `.ts.net` and `.local` names); anything else must be HTTPS.
 
 ## 1. Decisions so far
 
@@ -149,6 +151,8 @@ Creating a teammate: pick a silhouette, pick a hue, type a name, pick a role (th
 ### 6.3 The avatar on every screen
 
 A 40 dp Spectra in the top-right of every screen, showing her current state. Tap it to open Chat with her. It is the one place the `needs` state is always visible, so it never relies on a notification alone. Content description reads her state in words ("Spectra, working", "Spectra, needs you").
+
+On Home her large self in the hero is the avatar, so the corner avatar is left out there. Every other screen carries it.
 
 ## 7. Components
 
