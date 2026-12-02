@@ -23,6 +23,8 @@ Labels: the **names and counts** are VERIFIED (the script ran). **Lanes, gating 
 
 ## Problems found while building the inventory (to verify in Phases 1–3)
 
+> Outcome: INV-1, INV-2, INV-3, INV-4, INV-7 confirmed and FIXED on this branch. INV-5 led to SEC-8 (browser) and stays open for owner-lane approval of `browse_act`. INV-6 is OPEN for allowed guests (fixed for strangers). See `REPORT.md`.
+
 | id | sev (provisional) | what | where |
 |---|---|---|---|
 | INV-1 | critical | Guests, including an unknown stranger's draft turn, get the owner's `post_message`. The handler sends to **any 7+ digit number** or any named group, up to 10 targets per call, with no owner check. The commit's stated intent was 'a message passed to somebody on record'. | `brain.js:104`, `brain.js:535-546`, `guestTools.js:484-491`, `index.js:2083-2098` |
