@@ -1662,8 +1662,11 @@ class CharactersScreenshotTest {
     @Test
     fun everyStateHasAnAccessibleName() {
         compose.setContent {
-            SpectraTheme(dark = false) {
-                Row { CharState.entries.forEach { Spectre(it, 40.dp) } }
+            // Frozen like the other tests: a live clock loops forever and Compose would never go idle.
+            CompositionLocalProvider(LocalCharacterClock provides 640f) {
+                SpectraTheme(dark = false) {
+                    Row { CharState.entries.forEach { Spectre(it, 40.dp) } }
+                }
             }
         }
         CharState.entries.forEach { compose.onNodeWithContentDescription("Spectra, ${it.spoken}").assertExists() }
