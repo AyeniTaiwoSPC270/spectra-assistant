@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createShellTools } from "../lib/spectra/shell.js";
 import { createGitTools } from "../lib/spectra/git.js";
+import { openSpectraDb } from "../lib/spectra/db.js";
 
 function repoFixture() {
   const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-git-test-"));
@@ -140,6 +141,51 @@ test("a push waits for his go-ahead with the diff in front of him, and never for
     const after = execFileSync("git", ["branch", "--list"], { cwd: remote }).toString();
     assert.match(after, /spectra\/offered/);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the GitHub token never sits in a command line, a remote URL or the audit log", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-git-token-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const calls = [];
+  const approvals = [];
+  const fakeShell = {
+    async exec(command, cwd, options = {}) {
+      calls.push({ command, env: options.env || {} });
+      if (/remote get-url origin/.test(command))
+        return { exitCode: 0, stdout: "https://x-access-token:tok-secret-123@github.com/me/demo.git\n", stderr: "" };
+      if (/rev-parse --abbrev-ref HEAD/.test(command)) return { exitCode: 0, stdout: "spectra/work\n", stderr: "" };
+      return { exitCode: 0, stdout: "", stderr: "" };
+    },
+    resolveInside: (folder) => (folder === "." || folder === "demo" ? dir : null),
+    requestApproval: ({ run }) => (approvals.push(run), { id: 1 }),
+  };
+  try {
+    let resolveCalls = 0;
+    fakeShell.resolveInside = (folder) => (folder === "." ? dir : folder === "demo" && resolveCalls++ > 0 ? dir : null);
+    const git = createGitTools({ env: { GITHUB_BOT_TOKEN: "tok-secret-123" }, shell: fakeShell, db });
+    const cloned = await git.execute("git_clone", { url: "https://github.com/me/demo" });
+    assert.equal(cloned.ok, true, JSON.stringify(cloned));
+    const clone = calls.find(({ command }) => command.startsWith("git clone"));
+    assert.doesNotMatch(clone.command, /tok-secret-123/);
+    assert.match(clone.env.GIT_CONFIG_VALUE_0 || "", /^AUTHORIZATION: basic /i);
+
+    // An older clone with the token in its remote URL is cleaned before a push.
+    const asked = await git.execute("git_push", { repo: "demo" });
+    assert.equal(asked.code, "NEEDS_APPROVAL");
+    assert.ok(calls.some(({ command }) => /remote set-url origin 'https:\/\/github\.com\/me\/demo\.git'/.test(command)), JSON.stringify(calls.map((c) => c.command)));
+    assert.equal(approvals.length, 1);
+    await approvals[0]();
+    const push = calls.find(({ command }) => /^git push/.test(command));
+    assert.ok(push, "the approved push ran");
+    assert.match(push.env.GIT_CONFIG_VALUE_0 || "", /^AUTHORIZATION: basic /i);
+    for (const { command } of calls) assert.doesNotMatch(command, /tok-secret-123/);
+    assert.doesNotMatch(JSON.stringify(asked), /tok-secret-123/);
+    const audit = db.prepare("SELECT detail FROM audit_log").all().map((row) => row.detail).join("\n");
+    assert.doesNotMatch(audit, /tok-secret-123/);
+  } finally {
+    db.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
