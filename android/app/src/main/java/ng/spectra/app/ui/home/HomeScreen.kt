@@ -1,0 +1,100 @@
+package ng.spectra.app.ui.home
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import ng.spectra.app.ui.characters.CharState
+import ng.spectra.app.ui.characters.Spectre
+import ng.spectra.app.ui.components.ChannelRow
+import ng.spectra.app.ui.components.EmptyState
+import ng.spectra.app.ui.components.SText
+import ng.spectra.app.ui.components.SpectraButton
+import ng.spectra.app.ui.components.SpectrumBar
+import ng.spectra.app.ui.components.TodayStrip
+import ng.spectra.app.ui.components.spectraCard
+import ng.spectra.app.ui.theme.Space
+import ng.spectra.app.ui.theme.Spectra
+
+@Composable
+fun HomeScreen(ui: HomeUi, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Spectra.colors
+    Box(modifier.fillMaxSize().background(c.ground)) {
+        when (ui) {
+            HomeUi.Loading -> Column(
+                Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spectre(CharState.Thinking, 96.dp)
+                SText("Waking up", Modifier.padding(top = 12.dp), color = c.inkSoft)
+            }
+            is HomeUi.Unreachable -> EmptyState(
+                title = "No signal",
+                body = ui.message,
+                modifier = Modifier.align(Alignment.Center),
+                state = CharState.Oops,
+            ) { SpectraButton("Try again", onRetry) }
+            is HomeUi.Ready -> ReadyContent(ui)
+        }
+        SpectrumBar(Modifier.align(Alignment.TopCenter))
+    }
+}
+
+@Composable
+private fun ReadyContent(ui: HomeUi.Ready) {
+    LazyColumn(
+        Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, top = 24.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item { Hero(ui) }
+        item { TodayStrip(ui.needsYou, ui.running, ui.done) }
+        item { SText("CHANNELS", Modifier.padding(start = 4.dp, top = 4.dp), style = Spectra.type.label, color = Spectra.colors.inkSoft) }
+        items(ui.channels, key = { it.id }) { ChannelRow(it) }
+        if (ui.offline) item { OfflineNote() }
+    }
+}
+
+/** On Home her big self is the avatar, so the corner avatar the other screens carry is left out here. */
+@Composable
+private fun Hero(ui: HomeUi.Ready) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+        Spectre(ui.spectra, 92.dp)
+        Column(
+            Modifier
+                .weight(1f)
+                .spectraCard(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            SText("SPECTRA", style = Spectra.type.label, color = Spectra.colors.inkSoft)
+            SText(ui.greeting, style = Spectra.type.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun OfflineNote() {
+    Row(
+        Modifier.fillMaxWidth().spectraCard(Spectra.shapes.medium).padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spectre(CharState.Oops, 32.dp)
+        SText("I cannot reach home. These numbers are from earlier. I will keep trying.", Modifier.weight(1f), style = Spectra.type.bodySmall)
+    }
+}

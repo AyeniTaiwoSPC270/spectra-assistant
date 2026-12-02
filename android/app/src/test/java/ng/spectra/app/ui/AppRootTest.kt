@@ -1,0 +1,94 @@
+package ng.spectra.app.ui
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import ng.spectra.app.data.ApiResult
+import ng.spectra.app.data.BadgeDto
+import ng.spectra.app.data.ChannelDto
+import ng.spectra.app.data.FailureKind
+import ng.spectra.app.data.FakeGateway
+import ng.spectra.app.data.HomeRepository
+import ng.spectra.app.data.HomeResponse
+import ng.spectra.app.data.InMemoryTokenStore
+import ng.spectra.app.data.Session
+import ng.spectra.app.data.SessionManager
+import ng.spectra.app.data.SpectraSummary
+import ng.spectra.app.data.TodaySummary
+import ng.spectra.app.ui.characters.LocalCharacterClock
+import ng.spectra.app.ui.home.HomeViewModel
+import ng.spectra.app.ui.pair.PairViewModel
+import ng.spectra.app.ui.theme.SpectraTheme
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w360dp-h780dp-xxhdpi")
+class AppRootTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val session = Session("http://100.98.84.88", "spd_" + "a".repeat(64), "Pixel")
+    private val home = HomeResponse(
+        1L, SpectraSummary("needs"), TodaySummary(1, 0, 0),
+        listOf(ChannelDto("general", "#general", null, "Say hello whenever you like.", BadgeDto("needs", "Needs you"), "needs")),
+    )
+
+    private fun start(sessions: SessionManager, gateway: FakeGateway) {
+        val pairFactory: ViewModelProvider.Factory = viewModelFactory { initializer { PairViewModel(gateway, sessions, "Test phone") } }
+        val homeFactory: ViewModelProvider.Factory = viewModelFactory { initializer { HomeViewModel(HomeRepository(gateway), sessions) { 8 } } }
+        compose.setContent {
+            CompositionLocalProvider(LocalCharacterClock provides 640f) {
+                SpectraTheme(dark = false, bundledFonts = ShotSettings.BUNDLED_FONTS) { AppRoot(sessions, pairFactory, homeFactory) }
+            }
+        }
+    }
+
+    @Test
+    fun anUnpairedPhoneStartsOnThePairScreen() {
+        start(SessionManager(InMemoryTokenStore()), FakeGateway())
+        compose.onNodeWithText("Pair with Spectra").assertIsDisplayed()
+    }
+
+    @Test
+    fun aPairedPhoneStartsOnHomeWithHerGreeting() {
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
+        compose.waitForIdle()
+        compose.onNodeWithText("Morning. You slept, I worked. Just one thing needs you.").assertIsDisplayed()
+        compose.onNodeWithText("#general").assertIsDisplayed()
+    }
+
+    @Test
+    fun theOtherTabsSayTheyAreComing() {
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
+        compose.waitForIdle()
+        compose.onNodeWithText("Team").performClick()
+        compose.onNodeWithText("The team room is still being painted.").assertIsDisplayed()
+        compose.onNodeWithText("Chat").performClick()
+        compose.onNodeWithText("Chat opens in the next update.").assertIsDisplayed()
+        compose.onNodeWithText("Home").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("#general").assertIsDisplayed()
+    }
+
+    @Test
+    fun aRevokedTokenSendsHimBackToPairing() {
+        val store = InMemoryTokenStore().also { it.save(session) }
+        val sessions = SessionManager(store)
+        start(sessions, FakeGateway(homeScript = listOf(ApiResult.Failed(FailureKind.Unauthorized, "no"))))
+        compose.waitForIdle()
+        assertNull(sessions.session.value)
+        compose.onNodeWithText("Pair with Spectra").assertIsDisplayed()
+    }
+}

@@ -4789,6 +4789,13 @@ class MainActivity : ComponentActivity() {
 }
 ```
 
+Robolectric starts the `Application` named in the manifest for every test. `SpectraApp` now builds an `AppGraph`, whose encrypted store needs the Android keystore that the JVM does not have, so every Robolectric test would fail with `KeyStoreException`. Tell the tests to use a plain `Application`. Replace `android/app/src/test/resources/robolectric.properties` with:
+
+```properties
+sdk=34
+application=android.app.Application
+```
+
 - [ ] **Step 5: Run the tests to verify they pass**
 
 Run: `./gradlew :app:testDebugUnitTest --tests "ng.spectra.app.ui.home.HomeScreenshotTest" --tests "ng.spectra.app.ui.AppRootTest"`
