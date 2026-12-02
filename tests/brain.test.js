@@ -902,3 +902,20 @@ test("no code path still contains the old canned bail-out sentences", async () =
   walk(root);
   assert.deepEqual(offenders, []);
 });
+
+test("a last-match question goes to the results feed first when one is configured", async () => {
+  await withDb(async (db) => {
+    let system = "";
+    const provider = {
+      async generate(request) {
+        system = request.messages.filter((message) => message.role === "system").map((message) => message.content).join("\n");
+        return { text: "Arsenal won 2-1 on Saturday.", toolCalls: [], model: "m" };
+      },
+    };
+    const betting = { toolDefinitions: [], handles: (name) => name === "football_results", execute: async () => ({ ok: true }) };
+    await chat({ text: "who won the last arsenal game", db, provider, betting, now: () => 1_800_000_000_000, timezone: "Africa/Lagos" });
+    assert.match(system, /Use football_results first/);
+    await chat({ text: "tell me a joke", db, provider, betting, now: () => 1_800_000_000_000, timezone: "Africa/Lagos" });
+    assert.doesNotMatch(system, /Use football_results first/);
+  });
+});

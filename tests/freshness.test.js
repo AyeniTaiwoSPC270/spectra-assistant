@@ -515,3 +515,27 @@ test("ordinary talk is answered with no search at all", async () => {
     assert.equal(result.grounding, null);
   });
 });
+
+test("a fresh page describing an old match is marked with the match's own date", async () => {
+  const { describedDate } = await import("../lib/spectra/freshness.js");
+  assert.equal(describedDate("Arsenal beat Chelsea 2-1 on 12 May 2025 at the Emirates")?.toISOString().slice(0, 10), "2025-05-12");
+  assert.equal(describedDate("Match report, May 3, 2026: a 0-0 draw")?.toISOString().slice(0, 10), "2026-05-03");
+  assert.equal(describedDate("Final score 2026-11-28 in Lagos")?.toISOString().slice(0, 10), "2026-11-28");
+  assert.equal(describedDate("no date here at all"), null);
+
+  const now = Date.UTC(2026, 11, 1);
+  const block = freshnessBlock({
+    checked: true,
+    query: "arsenal last match result",
+    at: now,
+    timezone: "Africa/Lagos",
+    results: [
+      { title: "Arsenal 2-1 Chelsea", url: "https://example.com/a", date: "2026-11-30", snippet: "Arsenal beat Chelsea 2-1 on 12 May 2025 at the Emirates." },
+      { title: "Arsenal 1-1 Spurs", url: "https://example.com/b", date: "2026-11-30", snippet: "Arsenal drew 1-1 with Spurs on 29 November 2026." },
+    ],
+    pages: [],
+  });
+  assert.match(block, /Arsenal 2-1 Chelsea[^\n]*describes 12 May 2025/);
+  assert.doesNotMatch(block, /Arsenal 1-1 Spurs[^\n]*describes/);
+  assert.match(block, /date the text describes/i);
+});
