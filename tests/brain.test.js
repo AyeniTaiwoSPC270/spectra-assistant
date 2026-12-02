@@ -919,3 +919,28 @@ test("a last-match question goes to the results feed first when one is configure
     assert.doesNotMatch(system, /Use football_results first/);
   });
 });
+
+test("a confirmation she already said in her own words is not added again", async () => {
+  await withDb(async (db) => {
+    const tasks = {
+      toolDefinitions: [],
+      handles: (name) => name === "schedule_task",
+      execute: async () => ({ ok: true, confirmation: "Started 1 worker." }),
+    };
+    const run = async (finalText) => {
+      let calls = 0;
+      const provider = {
+        async generate() {
+          calls += 1;
+          return calls === 1
+            ? { text: "", toolCalls: [{ id: "s", name: "schedule_task", args: { title: "x" } }], model: "m" }
+            : { text: finalText, toolCalls: [], model: "m" };
+        },
+      };
+      return (await chat({ text: "start it", db, provider, tasks, now: () => 1_800_000_000_000, timezone: "Africa/Lagos" })).text;
+    };
+    assert.doesNotMatch(await run("Started a worker on that."), /Started 1 worker/);
+    // A reply that does not say it still gets the confirmation.
+    assert.match(await run("On it."), /Started 1 worker/);
+  });
+});
