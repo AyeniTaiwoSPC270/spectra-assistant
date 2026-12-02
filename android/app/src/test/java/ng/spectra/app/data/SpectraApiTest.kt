@@ -88,11 +88,12 @@ class SpectraApiTest {
         assertEquals(2, home.today.needsYou)
         assertEquals(1, home.today.running)
         assertEquals(2, home.today.done)
-        assertEquals(listOf("general", "agent:scout"), home.channels.map { it.id })
+        assertEquals(listOf("general", "1"), home.channels.map { it.id })
         assertNull(home.channels[0].agent)
         assertEquals("needs", home.channels[0].badge?.kind)
         assertEquals("scout", home.channels[1].agent?.name)
         assertEquals("done", home.channels[1].state)
+        assertEquals("count", home.channels[1].badge?.kind)
     }
 
     @Test

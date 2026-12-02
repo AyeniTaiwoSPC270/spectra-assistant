@@ -7,6 +7,7 @@ import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import { buildHome, defaultLook } from "../lib/spectra/api/appHome.js";
 import { createAgentStore } from "../lib/spectra/agentTeam.js";
+import { createChannelStore } from "../lib/spectra/channels.js";
 import { createPairingCode } from "../lib/spectra/devices.js";
 import { createSpectraApi } from "../lib/spectra/api/server.js";
 import { hashPassphrase } from "../lib/spectra/api/auth.js";
@@ -106,29 +107,38 @@ test("the general channel previews her last reply, clipped", async () => {
   });
 });
 
-test("each teammate gets a channel with a stable look, a preview and a state", async () => {
+test("stored channels are listed with their teammate's look, a preview, unread and a working state", async () => {
   await withDb((db) => {
-    const store = createAgentStore(db);
-    store.create({ name: "scout", role: "Finds things on the web and reports back.", tools: ["web"] }, T - 48 * HOUR);
-    store.create({ name: "tick", role: "Keeps the calendar tidy and warns about clashes.", tools: ["calendar"] }, T - 48 * HOUR);
-    store.remember("scout", `Found four new listings near Yaba that match the brief and checked each one against the budget. ${"y".repeat(60)}`, T - HOUR);
+    const agents = createAgentStore(db);
+    agents.create({ name: "scout", role: "Finds things on the web and reports back.", tools: ["web"] }, T - 48 * HOUR);
+    agents.create({ name: "tick", role: "Keeps the calendar tidy and warns about clashes.", tools: ["calendar"] }, T - 48 * HOUR);
+    const store = createChannelStore(db);
+    const jobs = store.create({ name: "jobs", agent: "scout" }, T - 24 * HOUR).id;
+    const errands = store.create({ name: "errands" }, T - 24 * HOUR).id;
+    store.addMessage(jobs, { role: "user", text: "Find roles." }, T - 2 * HOUR);
+    store.addMessage(jobs, { role: "agent", agent: "scout", text: `Found four new listings near Yaba that match the brief. ${"y".repeat(80)}` }, T - HOUR);
+    const home = buildHome(db, { now: T, timezone: "Africa/Lagos", env: QUIET_OFF, working: new Set([String(errands)]) });
+    assert.deepEqual(home.channels.map((c) => c.id), ["general", String(jobs), String(errands)], "a teammate with no channel gets none");
+    const [, jobsRow, errandsRow] = home.channels;
+    assert.equal(jobsRow.name, "#jobs");
+    assert.deepEqual(jobsRow.agent, { name: "scout", look: defaultLook("scout") });
+    assert.ok(jobsRow.preview.length <= 80 && jobsRow.preview.endsWith("…"));
+    assert.deepEqual(jobsRow.badge, { kind: "count", text: "1" }, "the teammate's report is unread");
+    assert.equal(jobsRow.state, "done", "a report from the last day reads as done");
+    assert.equal(errandsRow.agent, null);
+    assert.equal(errandsRow.preview, "Nothing here yet.");
+    assert.equal(errandsRow.state, "working", "a turn in flight shows as working");
+    assert.equal(errandsRow.badge, null);
+  });
+});
+
+test("unread replies in #general show as a count when nothing needs him", async () => {
+  await withDb((db) => {
+    buildHome(db, { now: T, timezone: "Africa/Lagos", env: QUIET_OFF }); // the first look sets the marker
+    db.prepare("INSERT INTO conversations(role, text, transport, ts) VALUES ('assistant', 'one', 'telegram', ?)").run(T);
+    db.prepare("INSERT INTO conversations(role, text, transport, ts) VALUES ('assistant', 'two', 'telegram', ?)").run(T + 1);
     const home = buildHome(db, { now: T, timezone: "Africa/Lagos", env: QUIET_OFF });
-    assert.deepEqual(
-      home.channels.map((channel) => channel.id),
-      ["general", "agent:scout", "agent:tick"],
-    );
-    const [, scout, tick] = home.channels;
-    assert.equal(scout.name, "#scout");
-    assert.deepEqual(scout.agent, { name: "scout", look: defaultLook("scout") });
-    assert.ok(scout.preview.length <= 80 && scout.preview.endsWith("…"));
-    assert.equal(scout.state, "done", "a note from the last day means she finished something");
-    assert.equal(tick.state, "idle");
-    assert.equal(tick.preview, "Keeps the calendar tidy and warns about clashes.", "no notes yet, so the role is shown");
-    for (const { agent } of [scout, tick]) {
-      assert.ok(Number.isInteger(agent.look.shape) && agent.look.shape >= 0 && agent.look.shape <= 4);
-      assert.ok(Number.isInteger(agent.look.hue) && agent.look.hue >= 0 && agent.look.hue <= 4);
-    }
-    assert.deepEqual(defaultLook("scout"), defaultLook("scout"), "the look never changes for a name");
+    assert.deepEqual(home.channels[0].badge, { kind: "count", text: "2" });
   });
 });
 

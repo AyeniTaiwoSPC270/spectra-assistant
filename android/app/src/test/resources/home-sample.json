@@ -21,8 +21,8 @@
       "state": "needs"
     },
     {
-      "id": "agent:scout",
-      "name": "#scout",
+      "id": "1",
+      "name": "#jobs",
       "agent": {
         "name": "scout",
         "look": {
@@ -31,7 +31,10 @@
         }
       },
       "preview": "Found four new listings near Yaba.",
-      "badge": null,
+      "badge": {
+        "kind": "count",
+        "text": "1"
+      },
       "state": "done"
     }
   ]
