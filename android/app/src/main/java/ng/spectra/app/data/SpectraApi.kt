@@ -4,6 +4,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -29,6 +30,11 @@ interface SpectraGateway {
     suspend fun pair(baseUrl: String, code: String, deviceName: String): ApiResult<PairResponse>
     suspend fun home(session: Session): ApiResult<HomeResponse>
     fun events(session: Session): Flow<ServerEvent>
+    suspend fun messages(session: Session, channelId: String, beforeId: Long? = null, afterId: Long? = null, limit: Int = 50): ApiResult<MessagesResponse>
+    suspend fun send(session: Session, channelId: String, text: String): ApiResult<SendResponse>
+    suspend fun createChannel(session: Session, name: String, agent: String?): ApiResult<ChannelCreated>
+    suspend fun markRead(session: Session, channelId: String, through: Long): ApiResult<Unit>
+    suspend fun teammates(session: Session): ApiResult<List<AgentDto>>
 }
 
 class SpectraApi(
@@ -41,7 +47,7 @@ class SpectraApi(
     override suspend fun pair(baseUrl: String, code: String, deviceName: String): ApiResult<PairResponse> {
         val body = json.encodeToString(PairRequest.serializer(), PairRequest(code, deviceName)).toRequestBody(JSON)
         val request = Request.Builder().url("$baseUrl/api/pair").post(body).build()
-        return send(request) { json.decodeFromString(PairResponse.serializer(), it) }
+        return execute(request) { json.decodeFromString(PairResponse.serializer(), it) }
     }
 
     override suspend fun home(session: Session): ApiResult<HomeResponse> {
@@ -49,7 +55,44 @@ class SpectraApi(
             .url("${session.baseUrl}/api/app/home")
             .header("Authorization", "Bearer ${session.token}")
             .build()
-        return send(request) { json.decodeFromString(HomeResponse.serializer(), it) }
+        return execute(request) { json.decodeFromString(HomeResponse.serializer(), it) }
+    }
+
+    private fun authed(session: Session, path: String, build: (okhttp3.HttpUrl.Builder) -> Unit = {}): Request.Builder {
+        val url = "${session.baseUrl}$path".toHttpUrl().newBuilder().also(build).build()
+        return Request.Builder().url(url).header("Authorization", "Bearer ${session.token}")
+    }
+
+    override suspend fun messages(session: Session, channelId: String, beforeId: Long?, afterId: Long?, limit: Int): ApiResult<MessagesResponse> {
+        val request = authed(session, "/api/app/channels/$channelId/messages") { url ->
+            url.addQueryParameter("limit", limit.toString())
+            beforeId?.let { url.addQueryParameter("beforeId", it.toString()) }
+            afterId?.let { url.addQueryParameter("afterId", it.toString()) }
+        }.build()
+        return execute(request) { json.decodeFromString(MessagesResponse.serializer(), it) }
+    }
+
+    override suspend fun send(session: Session, channelId: String, text: String): ApiResult<SendResponse> {
+        val body = json.encodeToString(SendRequest.serializer(), SendRequest(text)).toRequestBody(JSON)
+        val request = authed(session, "/api/app/channels/$channelId/messages").post(body).build()
+        return execute(request) { json.decodeFromString(SendResponse.serializer(), it) }
+    }
+
+    override suspend fun createChannel(session: Session, name: String, agent: String?): ApiResult<ChannelCreated> {
+        val body = json.encodeToString(CreateChannelRequest.serializer(), CreateChannelRequest(name, agent)).toRequestBody(JSON)
+        val request = authed(session, "/api/app/channels").post(body).build()
+        return execute(request) { json.decodeFromString(ChannelCreated.serializer(), it) }
+    }
+
+    override suspend fun markRead(session: Session, channelId: String, through: Long): ApiResult<Unit> {
+        val body = json.encodeToString(ReadRequest.serializer(), ReadRequest(through)).toRequestBody(JSON)
+        val request = authed(session, "/api/app/channels/$channelId/read").post(body).build()
+        return execute(request) { }
+    }
+
+    override suspend fun teammates(session: Session): ApiResult<List<AgentDto>> {
+        val request = authed(session, "/api/agents").build()
+        return execute(request) { json.decodeFromString(AgentsResponse.serializer(), it).items }
     }
 
     override fun events(session: Session): Flow<ServerEvent> = callbackFlow {
@@ -77,7 +120,7 @@ class SpectraApi(
         awaitClose { source.cancel() }
     }
 
-    private suspend fun <T> send(request: Request, parse: (String) -> T): ApiResult<T> {
+    private suspend fun <T> execute(request: Request, parse: (String) -> T): ApiResult<T> {
         val (status, text) = try {
             http.newCall(request).await().use { it.code to it.body?.string().orEmpty() }
         } catch (e: IOException) {

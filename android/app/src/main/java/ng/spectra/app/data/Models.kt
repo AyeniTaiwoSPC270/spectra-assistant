@@ -49,3 +49,30 @@ data class BadgeDto(val kind: String, val text: String)
 
 /** One server-sent event: its name and its raw JSON body. */
 data class ServerEvent(val type: String, val data: String)
+
+@Serializable
+data class MessageDto(val id: Long, val role: String, val agent: String? = null, val text: String, val ts: Long)
+
+@Serializable
+data class MessagesResponse(val items: List<MessageDto>, val hasMore: Boolean = false)
+
+@Serializable
+data class SendRequest(val text: String)
+
+@Serializable
+data class SendResponse(val accepted: Boolean = true, val messageId: Long? = null)
+
+@Serializable
+data class CreateChannelRequest(val name: String, val agent: String? = null)
+
+@Serializable
+data class ChannelCreated(val id: Long, val name: String, val agent: String? = null)
+
+@Serializable
+data class ReadRequest(val through: Long)
+
+@Serializable
+data class AgentDto(val name: String, val role: String = "")
+
+@Serializable
+data class AgentsResponse(val items: List<AgentDto> = emptyList())
