@@ -1,0 +1,149 @@
+package ng.spectra.app.ui.chat
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import ng.spectra.app.data.FailureKind
+import ng.spectra.app.ui.Lines
+import ng.spectra.app.ui.characters.CharState
+import ng.spectra.app.ui.characters.Silhouettes
+import ng.spectra.app.ui.characters.Spectre
+import ng.spectra.app.ui.components.ButtonKind
+import ng.spectra.app.ui.components.EmptyState
+import ng.spectra.app.ui.components.SText
+import ng.spectra.app.ui.components.SpectraButton
+import ng.spectra.app.ui.components.SpectrumBar
+import ng.spectra.app.ui.components.pressable
+import ng.spectra.app.ui.components.spectraCard
+import ng.spectra.app.ui.theme.Space
+import ng.spectra.app.ui.theme.Spectra
+import androidx.compose.ui.semantics.Role as SemanticsRole
+
+@Composable
+fun ChatScreen(
+    ui: ChatUi,
+    onText: (String) -> Unit,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    onRetry: (String) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier.fillMaxSize().background(Spectra.colors.ground).statusBarsPadding().imePadding()) {
+        SpectrumBar()
+        ChatTopBar(ui, onBack)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                ui.loadFailed && ui.messages.isEmpty() ->
+                    EmptyState("No signal", Lines.unreachable(FailureKind.Unreachable), Modifier.align(Alignment.Center), CharState.Oops)
+                ui.loading -> Spectre(CharState.Thinking, 96.dp, Modifier.align(Alignment.Center))
+                ui.messages.isEmpty() ->
+                    EmptyState("Say something", "Ask me anything, or tell me what to do.", Modifier.align(Alignment.Center), CharState.Idle)
+                else -> LazyColumn(
+                    Modifier.fillMaxSize(),
+                    reverseLayout = true,
+                    contentPadding = PaddingValues(Space.gutter),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(ui.messages.asReversed(), key = { it.key }) { message ->
+                        MessageBubble(message, ui.teammate, onRetry = { onRetry(message.key) })
+                    }
+                }
+            }
+        }
+        Composer(ui, onText, onSend, onStop)
+    }
+}
+
+@Composable
+private fun ChatTopBar(ui: ChatUi, onBack: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Space.gutter).heightIn(min = 56.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (ui.canGoBack) {
+            Box(
+                Modifier.size(Space.touch).pressable(onBack, SemanticsRole.Button).semantics { contentDescription = "Back" },
+                contentAlignment = Alignment.Center,
+            ) { BackChevron() }
+        }
+        SText(ui.title, Modifier.weight(1f), style = Spectra.type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spectre(ui.avatar, 40.dp)
+    }
+}
+
+@Composable
+private fun BackChevron() {
+    val ink = Spectra.colors.ink
+    Canvas(Modifier.size(24.dp)) {
+        val s = size.width / 24f
+        withTransform({ scale(s, s, pivot = Offset.Zero) }) {
+            drawPath(CHEVRON, ink, style = Stroke(width = 2.4f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        }
+    }
+}
+
+private val CHEVRON = Silhouettes.parse("M15 5L8 12L15 19")
+
+@Composable
+private fun Composer(ui: ChatUi, onText: (String) -> Unit, onSend: () -> Unit, onStop: () -> Unit) {
+    val c = Spectra.colors
+    Row(
+        // The bar is the ground colour so the surface-coloured field and Stop button stand out from it.
+        Modifier.fillMaxWidth().background(c.ground).navigationBarsPadding().padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        BasicTextField(
+            value = ui.composer,
+            onValueChange = onText,
+            maxLines = 4,
+            textStyle = Spectra.type.body.copy(color = c.ink),
+            cursorBrush = SolidColor(c.primary),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.weight(1f).semantics { contentDescription = "Message" },
+            decorationBox = { inner ->
+                Box(
+                    Modifier.fillMaxWidth().heightIn(min = Space.touch).spectraCard(Spectra.shapes.medium).padding(horizontal = 16.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (ui.composer.isEmpty()) SText("Message", color = c.inkSoft)
+                    inner()
+                }
+            },
+        )
+        if (ui.waiting) SpectraButton("Stop", onStop, kind = ButtonKind.Secondary)
+        SpectraButton("Send", onSend, enabled = ui.canSend)
+    }
+}

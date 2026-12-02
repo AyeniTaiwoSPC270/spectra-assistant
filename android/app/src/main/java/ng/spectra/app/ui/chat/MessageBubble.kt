@@ -1,0 +1,84 @@
+package ng.spectra.app.ui.chat
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.unit.dp
+import ng.spectra.app.data.ChatMessage
+import ng.spectra.app.data.Role
+import ng.spectra.app.data.SendState
+import ng.spectra.app.ui.characters.Blob
+import ng.spectra.app.ui.characters.CharState
+import ng.spectra.app.ui.characters.Spectre
+import ng.spectra.app.ui.components.SText
+import ng.spectra.app.ui.components.TeammateModel
+import ng.spectra.app.ui.components.pressable
+import ng.spectra.app.ui.components.spectraCard
+import ng.spectra.app.ui.theme.Space
+import ng.spectra.app.ui.theme.Spectra
+import androidx.compose.ui.semantics.Role as SemanticsRole
+
+private val MineShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 6.dp, bottomStart = 20.dp)
+private val TheirsShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomEnd = 20.dp, bottomStart = 6.dp)
+
+/** Spec section 7: his bubbles in the primary colour, hers on the surface beside a small Spectra, a teammate's beside their blob and name. */
+@Composable
+fun MessageBubble(message: ChatMessage, teammate: TeammateModel?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    when (message.role) {
+        Role.Me -> MyBubble(message, onRetry, modifier)
+        Role.Spectra -> TheirBubble(message.text, null, modifier) { Spectre(CharState.Idle, 28.dp) }
+        Role.Teammate -> TheirBubble(message.text, message.author, modifier) {
+            if (teammate != null) Blob(teammate.shape, teammate.hue, teammate.name, CharState.Idle, 28.dp) else Spectre(CharState.Idle, 28.dp)
+        }
+    }
+}
+
+@Composable
+private fun MyBubble(message: ChatMessage, onRetry: () -> Unit, modifier: Modifier) {
+    val c = Spectra.colors
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SText(
+            message.text,
+            Modifier
+                .widthIn(max = 300.dp)
+                .alpha(if (message.state == SendState.Sending) 0.6f else 1f)
+                .background(c.primary, MineShape)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            color = c.onPrimary,
+        )
+        when (message.state) {
+            SendState.Sending -> SText("SENDING", style = Spectra.type.label, color = c.inkSoft)
+            // The words and a stuck face say it did not go; colour is never the only signal.
+            SendState.Failed -> Row(
+                Modifier.pressable(onRetry, SemanticsRole.Button).heightIn(min = Space.touch),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spectre(CharState.Oops, 22.dp)
+                SText("Not sent. Tap to retry", style = Spectra.type.bodySmall, color = c.ink)
+            }
+            SendState.Sent -> Unit
+        }
+    }
+}
+
+@Composable
+private fun TheirBubble(text: String, author: String?, modifier: Modifier, avatar: @Composable () -> Unit) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+        avatar()
+        Column(Modifier.widthIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (author != null) SText(author.uppercase(), style = Spectra.type.label, color = Spectra.colors.inkSoft)
+            SText(text, Modifier.spectraCard(TheirsShape).padding(horizontal = 14.dp, vertical = 10.dp))
+        }
+    }
+}

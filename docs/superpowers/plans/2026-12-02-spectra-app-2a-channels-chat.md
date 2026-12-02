@@ -2730,8 +2730,6 @@ Create `ui/chat/ChatScreenshotTest.kt`:
 package ng.spectra.app.ui.chat
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.assertDoesNotExist
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -3021,6 +3019,7 @@ import ng.spectra.app.ui.components.SText
 import ng.spectra.app.ui.components.SpectraButton
 import ng.spectra.app.ui.components.SpectrumBar
 import ng.spectra.app.ui.components.pressable
+import ng.spectra.app.ui.components.spectraCard
 import ng.spectra.app.ui.theme.Space
 import ng.spectra.app.ui.theme.Spectra
 import androidx.compose.ui.semantics.Role as SemanticsRole
@@ -3096,7 +3095,8 @@ private val CHEVRON = Silhouettes.parse("M15 5L8 12L15 19")
 private fun Composer(ui: ChatUi, onText: (String) -> Unit, onSend: () -> Unit, onStop: () -> Unit) {
     val c = Spectra.colors
     Row(
-        Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding().padding(12.dp),
+        // The bar is the ground colour so the surface-coloured field and Stop button stand out from it.
+        Modifier.fillMaxWidth().background(c.ground).navigationBarsPadding().padding(12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -3110,7 +3110,7 @@ private fun Composer(ui: ChatUi, onText: (String) -> Unit, onSend: () -> Unit, o
             modifier = Modifier.weight(1f).semantics { contentDescription = "Message" },
             decorationBox = { inner ->
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = Space.touch).background(c.ground, Spectra.shapes.medium).padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = Space.touch).spectraCard(Spectra.shapes.medium).padding(horizontal = 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
                     if (ui.composer.isEmpty()) SText("Message", color = c.inkSoft)
@@ -3798,7 +3798,7 @@ In `ui/AppRootTest.kt`:
     }
 ```
 
-Add the imports these use: `androidx.compose.ui.test.assertDoesNotExist`, `androidx.compose.ui.test.onNodeWithContentDescription`, `ng.spectra.app.data.BadgeDto`, `ng.spectra.app.data.ChannelDto`, `ng.spectra.app.data.LookDto`, `ng.spectra.app.data.MessageDto` and `ng.spectra.app.data.TeammateDto`.
+Add the imports these use: `androidx.compose.ui.test.onNodeWithContentDescription`, `ng.spectra.app.data.BadgeDto`, `ng.spectra.app.data.ChannelDto`, `ng.spectra.app.data.LookDto`, `ng.spectra.app.data.MessageDto` and `ng.spectra.app.data.TeammateDto`.
 
 - [ ] **Step 7: Write the dialog screenshot test**
 
