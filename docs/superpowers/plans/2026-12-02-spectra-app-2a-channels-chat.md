@@ -1138,7 +1138,7 @@ export function createAppChat({ db, runTurn, applyStop, emit = () => {}, now = D
 - [ ] **Step 4: Run the test and the linter**
 
 Run: `node --test tests/appChat.test.js && npx eslint lib/spectra/appChat.js tests/appChat.test.js`
-Expected: 16 tests PASS, eslint silent. If `turns run one at a time` fails on the first assertion, one `tick()` is not enough for the first queued turn to start; add a second `await tick()` after the first one in the test, since the queue starts a turn in a later microtask than the send.
+Expected: 17 tests PASS, eslint silent.
 
 - [ ] **Step 5: Wire it into the runtime**
 
