@@ -18,6 +18,19 @@ class AudioError(RuntimeError):
     """A media command failed or produced nothing."""
 
 
+AUDIO_SUFFIXES = {".mp3", ".wav", ".ogg", ".oga", ".opus", ".m4a", ".aac", ".flac", ".webm"}
+
+
+def safe_suffix(filename: str | None) -> str:
+    """The extension an upload is saved under: an audio one, or .mp3.
+
+    ffmpeg picks its reader partly by extension, and a playlist-type file
+    (.m3u8, .txt, .ffconcat) can make it read other files on this machine.
+    """
+    suffix = Path(filename or "").suffix.lower()
+    return suffix if suffix in AUDIO_SUFFIXES else ".mp3"
+
+
 def _nice_preexec():  # pragma: no cover - posix only
     """Long jobs at nice 19 so the WhatsApp bot keeps priority on a 1-core box."""
     if os.name != "posix":

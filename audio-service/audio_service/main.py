@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
 
+from .audio import safe_suffix
 from .config import Settings, load_settings
 from .models import Health, Job
 from .pipeline import CoverPipeline, run_job
@@ -95,7 +96,7 @@ def create_app(
         job_id = uuid.uuid4().hex[:16]
         workdir = settings.data_dir / job_id
         workdir.mkdir(parents=True, exist_ok=True)
-        suffix = Path(file.filename or "song.mp3").suffix or ".mp3"
+        suffix = safe_suffix(file.filename)
         target = workdir / f"input{suffix}"
 
         limit = settings.max_upload_mb * 1024 * 1024
