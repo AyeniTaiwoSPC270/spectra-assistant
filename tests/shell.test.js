@@ -163,3 +163,19 @@ test("a command that hangs is stopped instead of holding the reply forever", asy
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("with a shell user set, commands run as that user and never as the bot", async () => {
+  const { shellInvocation } = await import("../lib/spectra/shell.js");
+  const env = { SPECTRA_SHELL_USER: "spectra-shell", SPECTRA_SHELL_BIN: "/bin/bash" };
+  assert.deepEqual(shellInvocation("ls", env, "linux"), { file: "sudo", args: ["-n", "-u", "spectra-shell", "--", "/bin/bash", "-lc", "ls"] });
+  // The git credential header survives sudo by name, and nothing else is kept.
+  assert.deepEqual(shellInvocation("git push", env, "linux", ["GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"]).args.slice(0, 2), [
+    "-n",
+    "--preserve-env=GIT_CONFIG_COUNT,GIT_CONFIG_KEY_0,GIT_CONFIG_VALUE_0",
+  ]);
+  // A name that is not a plain user name is ignored rather than spliced into argv.
+  assert.equal(shellInvocation("ls", { ...env, SPECTRA_SHELL_USER: "root; rm -rf /" }, "linux").file, "/bin/bash");
+  // Unset, or on Windows, the command runs as before.
+  assert.deepEqual(shellInvocation("ls", { SPECTRA_SHELL_BIN: "/bin/bash" }, "linux"), { file: "/bin/bash", args: ["-lc", "ls"] });
+  assert.equal(shellInvocation("ls", env, "win32").file, "/bin/bash");
+});

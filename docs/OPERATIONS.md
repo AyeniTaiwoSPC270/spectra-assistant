@@ -412,3 +412,25 @@ node scripts/whatsapp-pair.js --code 2348012345678   # international form, digit
 
 Enter the eight-character code under WhatsApp → Linked devices → Link with phone
 number. The code expires within a few minutes; rerun the command if it lapses.
+
+## Shell user (confining run_command and git)
+
+Approval is a question, not a fence. Once you approve a command it runs as whoever runs the bot, and that user can read `config.env`, the WhatsApp session and `data/spectra.db`. To confine her commands to the workspace, give them their own Linux user:
+
+```sh
+# 1. A user with no login and no access to the bot's files
+sudo useradd --system --create-home --shell /usr/sbin/nologin spectra-shell
+# 2. The workspace belongs to that user; the bot's own files do not
+sudo mkdir -p /home/ubuntu/work && sudo chown -R spectra-shell: /home/ubuntu/work
+chmod 600 /path/to/spectra/config.env
+chmod -R go-rwx /path/to/spectra/session /path/to/spectra/data
+# 3. The bot's user may start bash as spectra-shell, and keep only the env names it passes
+echo 'ubuntu ALL=(spectra-shell) NOPASSWD:SETENV: /bin/bash' | sudo tee /etc/sudoers.d/spectra-shell
+sudo chmod 440 /etc/sudoers.d/spectra-shell
+```
+
+Then set `SPECTRA_SHELL_USER=spectra-shell` and `SPECTRA_WORKSPACE=/home/ubuntu/work` in `config.env` and restart.
+
+Check it: ask her to "run whoami" (it asks first; approve it). The answer should be `spectra-shell`. Then try "run cat /path/to/spectra/config.env" and approve it: the answer should be "Permission denied". If commands fail with "a password is required", the sudoers line is missing or names the wrong user.
+
+`npm test` and `npm run …` run without asking, and they execute a repository's own scripts. With the shell user in place, a cloned repository's scripts can only reach the workspace.
