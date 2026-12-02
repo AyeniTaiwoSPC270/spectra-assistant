@@ -1,0 +1,51 @@
+package ng.spectra.app.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class PairRequest(val code: String, val name: String)
+
+@Serializable
+data class PairResponse(val ok: Boolean = true, val token: String, val deviceId: Int, val name: String)
+
+@Serializable
+data class ErrorEnvelope(val error: ErrorBody)
+
+@Serializable
+data class ErrorBody(val code: String = "", val message: String = "")
+
+@Serializable
+data class HomeResponse(
+    val generatedAt: Long,
+    val spectra: SpectraSummary,
+    val today: TodaySummary,
+    val channels: List<ChannelDto>,
+)
+
+@Serializable
+data class SpectraSummary(val state: String)
+
+@Serializable
+data class TodaySummary(val needsYou: Int, val running: Int, val done: Int)
+
+@Serializable
+data class ChannelDto(
+    val id: String,
+    val name: String,
+    val agent: TeammateDto? = null,
+    val preview: String = "",
+    val badge: BadgeDto? = null,
+    val state: String = "idle",
+)
+
+@Serializable
+data class TeammateDto(val name: String, val look: LookDto)
+
+@Serializable
+data class LookDto(val shape: Int, val hue: Int)
+
+@Serializable
+data class BadgeDto(val kind: String, val text: String)
+
+/** One server-sent event: its name and its raw JSON body. */
+data class ServerEvent(val type: String, val data: String)

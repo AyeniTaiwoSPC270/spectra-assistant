@@ -2639,6 +2639,8 @@ Expected: FAIL to compile, `Unresolved reference: ServerAddress`.
 
 - [ ] **Step 6: Write `ServerAddress.kt`**
 
+Create `data/ServerAddress.kt`:
+
 ```kotlin
 package ng.spectra.app.data
 
@@ -2796,14 +2798,14 @@ package ng.spectra.app.data
 
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
+import androidx.security.crypto.MasterKeys
 
 /** Keeps the session in encrypted preferences, keyed by the Android keystore. Backups are off in the manifest. */
 class EncryptedTokenStore(context: Context) : TokenStore {
     private val prefs = EncryptedSharedPreferences.create(
-        context,
         "spectra_session",
-        MasterKey.Builder(context).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+        MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
+        context,
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
