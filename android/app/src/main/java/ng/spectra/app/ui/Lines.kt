@@ -18,4 +18,22 @@ object Lines {
 
     fun unreachable(@Suppress("UNUSED_PARAMETER") kind: FailureKind): String =
         "I cannot reach home. I will keep trying and tell you when I do."
+
+    /** The line in the speech bubble on Home. Server-reported quiet hours win over everything else. */
+    fun greeting(needsYou: Int, running: Int, hour: Int, asleep: Boolean): String {
+        if (asleep) return "Shh. I will only wake you if it really matters."
+        val hello = when {
+            hour < 12 -> "Morning."
+            hour < 18 -> "Afternoon."
+            else -> "Evening."
+        }
+        return when {
+            needsYou > 0 -> {
+                val need = if (needsYou == 1) "Just one thing needs you." else "$needsYou things need you."
+                if (hour < 12) "$hello You slept, I worked. $need" else "$hello $need"
+            }
+            running > 0 -> "$hello Busy, in a good way. ${if (running == 1) "One job" else "$running jobs"} running."
+            else -> "All quiet. I tidied while you were out. Go be a person."
+        }
+    }
 }
