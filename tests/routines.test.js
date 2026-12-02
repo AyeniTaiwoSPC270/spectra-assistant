@@ -153,3 +153,121 @@ test("tickDueRoutines starts the run and nudges the manager", async () => {
     assert.equal(ticked, 1);
   });
 });
+
+// --- Part B: a routine learned from a run that worked --------------------------------
+
+import { createRun } from "../lib/spectra/runs.js";
+import { saveRoutineFromRun } from "../lib/spectra/routines.js";
+import { handleDirectCommand } from "../lib/spectra/commands.js";
+
+function finishedRun(db, { goal = "Check the weekly numbers", autonomy = "draft", origin = "goal", state = "done", steps: list = null } = {}) {
+  const created = createRun(db, { goal, autonomy, origin });
+  const rows = list || [
+    { title: "Collect the numbers", instruction: "Read the week's figures.", note: "Read 3 sheets; total was 41" },
+    { title: "Write the summary", instruction: "Write three lines from the figures.", note: "Wrote 3 lines" },
+  ];
+  rows.forEach((step, index) =>
+    db
+      .prepare("INSERT INTO run_steps(run_id, seq, title, instruction, status, note) VALUES (?, ?, ?, ?, 'done', ?)")
+      .run(created.id, index + 1, step.title, step.instruction, step.note ?? null),
+  );
+  db.prepare("UPDATE runs SET state = ? WHERE id = ?").run(state, created.id);
+  return created.id;
+}
+
+test("a finished run becomes a pending routine built from what it actually did", async () => {
+  await withDb(async (db) => {
+    const runId = finishedRun(db);
+    const saved = saveRoutineFromRun(db, runId, {});
+    assert.equal(saved.ok, true);
+    assert.equal(saved.status, "pending");
+    const [routine] = listRoutines(db);
+    assert.equal(routine.status, "pending", "nothing is active until he approves it");
+    assert.equal(routine.name, "Check the weekly numbers");
+    assert.equal(routine.autonomy, "draft");
+    assert.equal(routine.steps.length, 2);
+    assert.match(routine.steps[0].instruction, /^Read the week's figures\./);
+    assert.match(routine.steps[0].instruction, /Last time: Read 3 sheets; total was 41/);
+    assert.ok(routine.steps.every((step) => step.instruction.length <= 1200));
+    assert.match(saved.confirmation, new RegExp(`/approve routine ${saved.id}`));
+  });
+});
+
+test("only a run that finished well, once, and was not itself a routine can be saved", async () => {
+  await withDb(async (db) => {
+    assert.equal(saveRoutineFromRun(db, 999, {}).code, "RUN_UNKNOWN");
+    assert.equal(saveRoutineFromRun(db, finishedRun(db, { state: "failed" }), {}).code, "RUN_NOT_DONE");
+    assert.equal(saveRoutineFromRun(db, finishedRun(db, { origin: "routine" }), {}).code, "ALREADY_A_ROUTINE");
+    assert.equal(saveRoutineFromRun(db, finishedRun(db, { steps: [] }), {}).code, "RUN_HAS_NO_STEPS");
+    const runId = finishedRun(db);
+    assert.equal(saveRoutineFromRun(db, runId, {}).ok, true);
+    const again = saveRoutineFromRun(db, runId, {});
+    assert.equal(again.ok, false);
+    assert.equal(again.code, "ALREADY_SAVED");
+    assert.equal(listRoutines(db).length, 1);
+  });
+});
+
+test("a pre-approved run is saved as act-with-approval: a routine never inherits a grant", async () => {
+  await withDb(async (db) => {
+    const saved = saveRoutineFromRun(db, finishedRun(db, { autonomy: "pre_approved" }), { name: "  My weekly check  " });
+    assert.equal(saved.ok, true);
+    const [routine] = listRoutines(db);
+    assert.equal(routine.autonomy, "act_with_approval");
+    assert.equal(routine.name, "My weekly check");
+  });
+});
+
+test("/routine save and the save_routine_from_run tool both propose, and neither activates", async () => {
+  await withDb(async (db) => {
+    const first = finishedRun(db, { goal: "Look at the football table" });
+    const reply = await handleDirectCommand({ command: "routine", args: ["save", String(first), "League", "check"], db, now: Date.now(), timezone: TZ, transport: "telegram" });
+    assert.match(reply, /Routine #\d+ "League check"/);
+    assert.match(reply, /\/approve routine/);
+
+    const second = finishedRun(db, { goal: "Draft the Friday note" });
+    const tools = createRoutineTools({ db });
+    assert.equal(tools.handles("save_routine_from_run"), true);
+    const result = tools.execute("save_routine_from_run", { run_id: second });
+    assert.equal(result.ok, true);
+    assert.deepEqual(listRoutines(db).map((row) => row.status), ["pending", "pending"]);
+  });
+});
+
+test("a finished goal offers to be kept; a routine's own run and a failure do not", async () => {
+  await withDb(async (db) => {
+    const sent = [];
+    const verdict = (goalMet, achieved = ["x"]) => JSON.stringify({ goalMet, report: "Report.", achieved, unverified: [] });
+    const run = async (goal, origin, goalMet, achieved) => {
+      const scripts = {
+        plan: JSON.stringify({ summary: "s", steps: [{ title: "Do it", instruction: "Do it." }] }),
+        step: [{ text: JSON.stringify({ note: "ok", result: "x", done: true }) }],
+        verify: verdict(goalMet, achieved),
+      };
+      const provider = {
+        async generate(request) {
+          const isVerify = String(request.messages?.[0]?.content || "").startsWith("You are checking a finished job");
+          const entry = scripts[isVerify ? "verify" : request.task];
+          const next = Array.isArray(entry) ? entry.shift() : entry;
+          return typeof next === "string"
+            ? { text: next, toolCalls: [], model: "m", usage: { prompt_tokens: 1, completion_tokens: 1 } }
+            : { toolCalls: [], model: "m", usage: { prompt_tokens: 1, completion_tokens: 1 }, ...next };
+        },
+      };
+      const manager = createRunManager({
+        db, provider, env: {}, now: Date.UTC(2026, 11, 2, 9, 0),
+        toolbox: { definitions: [], handles: () => false, execute: async () => ({}) },
+        notify: async (text, metadata) => sent.push({ text, metadata }),
+      });
+      const created = createRun(db, { goal, origin, now: Date.UTC(2026, 11, 2, 9, 0) });
+      await manager.runOnce(created.id);
+      return { id: created.id, report: sent.filter(({ metadata }) => metadata.event === "finished").at(-1)?.text || "" };
+    };
+    const good = await run("A goal that works", "goal", true, ["x"]);
+    assert.match(good.report, new RegExp(`/routine save ${good.id}`));
+    const viaRoutine = await run("Routine: weekly", "routine", true, ["x"]);
+    assert.doesNotMatch(viaRoutine.report, /routine save/);
+    const failed = await run("A goal that fails", "goal", false, []);
+    assert.doesNotMatch(failed.report, /routine save/);
+  });
+});
