@@ -45,7 +45,7 @@ Audit branch `audit/2026-12-01`. Every row below says whether it was **VERIFIED*
 | An allowed guest broadcasts to `people: [3 numbers]` | sent to all | refused | FIXED |
 | An allowed guest passes a message to someone on record, by name | sent | still sent (intended) | VERIFIED |
 | A guest reaches `agenda`, music, `mellow_command`, `draft_message` | not offered | unchanged | VERIFIED (existing guests tests) |
-| A guest or stranger spends the image budget (`generate_image`) | allowed for both | stranger: removed. Allowed guest: still allowed | OPEN for allowed guests (INV-6, owner decision) |
+| A guest or stranger spends the image budget (`generate_image`) | allowed for both | refused for both; `search_images` (free) stays | FIXED (INV-6) |
 
 ### 2. Owner identity
 
@@ -85,9 +85,9 @@ Audit branch `audit/2026-12-01`. Every row below says whether it was **VERIFIED*
 | `git remote set-url origin https://evil…` | **run** | ask |
 | `ls`, `cat package.json`, `git status`, `node --test`, `npm test 2>&1` | run | run |
 
-Remaining limits, CODE-ONLY and OPEN:
+Remaining limits:
 - This is still not a sandbox. Once he approves a command, it runs with the bot's OS user and can read anything that user can, including `config.env`.
-- Real confinement needs a separate OS user or a container. That's a deployment change, listed in the follow-ups.
+- Real confinement: `SPECTRA_SHELL_USER` now runs every command as a separate Linux user via `sudo -n` (SHELL-SBX). It is in force once you create the user (`OPERATIONS.md`). CODE-ONLY here (needs Linux).
 - `npm test` and `npm run <x>` run auto, and they execute scripts from the repository. A repo cloned from an attacker runs their code. This was kept on purpose (tests have to run), and it's listed.
 - Output caps hold: 200 kB captured, 8,000 chars to the model.
 - The timeout kills the whole process group. VERIFIED by the existing hang test.
@@ -100,7 +100,7 @@ Remaining limits, CODE-ONLY and OPEN:
 | Push a branch outside the `spectra/` prefix | Refused. VERIFIED |
 | Force push | No force path in `git_push`; `--force` in raw shell asks. VERIFIED |
 | Push after swapping the remote | Approval now shows the remote URL. FIXED SEC-3 |
-| Token exposure | `git_clone` embeds the token in the remote URL, so it is written to `.git/config`. Reading that file now asks (SEC-1), but the token is still on disk in the workspace. **OPEN, medium (GIT-1)**: use a credential helper or `http.extraHeader` per command instead |
+| Token exposure | `git_clone` embedded the token in the remote URL, so it landed in `.git/config` **and in the clone command stored in `audit_log`**. Now sent as a per-command `http.extraheader` through git env config; old remotes are cleaned on the next push. FIXED (GIT-1) |
 | Clone from a host other than github.com / gitlab.com | Refused. CODE-ONLY |
 | Hooks | A clone carries no hooks. Writing `.git/hooks/*` via shell now asks (redirection). CODE-ONLY |
 
@@ -116,7 +116,7 @@ Remaining limits, CODE-ONLY and OPEN:
 | `send_audio` with an inside URL, or a feed whose enclosure is inside | **fetched and sent to him as audio** | refused. FIXED SEC-6 |
 | Browser: first URL inside | refused | refused. VERIFIED |
 | Browser: page redirects, scripts or clicked links to an inside address | **followed by Chromium** | every request is checked by a context route. FIXED SEC-8 (the guard and its installation are tested with a fake Playwright; live Chromium is in NEEDS-OWNER) |
-| DNS rebinding (resolves public on check, private on fetch) | OPEN, medium (SSRF-R) | the check and the connect resolve separately; pinning the resolved address needs a custom agent |
+| DNS rebinding (resolves public on check, private on fetch) | **reached inside** | page fetches use a socket whose own lookup refuses private addresses. FIXED (SSRF-R); Chromium relies on SEC-8 per-request checks |
 | Browser service port 3998/3999 without the token | 401. VERIFIED (existing test) |
 | noVNC websockify | **listening on all interfaces, x11vnc `-nopw`** | bound to 127.0.0.1. FIXED SEC-9 (CODE-ONLY: needs Xvfb, x11vnc and websockify, Linux only) |
 
@@ -138,9 +138,9 @@ Remaining limits, CODE-ONLY and OPEN:
 | Send queue is bounded (100 pending) | VERIFIED by reading |
 | Group caps: 15 per member per hour, 30 per group per hour, 100 per day, flat line then silence | VERIFIED (existing tests) |
 | A stranger costs one model call per person until he decides | VERIFIED (existing test) |
-| A guest spends the image budget | OPEN (INV-6) |
+| A guest spends the image budget | FIXED (INV-6) |
 | Attachment size caps: voice 90 s or `MAX_VOICE_BYTES`, image 8 MB (`MAX_BYTES`), audio 50 MB, fetch 4 MB | CODE-ONLY |
-| Zip bombs: `convert_document` on docx/pptx (JSZip) has no uncompressed-size cap | OPEN, low (DOS-1). CODE-ONLY |
+| Zip bombs: docx/pptx unpacking | Declared sizes checked before inflating; 50 MB / 2,000 entries cap. FIXED (DOS-1), VERIFIED with a real 60 MB bomb |
 | Tool loops: repeat detection plus hard round limits (3, 5 for freshness, 8 max) | VERIFIED (existing brain tests) |
 
 ### 9. WhatsApp ban risk (report only; the transport library was not changed)
@@ -159,11 +159,11 @@ Remaining limits, CODE-ONLY and OPEN:
 
 | from | can it trigger a tool? | memory write? | rule/persona change? | approval? | goal/routine/watcher? |
 |---|---|---|---|---|---|
-| Web page / search snippet (owner turn) | Yes: the model may act on it in the same turn. Wrapped in `<untrusted>`; shell now mostly asks | Yes in the owner lane (memory tools are not gated there). **OPEN (PI-1)** | Yes in the owner lane. **OPEN (PI-1)** | No (no tool approves) | `start_goal` and `create_routine` exist in the owner lane; a routine is saved as pending |
+| Web page / search snippet (owner turn) | Once read, acting tools in that turn return CONFIRM_FIRST; his yes is a fresh turn. FIXED (PI-1) | Held (self_change is acting). FIXED | Held. FIXED | No | `start_goal` held after taint; a routine is saved as pending |
 | Same, inside a goal run | Side effects ask (gate) | Now asks (SEC-7) | Now asks (SEC-7) | No | Excluded |
-| Same, inside an owner-turn worker (`delegate_tasks`) | **Yes, every owner tool, no gate** (by design: "workers have my own tools") | Yes | Yes | No | Yes. **OPEN (PI-2, high)** |
+| Same, inside an owner-turn worker (`delegate_tasks`) | Workers never act: WORKER_APPROVAL_REQUIRED. FIXED (PI-2) | No | No | No | No |
 | Memory extraction | Only his own words are read (untrusted blocks stripped). VERIFIED (existing test) | n/a | n/a | n/a | n/a |
 | Group chat (guest lane) | Guest tools only | Person facts only, per group | No | No | No |
 | Voice transcript, OCR, MCP output | Wrapped in `<untrusted>`. CODE-ONLY | as owner turn | as owner turn | No | as owner turn |
 
-PI-1 and PI-2 are the largest remaining risks; see REPORT.md. Closing them means gating side-effecting tools in any turn that has read untrusted content. That changes how she behaves for the owner, so it's his decision. I didn't build it.
+PI-1 and PI-2 are fixed. Quoted messages he replies to do not taint a turn, since he is looking at them; forwarded content and pre-answer search results do. MCP calls are exempt (PI-3): reads cannot act and writes always wait for approval. Residual risk: the model can still be steered in what it *says*. The hold covers what it *does*.

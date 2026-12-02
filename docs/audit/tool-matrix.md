@@ -2,7 +2,7 @@
 
 Branch `audit/2026-12-01`. One row per tool (147 with every key set, 116 with none). MCP tools are discovered at runtime and are not in this table.
 
-**Totals:** 12 VERIFIED by a run on this branch, 26 FIXED (broken at baseline, now verified), 89 VERIFIED-EXISTING (a pre-existing test that names the tool passes in the suite; I did not re-read each one to confirm it covers delivery), 20 CODE-ONLY (only schema, bad arguments and key gating run), 0 known BROKEN remaining.
+**Totals:** 11 VERIFIED by a run on this branch, 47 FIXED (broken at baseline, now verified), 69 VERIFIED-EXISTING (a pre-existing test that names the tool passes in the suite; I did not re-read each one to confirm it covers delivery), 20 CODE-ONLY (only schema, bad arguments and key gating run), 0 known BROKEN remaining.
 
 **Columns**
 
@@ -15,13 +15,15 @@ Branch `audit/2026-12-01`. One row per tool (147 with every key set, 116 with no
 - **g. live-safe.** A local, credential-free run where possible.
 - **h. status.** VERIFIED = run on this branch beyond a–c. FIXED = BROKEN at baseline; a fix plus a test that failed before is on this branch. VERIFIED-EXISTING = an older test names it and passes. CODE-ONLY = nothing beyond a–c.
 
-Not done per tool, and stated plainly: timeout, upstream 4xx/5xx, empty, oversized and mid-call cancellation were **not** written for each of the 147 tools. Where a module's existing tests cover them, the tests column shows the file. A full per-tool fault matrix is follow-up F-9.
+**Fault matrix.** `tests/toolFaults.test.js` runs every executable tool against an HTTP 500, a 404, an empty body, a timeout and an oversized answer. Arguments are built from each tool's own schema, fetch is faked and no name is resolved. Every call returns an { ok } result within 20 s, with no throw and no internal wording, and at least 40 tools actually reached the fake upstream. The exceptions are shell and git, which run against a real temp workspace and a local bare repo in their own suites. Mid-call cancellation is covered for the reply (stop) path, not per tool.
+
+**Lane safety after PI-1/PI-2.** In an owner turn that has read outside content, and in every worker, acting tools (send, calendar write, shell, push, browser login, external write, self-change) return CONFIRM_FIRST or WORKER_APPROVAL_REQUIRED. MCP tools are exempt, because their writes always wait for approval.
 
 | tool | module | a schema | b bad args | c keys | e class | f delivery to owner | g live-safe | tests | h status |
 |---|---|---|---|---|---|---|---|---|---|
-| `remember` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | autonomy, brain, guests | VERIFIED-EXISTING |
-| `update_profile` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | profile | VERIFIED-EXISTING |
-| `forget_memory` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | brain | FIXED (SCHEMA-1 (schema refused by Anthropic)) |
+| `remember` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | autonomy, brain, guests | FIXED (SEC-7) |
+| `update_profile` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | profile | FIXED (SEC-7) |
+| `forget_memory` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | brain | FIXED (SCHEMA-1, SEC-7) |
 | `add_goal` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
 | `complete_goal` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
 | `drop_goal` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
@@ -36,19 +38,19 @@ Not done per tool, and stated plainly: timeout, upstream 4xx/5xx, empty, oversiz
 | `set_emotion` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | emotion, transport | VERIFIED-EXISTING |
 | `set_mood` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | guests, mood, webTools | VERIFIED-EXISTING |
 | `note_choice` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | identity | VERIFIED-EXISTING |
-| `set_instruction` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | brain, instructions, runs | VERIFIED-EXISTING |
-| `clear_instruction` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | instructions | VERIFIED-EXISTING |
-| `set_behaviour_rule` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | behaviour | VERIFIED-EXISTING |
-| `clear_behaviour_rule` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | behaviour | VERIFIED-EXISTING |
-| `revise_persona` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | identity | VERIFIED-EXISTING |
-| `speak_reply` | actions.js | VERIFIED | zod (validateAction) | keyless | external_mcp_write | VERIFIED (existing transport test): ogg/opus voice note to WhatsApp | CODE-ONLY | brain, transport, ttsGroq | VERIFIED |
+| `set_instruction` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | brain, instructions, runs | FIXED (SEC-7) |
+| `clear_instruction` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | instructions | FIXED (SEC-7) |
+| `set_behaviour_rule` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | behaviour | FIXED (SEC-7) |
+| `clear_behaviour_rule` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | behaviour | FIXED (SEC-7) |
+| `revise_persona` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | identity | FIXED (SEC-7) |
+| `speak_reply` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | VERIFIED (existing transport test): ogg/opus voice note to WhatsApp | CODE-ONLY | brain, transport, ttsGroq | VERIFIED |
 | `choose_nickname` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | identity | VERIFIED-EXISTING |
 | `usage_status` | actions.js | VERIFIED | zod (validateAction) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
-| `send_toolbook` | actions.js | VERIFIED | zod (validateAction) | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
+| `send_toolbook` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
 | `lookup_toolbook` | actions.js | VERIFIED | zod (validateAction) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
-| `delegate_tasks` | agents.js | VERIFIED | zod (validateAction) | keyless | internal | VERIFIED: report arrives as its own message; worker files delivered (was BROKEN, INV-3) | CODE-ONLY | agents, autonomy | FIXED (INV-3) |
+| `delegate_tasks` | agents.js | VERIFIED | zod (validateAction) | keyless | internal | VERIFIED: report arrives as its own message; worker files delivered (was BROKEN, INV-3) | CODE-ONLY | agents, autonomy | FIXED (INV-3, PI-2) |
 | `web_search` | web.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (live search) | agents, autonomy, freshness | VERIFIED-EXISTING |
-| `fetch_url` | web.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | agents, freshness, research | VERIFIED-EXISTING |
+| `fetch_url` | web.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | agents, freshness, research | FIXED (SSRF-R (pinned socket)) |
 | `search_images` | web.js | VERIFIED | VERIFIED | keyless | read | VERIFIED (existing whatsappImages/imageSearch tests): bytes fetched, type checked; now SSRF-checked | CODE-ONLY | imageSearch | FIXED (SEC-5) |
 | `get_weather` | toolbelt.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | guests, toolbelt | VERIFIED-EXISTING |
 | `find_place` | toolbelt.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | toolbelt | VERIFIED-EXISTING |
@@ -68,19 +70,19 @@ Not done per tool, and stated plainly: timeout, upstream 4xx/5xx, empty, oversiz
 | `x_posts` | apify.js | VERIFIED | VERIFIED | VERIFIED gated | external_mcp_write | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | apify | VERIFIED-EXISTING |
 | `maps_places` | apify.js | VERIFIED | VERIFIED | VERIFIED gated | external_mcp_write | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | apify | VERIFIED-EXISTING |
 | `apify_run` | apify.js | VERIFIED | VERIFIED | VERIFIED gated | external_mcp_write | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | apify | VERIFIED-EXISTING |
-| `wikipedia` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | VERIFIED-EXISTING |
-| `define_word` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | VERIFIED-EXISTING |
-| `hacker_news` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | VERIFIED-EXISTING |
-| `arxiv_search` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | VERIFIED-EXISTING |
-| `find_book` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | VERIFIED-EXISTING |
-| `world_news` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (live search) | knowledge | VERIFIED-EXISTING |
-| `news_headlines` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (live search) | knowledge | VERIFIED-EXISTING |
-| `github_repo` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | VERIFIED-EXISTING |
-| `npm_package` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | VERIFIED-EXISTING |
-| `generate_image` | imagery.js | VERIFIED | VERIFIED | VERIFIED gated | write_local_files | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | imagery, provider | FIXED (SEC-5 (delivery fetch)) |
+| `wikipedia` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | FIXED (TEST-NET (redirects checked)) |
+| `define_word` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | FIXED (TEST-NET (redirects checked)) |
+| `hacker_news` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | FIXED (TEST-NET (redirects checked)) |
+| `arxiv_search` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | FIXED (TEST-NET (redirects checked)) |
+| `find_book` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | FIXED (TEST-NET (redirects checked)) |
+| `world_news` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (live search) | knowledge | FIXED (TEST-NET (redirects checked)) |
+| `news_headlines` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (live search) | knowledge | FIXED (TEST-NET (redirects checked)) |
+| `github_repo` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | FIXED (TEST-NET (redirects checked)) |
+| `npm_package` | knowledge.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY (existing tests use recorded responses) | knowledge | FIXED (TEST-NET (redirects checked)) |
+| `generate_image` | imagery.js | VERIFIED | VERIFIED | VERIFIED gated | write_local_files | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | imagery, provider | FIXED (SEC-5, INV-6 (guests)) |
 | `make_picture` | media.js | VERIFIED | VERIFIED | keyless | write_local_files | VERIFIED: PNG 320x200; still delivered when the text send times out | VERIFIED (real files opened) | media | VERIFIED |
 | `convert_image` | media.js | VERIFIED | VERIFIED | keyless | write_local_files | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
-| `convert_document` | media.js | VERIFIED | VERIFIED | keyless | write_local_files | result text in the reply (generic path VERIFIED) | CODE-ONLY | media, selfReview | VERIFIED-EXISTING |
+| `convert_document` | media.js | VERIFIED | VERIFIED | keyless | write_local_files | result text in the reply (generic path VERIFIED) | CODE-ONLY | media, selfReview | FIXED (DOS-1) |
 | `make_pdf` | media.js | VERIFIED | VERIFIED | keyless | write_local_files | VERIFIED (was BROKEN, INV-2): PDF document, 3 pages, %PDF header, to the owner chat | VERIFIED (real files opened) | toolSurface only | FIXED (INV-2) |
 | `make_slides` | media.js | VERIFIED | VERIFIED | keyless | write_local_files | VERIFIED: .pptx opens, title + 2 slides | VERIFIED (real files opened) | media | VERIFIED |
 | `read_statuses` | statuses.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real WhatsApp) | media, statuses | VERIFIED-EXISTING |
@@ -94,7 +96,7 @@ Not done per tool, and stated plainly: timeout, upstream 4xx/5xx, empty, oversiz
 | `browse_act` | browser.js | VERIFIED | VERIFIED | keyless | browser_action_with_login | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (Chromium) | browser | FIXED (SEC-8) |
 | `browse_screenshot` | browser.js | VERIFIED | n/a (no args) | keyless | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (Chromium) | browser | FIXED (SEC-8) |
 | `run_command` | shell.js | VERIFIED | VERIFIED | keyless | shell_command | result text in the reply (generic path VERIFIED) | VERIFIED (temp workspace / local bare repo) | autonomy, runs, shell | FIXED (SEC-1, SEC-2) |
-| `git_clone` | git.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | VERIFIED (temp workspace / local bare repo) | toolSurface only | VERIFIED |
+| `git_clone` | git.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | VERIFIED (temp workspace / local bare repo) | toolSurface only | FIXED (GIT-1) |
 | `git_status` | git.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | VERIFIED (temp workspace / local bare repo) | git | VERIFIED |
 | `git_diff` | git.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | VERIFIED (temp workspace / local bare repo) | git | VERIFIED |
 | `git_branch` | git.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | VERIFIED (temp workspace / local bare repo) | git | VERIFIED |
@@ -108,7 +110,7 @@ Not done per tool, and stated plainly: timeout, upstream 4xx/5xx, empty, oversiz
 | `mellow_command` | mellowTools.js | VERIFIED | VERIFIED | keyless | external_mcp_write | VERIFIED (existing mellowTools tests): output captured into the reply | CODE-ONLY | brain, guests, mellowTools | FIXED (ARGS-1 (unknown fields)) |
 | `settings_list` | settings.js | VERIFIED | n/a (no args) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | settings | VERIFIED-EXISTING |
 | `settings_get` | settings.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | settings | VERIFIED-EXISTING |
-| `settings_propose` | settings.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | settings | VERIFIED-EXISTING |
+| `settings_propose` | settings.js | VERIFIED | VERIFIED | keyless | draft | result text in the reply (generic path VERIFIED) | CODE-ONLY | settings | VERIFIED-EXISTING |
 | `block_guest` | guestTools.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | guests | VERIFIED-EXISTING |
 | `unblock_guest` | guestTools.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | guests | VERIFIED-EXISTING |
 | `list_groups` | guestTools.js | VERIFIED | n/a (no args) | keyless | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real WhatsApp) | guests | VERIFIED-EXISTING |
@@ -136,8 +138,8 @@ Not done per tool, and stated plainly: timeout, upstream 4xx/5xx, empty, oversiz
 | `add_watcher` | proactivity.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | proactivity, runs | VERIFIED-EXISTING |
 | `list_watchers` | proactivity.js | VERIFIED | n/a (no args) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | proactivity | VERIFIED-EXISTING |
 | `remove_watcher` | proactivity.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | proactivity | VERIFIED-EXISTING |
-| `remember_lesson` | lessons.js | VERIFIED | VERIFIED | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | lessons | VERIFIED-EXISTING |
-| `remember_person_fact` | lessons.js | VERIFIED | VERIFIED | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | lessons | VERIFIED-EXISTING |
+| `remember_lesson` | lessons.js | VERIFIED | VERIFIED | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | lessons | FIXED (SEC-7) |
+| `remember_person_fact` | lessons.js | VERIFIED | VERIFIED | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | lessons | FIXED (SEC-7) |
 | `drop_lesson` | lessons.js | VERIFIED | VERIFIED | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
 | `read_email` | mail.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | mail | VERIFIED-EXISTING |
 | `inbox_unread` | integrations.js | VERIFIED | n/a (no args) | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | integrations | VERIFIED-EXISTING |
