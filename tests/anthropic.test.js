@@ -71,3 +71,41 @@ test("a thread that ends on her own words is closed with a user turn, since pref
   ]);
   assert.deepEqual(messages.map((m) => m.role), ["user", "assistant", "user"]);
 });
+
+test("Claude 5 models are sent without a temperature, which they refuse outright", async () => {
+  const bodies = [];
+  const fetchImpl = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    if ("temperature" in body && /claude-haiku-5/.test(body.model))
+      return reply({ type: "error", error: { type: "invalid_request_error", message: "temperature: Extra inputs are not permitted" } }, 400);
+    return reply({ id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", content: [{ type: "text", text: "ok" }], usage: { input_tokens: 1, output_tokens: 1 } });
+  };
+  const run = async (model) =>
+    createProvider({ env: { ANTHROPIC_API_KEY: "sk-test", SPECTRA_ROUTE_CHAT: `anthropic:${model}` }, fetchImpl }).generate({
+      task: "chat",
+      temperature: 0.7,
+      messages: [{ role: "user", content: "hi" }],
+    });
+  assert.equal((await run("claude-haiku-5-5")).text, "ok");
+  assert.equal(bodies.length, 1, "one request: it was never sent with a temperature");
+  assert.equal("temperature" in bodies[0], false);
+  // An older model keeps its temperature.
+  assert.equal((await run("claude-haiku-4-5")).text, "ok");
+  assert.equal(bodies.at(-1).temperature, 0.7);
+});
+
+test("a model that refuses temperature we did not know about is repeated once without it", async () => {
+  const bodies = [];
+  const fetchImpl = async (_url, init) => {
+    const body = JSON.parse(init.body);
+    bodies.push(body);
+    if ("temperature" in body) return reply({ type: "error", error: { type: "invalid_request_error", message: "temperature: Extra inputs are not permitted" } }, 400);
+    return reply({ id: "m", type: "message", role: "assistant", model: body.model, stop_reason: "end_turn", content: [{ type: "text", text: "fine" }], usage: { input_tokens: 1, output_tokens: 1 } });
+  };
+  const provider = createProvider({ env: { ANTHROPIC_API_KEY: "sk-test", SPECTRA_ROUTE_CHAT: "anthropic:claude-future-9" }, fetchImpl });
+  const result = await provider.generate({ task: "chat", temperature: 0.4, messages: [{ role: "user", content: "hi" }] });
+  assert.equal(result.text, "fine");
+  assert.equal(bodies.length, 2);
+  assert.equal("temperature" in bodies[1], false);
+});
