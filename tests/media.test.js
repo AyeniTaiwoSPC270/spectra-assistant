@@ -247,3 +247,13 @@ test("with no file sent, converting says so instead of guessing a source", async
   assert.equal(result.ok, false);
   assert.equal(result.code, "NO_SOURCE");
 });
+
+test("a document that unpacks to far more than its size is refused before it is inflated", async () => {
+  const { default: JSZip } = await import("jszip");
+  const { readDocumentText } = await import("../lib/spectra/media.js");
+  const zip = new JSZip();
+  zip.file("word/document.xml", Buffer.alloc(60 * 1024 * 1024, 0x20));
+  const bomb = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 9 } });
+  assert.ok(bomb.length < 1024 * 1024, `the bomb is small (${bomb.length} bytes)`);
+  await assert.rejects(readDocumentText(bomb, { name: "report.docx" }), (error) => error.code === "DOCUMENT_TOO_LARGE");
+});
