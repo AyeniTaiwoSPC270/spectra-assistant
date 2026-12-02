@@ -41,3 +41,6 @@ data/browser-profile/
 
 # Files waiting for a retry to the owner (owner_outbox)
 data/outbox/
+
+# The key that encrypts saved account tokens; never committed.
+data/connector.key

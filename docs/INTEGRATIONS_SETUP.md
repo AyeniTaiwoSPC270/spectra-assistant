@@ -204,3 +204,19 @@ permissions. Add one at a time, and read what it exposes before approving a writ
 These need no key but are deliberately out of scope for now: a real route planner
 (replacing the OSRM demo server in `get_route`), Unsplash for stock photography, and a
 monthly cap on voice notes. Say the word and each is one commit.
+
+## Signing in instead of pasting keys (/connect)
+
+Tokens saved this way are encrypted in the database (AES-256-GCM). The key is `SPECTRA_CONNECTOR_KEY`, or
+`data/connector.key`, created on first use. Keep that file out of any backup you hand to someone. A key set in
+`config.env` always wins over a saved one. After connecting or disconnecting, say `/restart` to switch it on or off.
+
+| Account | How | What you need first |
+|---|---|---|
+| **GitHub** | `/connect github`, approve the code on github.com, then `/connect github check` | A GitHub OAuth app (Settings → Developer settings → OAuth Apps) with *Enable Device Flow* ticked. Put its client id in `GITHUB_OAUTH_CLIENT_ID`. |
+| **Google Calendar** | `/connect google`, approve in a browser, then send back the address the browser ends on: `/connect google <address>` | A Google Cloud OAuth client of type *Desktop app*. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `config.env`. The final page will not load; that is expected, copy the address from the address bar. Scope is calendar read-only. |
+| **Notion, Todoist** | Dashboard → *Connections* → paste the token | The token from the service. It is never taken in chat, because chat history keeps it. |
+
+`/connections` lists what is connected (never the secrets). `/disconnect <name>` removes one.
+
+Gmail still uses an app password (`GMAIL_USER`, `GMAIL_APP_PASSWORD`): reading mail over IMAP with OAuth is not built.

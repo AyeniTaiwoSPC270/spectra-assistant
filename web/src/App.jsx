@@ -16,6 +16,7 @@ import {
   MoodPage,
 } from "./pages/ConnectedPages.jsx";
 import LandingPage from "./pages/LandingPage.jsx";
+import { ConnectionsPage } from "./pages/ConnectionsPage.jsx";
 import { SpectrumMark } from "./components/SpectrumMark.jsx";
 import { ThemeToggle } from "./components/ThemeToggle.jsx";
 import { demoMode } from "./lib/demoMode.js";
@@ -30,6 +31,7 @@ const navigation = [
   { to: "/missions", label: "Missions", icon: "companion", section: "Workspace" },
   { to: "/approvals", label: "Approvals", icon: "approvals", section: "Manage" },
   { to: "/docs", label: "Docs", icon: "docs", section: "Manage" },
+  { to: "/connections", label: "Connections", icon: "bot", section: "Manage" },
   { to: "/bot", label: "Bot settings", icon: "bot", section: "Manage" },
 ];
 
@@ -475,6 +477,7 @@ export default function App() {
           <Route path="/missions" element={<MissionsPage />} />
           <Route path="/approvals" element={<ApprovalsPage />} />
           <Route path="/docs" element={<DocsPage />} />
+          <Route path="/connections" element={<ConnectionsPage />} />
           <Route path="/bot" element={<BotPage />} />
           <Route path="/specstar" element={null} />
           <Route path="*" element={<ApiFallback />} />
