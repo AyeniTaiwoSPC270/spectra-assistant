@@ -277,3 +277,17 @@ test("the built dashboard is served with a client-route fallback and immutable a
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("with sign-in turned off, the dashboard refuses to listen anywhere but this machine", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-local-bind-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  const api = createSpectraApi({ db, env: { SPECTRA_WEB_NO_AUTH: "true" }, secureCookie: false, docsRoot: dir, audioRoot: dir });
+  try {
+    await assert.rejects(api.listen(0, "0.0.0.0"), (error) => error.code === "WEB_NO_AUTH_PUBLIC");
+    const local = await api.listen(0, "127.0.0.1");
+    await new Promise((resolve) => local.close(resolve));
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
