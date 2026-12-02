@@ -138,16 +138,19 @@ test("a model failure or invalid JSON does nothing and never throws", async () =
   assert.equal(db.prepare("SELECT COUNT(*) n FROM memories").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_log WHERE event = 'memory_extract_failed'").get().n, 1);
 
+  // A separate database: the one above is now in its failure back-off.
+  const db2 = openSpectraDb(":memory:");
+  addOwnerTurn(db2, "I am moving to Abuja.", NOW - 1000);
   const invalid = providerReturning("not an object at all");
   const invalidExtractor = createMemoryExtractor({
-    db,
+    db: db2,
     provider: invalid,
     env: { SPECTRA_MEMORY_EXTRACT_EVERY: "1" },
     now: () => NOW,
   });
   const result = await invalidExtractor.maybeRun();
   assert.equal(result.saved, 0);
-  assert.equal(db.prepare("SELECT COUNT(*) n FROM memories").get().n, 0);
+  assert.equal(db2.prepare("SELECT COUNT(*) n FROM memories").get().n, 0);
 });
 
 test("an unreadable answer does not lose the batch: it is read again once, then given up on the record", async () => {
@@ -199,4 +202,20 @@ test("an idle gap alone is enough to extract a smaller batch", async () => {
   const result = await extractor.maybeRun();
   assert.equal(result.ran, true);
   assert.equal(provider.requests[0].task, "summarize");
+});
+
+test("a model that just failed is not asked again on the very next message", async () => {
+  const db = openSpectraDb(":memory:");
+  addOwnerTurn(db, "I am moving to Abuja.", NOW - 1000);
+  let asked = 0;
+  const failing = { async generate() { asked += 1; throw new Error("provider is down"); } };
+  let clock = NOW;
+  const extractor = createMemoryExtractor({ db, provider: failing, env: { SPECTRA_MEMORY_EXTRACT_EVERY: "1" }, now: () => clock });
+  await extractor.maybeRun();
+  clock += 60_000;
+  assert.equal((await extractor.maybeRun()).skipped, "backoff");
+  assert.equal(asked, 1);
+  clock += 10 * 60_000;
+  await extractor.maybeRun();
+  assert.equal(asked, 2, "tried again after the back-off");
 });
