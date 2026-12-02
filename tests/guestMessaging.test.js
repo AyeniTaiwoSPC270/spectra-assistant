@@ -85,6 +85,34 @@ test("an allowed guest cannot broadcast to a list of numbers", async () => {
   for (const digits of people) assert.equal(reached(sent, digits), false, digits);
 });
 
+test("a guest cannot spend his picture budget, but can still find real photos", async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-guest-image-test-"));
+  const db = openSpectraDb(path.join(dir, "spectra.db"));
+  setGuestStatus(db, { chatJid: GUEST, jid: GUEST, status: "allowed", label: "Visitor" }, 1);
+  const requests = [];
+  const sock = { user: { id: SELF, lid: "29584456204522:1@lid" }, async sendMessage() { return { key: { id: "out" } }; } };
+  const runtime = await initSpectra({
+    sock,
+    db,
+    docsRoot: path.join(dir, "docs"),
+    env: { SPECTRA_ENABLED: "true", TIMEZONE: "Africa/Lagos", OWNER_WHATSAPP_NUMBERS: "2348029061967", OPENROUTER_API_KEY: "test" },
+    provider: { async generate(request) { requests.push(request); return { text: "Fine.", toolCalls: [] }; } },
+  });
+  try {
+    runtime.whatsapp.setConnected(true);
+    await onWhatsAppMessage(sock, { key: { id: "g-img", fromMe: false, remoteJid: GUEST }, pushName: "Visitor", message: { conversation: "draw me a cat" } });
+    const turn = requests.find((request) => request.lane === "guest");
+    const names = (turn?.tools || []).map((tool) => tool.function.name);
+    assert.ok(names.length > 0, "the guest turn ran");
+    assert.ok(!names.includes("generate_image"), "a paid tool was offered to a guest");
+    assert.ok(names.includes("search_images"));
+  } finally {
+    await runtime.stop();
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("an allowed guest can still pass a message to one person she has on record", async () => {
   const friend = { jid: "2348055555555@s.whatsapp.net", label: "Tunde" };
   const { sent, results } = await guestTurn({ allowed: true, known: friend, args: { text: "Call me", person: "Tunde" } });
