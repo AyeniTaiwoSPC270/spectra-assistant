@@ -24,6 +24,13 @@ import ng.spectra.app.ui.characters.LocalCharacterClock
 import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.theme.SpectraTheme
+import androidx.compose.ui.test.onNodeWithContentDescription
+import ng.spectra.app.data.ChatRepository
+import ng.spectra.app.data.LookDto
+import ng.spectra.app.data.MessageDto
+import ng.spectra.app.data.TeammateDto
+import ng.spectra.app.ui.chat.ChatViewModel
+import ng.spectra.app.ui.home.NewChannelViewModel
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -48,9 +55,15 @@ class AppRootTest {
     private fun start(sessions: SessionManager, gateway: FakeGateway) {
         val pairFactory: ViewModelProvider.Factory = viewModelFactory { initializer { PairViewModel(gateway, sessions, "Test phone") } }
         val homeFactory: ViewModelProvider.Factory = viewModelFactory { initializer { HomeViewModel(HomeRepository(gateway), sessions) { 8 } } }
+        val newChannelFactory: ViewModelProvider.Factory = viewModelFactory { initializer { NewChannelViewModel(gateway, sessions) } }
+        val chatFactory: (ChatTarget) -> ViewModelProvider.Factory = { target ->
+            viewModelFactory { initializer { ChatViewModel(ChatRepository(gateway), sessions, target.channelId, target.title, target.teammate, target.channelId != "general") } }
+        }
         compose.setContent {
             CompositionLocalProvider(LocalCharacterClock provides 640f) {
-                SpectraTheme(dark = false, bundledFonts = ShotSettings.BUNDLED_FONTS) { AppRoot(sessions, pairFactory, homeFactory) }
+                SpectraTheme(dark = false, bundledFonts = ShotSettings.BUNDLED_FONTS) {
+                    AppRoot(sessions, pairFactory, homeFactory, newChannelFactory, chatFactory)
+                }
             }
         }
     }
@@ -70,13 +83,15 @@ class AppRootTest {
     }
 
     @Test
-    fun theOtherTabsSayTheyAreComing() {
+    fun theTeamTabSaysItIsComingAndTheChatTabIsGeneral() {
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
         compose.onNodeWithText("Team").performClick()
         compose.onNodeWithText("The team room is still being painted.").assertIsDisplayed()
         compose.onNodeWithText("Chat").performClick()
-        compose.onNodeWithText("Chat opens in the next update.").assertIsDisplayed()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Message").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
         compose.onNodeWithText("Home").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("#general").assertIsDisplayed()
@@ -90,5 +105,51 @@ class AppRootTest {
         compose.waitForIdle()
         assertNull(sessions.session.value)
         compose.onNodeWithText("Pair with Spectra").assertIsDisplayed()
+    }
+
+    private val homeWithJobs = HomeResponse(
+        1L, SpectraSummary("idle"), TodaySummary(0, 0, 0),
+        listOf(
+            ChannelDto("general", "#general", null, "Say hello whenever you like.", null, "idle"),
+            ChannelDto("7", "#jobs", TeammateDto("scout", LookDto(0, 3)), "Found four roles.", BadgeDto("count", "1"), "done"),
+        ),
+    )
+
+    @Test
+    fun tappingAHomeRowOpensThatChannelAndBackReturnsToHome() {
+        val gateway = FakeGateway(homeScript = listOf(ApiResult.Ok(homeWithJobs)))
+        gateway.pages["7"] = mutableListOf(MessageDto(1, "assistant", null, "Hello from jobs", 1))
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), gateway)
+        compose.waitForIdle()
+        compose.onNodeWithText("#jobs").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Hello from jobs").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("#jobs").assertIsDisplayed()
+    }
+
+    @Test
+    fun theGeneralRowOpensTheChatTab() {
+        val gateway = FakeGateway(homeScript = listOf(ApiResult.Ok(homeWithJobs)))
+        gateway.pages["general"] = mutableListOf(MessageDto(1, "assistant", null, "Hello from general", 1))
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), gateway)
+        compose.waitForIdle()
+        compose.onNodeWithText("#general").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Hello from general").assertIsDisplayed()
+    }
+
+    @Test
+    fun theNewChannelButtonOpensTheDialogAndCreatingItClosesIt() {
+        val gateway = FakeGateway(homeScript = listOf(ApiResult.Ok(homeWithJobs)))
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), gateway)
+        compose.waitForIdle()
+        compose.onNodeWithText("New channel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Create").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Create").assertDoesNotExist()
     }
 }

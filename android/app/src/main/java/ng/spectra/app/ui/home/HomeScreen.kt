@@ -19,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ng.spectra.app.ui.characters.CharState
 import ng.spectra.app.ui.characters.Spectre
+import ng.spectra.app.ui.components.ButtonKind
 import ng.spectra.app.ui.components.ChannelRow
+import ng.spectra.app.ui.components.ChannelRowModel
 import ng.spectra.app.ui.components.EmptyState
 import ng.spectra.app.ui.components.SText
 import ng.spectra.app.ui.components.SpectraButton
@@ -30,7 +32,13 @@ import ng.spectra.app.ui.theme.Space
 import ng.spectra.app.ui.theme.Spectra
 
 @Composable
-fun HomeScreen(ui: HomeUi, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun HomeScreen(
+    ui: HomeUi,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    onOpen: (ChannelRowModel) -> Unit = {},
+    onNewChannel: () -> Unit = {},
+) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
         when (ui) {
@@ -48,14 +56,14 @@ fun HomeScreen(ui: HomeUi, onRetry: () -> Unit, modifier: Modifier = Modifier) {
                 modifier = Modifier.align(Alignment.Center),
                 state = CharState.Oops,
             ) { SpectraButton("Try again", onRetry) }
-            is HomeUi.Ready -> ReadyContent(ui)
+            is HomeUi.Ready -> ReadyContent(ui, onOpen, onNewChannel)
         }
         SpectrumBar(Modifier.align(Alignment.TopCenter))
     }
 }
 
 @Composable
-private fun ReadyContent(ui: HomeUi.Ready) {
+private fun ReadyContent(ui: HomeUi.Ready, onOpen: (ChannelRowModel) -> Unit, onNewChannel: () -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, top = 24.dp, bottom = 24.dp),
@@ -64,7 +72,8 @@ private fun ReadyContent(ui: HomeUi.Ready) {
         item { Hero(ui) }
         item { TodayStrip(ui.needsYou, ui.running, ui.done) }
         item { SText("CHANNELS", Modifier.padding(start = 4.dp, top = 4.dp), style = Spectra.type.label, color = Spectra.colors.inkSoft) }
-        items(ui.channels, key = { it.id }) { ChannelRow(it) }
+        items(ui.channels, key = { it.id }) { row -> ChannelRow(row, onClick = { onOpen(row) }) }
+        item { SpectraButton("New channel", onNewChannel, Modifier.fillMaxWidth(), ButtonKind.Secondary) }
         if (ui.offline) item { OfflineNote() }
     }
 }

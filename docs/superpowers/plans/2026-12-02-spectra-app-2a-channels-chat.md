@@ -3385,7 +3385,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.input.pointer.pointerInput
 import ng.spectra.app.ui.characters.CharState
 import ng.spectra.app.ui.characters.Spectre
 import ng.spectra.app.ui.components.ButtonKind
@@ -3393,7 +3397,7 @@ import ng.spectra.app.ui.components.SText
 import ng.spectra.app.ui.components.SpectraButton
 import ng.spectra.app.ui.components.SpectraTextField
 import ng.spectra.app.ui.components.pressable
-import ng.spectra.app.ui.components.spectraCard
+import ng.spectra.app.ui.components.spectraShadow
 import ng.spectra.app.ui.theme.Space
 import ng.spectra.app.ui.theme.Spectra
 import androidx.compose.ui.semantics.Role as SemanticsRole
@@ -3406,7 +3410,16 @@ fun NewChannelDialog(
     onCreate: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) { NewChannelCard(state, onName, onChoose, onCreate, onDismiss) }
+    // An overlay in the same tree rather than a platform dialog window: a window is its own
+    // surface, which Compose's test idling never settles with, and an overlay needs no second one.
+    BackHandler(onBack = onDismiss)
+    Box(
+        Modifier.fillMaxSize().background(Spectra.colors.ink.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        // Taps on the card itself must not fall through to the scrim and close it.
+        NewChannelCard(state, onName, onChoose, onCreate, onDismiss, Modifier.padding(24.dp).imePadding().pointerInput(Unit) { detectTapGestures { } })
+    }
 }
 
 /** The dialog's content on its own, so it can be drawn and tested without a window. */
@@ -3421,7 +3434,8 @@ fun NewChannelCard(
 ) {
     val c = Spectra.colors
     Column(
-        modifier.fillMaxWidth().spectraCard(Spectra.shapes.sheet).padding(20.dp),
+        // The card is the ground colour so the surface-coloured field, chips and buttons stand out from it.
+        modifier.fillMaxWidth().spectraShadow(Spectra.shapes.sheet).background(c.ground, Spectra.shapes.sheet).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         SText("New channel", style = Spectra.type.title)
@@ -3451,7 +3465,8 @@ private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
         Modifier
             .heightIn(min = Space.touch)
             .pressable(onClick, SemanticsRole.Button)
-            .background(if (selected) c.primary else c.ground, Spectra.shapes.pill)
+            .spectraShadow(Spectra.shapes.pill)
+            .background(if (selected) c.primary else c.surface, Spectra.shapes.pill)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) { SText(text, style = Spectra.type.button, color = if (selected) c.onPrimary else c.ink) }

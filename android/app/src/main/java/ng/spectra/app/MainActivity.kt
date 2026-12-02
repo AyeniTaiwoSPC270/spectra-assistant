@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
         val graph = (application as SpectraApp).graph
         setContent {
             SpectraTheme(reduceMotion = animationsAreOff()) {
-                AppRoot(graph.sessions, graph.pairFactory, graph.homeFactory)
+                AppRoot(graph.sessions, graph.pairFactory, graph.homeFactory, graph.newChannelFactory, graph::chatFactory)
             }
         }
     }
