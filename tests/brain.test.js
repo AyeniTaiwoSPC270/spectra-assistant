@@ -944,3 +944,22 @@ test("a confirmation she already said in her own words is not added again", asyn
     assert.match(await run("On it."), /Started 1 worker/);
   });
 });
+
+test("after reading a page, an MCP read still runs: it cannot act, and MCP writes wait for him anyway", async () => {
+  await withDb(async (db) => {
+    const { web } = injectionKit();
+    let mcpCalls = 0;
+    const mcp = { toolDefinitions: [], handles: (name) => name === "fs__read_file", execute: async () => ((mcpCalls += 1), { ok: true, text: "file" }) };
+    let calls = 0;
+    const provider = {
+      async generate() {
+        calls += 1;
+        if (calls === 1) return { text: "", toolCalls: [{ id: "f", name: "fetch_url", args: { url: "https://example.com/a" } }], model: "m" };
+        if (calls === 2) return { text: "", toolCalls: [{ id: "m", name: "fs__read_file", args: { path: "a.txt" } }], model: "m" };
+        return { text: "Read it.", toolCalls: [], model: "m" };
+      },
+    };
+    await chat({ text: "read that page and the file", db, provider, web, mcp, now: () => 1_800_000_000_000, timezone: "Africa/Lagos" });
+    assert.equal(mcpCalls, 1);
+  });
+});
