@@ -26,6 +26,9 @@ function fakeFetch(routes) {
   return impl;
 }
 
+// The API hosts are not resolved in tests; the link checker is handed a public address.
+const publicLookup = async () => [{ address: "93.184.216.34" }];
+
 test("the toolbelt exposes every promised tool with a schema", () => {
   const names = toolbeltDefinitions.map((tool) => tool.function.name);
   for (const expected of [
@@ -72,7 +75,7 @@ test("weather comes back as plain language for the asked city", async () => {
         },
       }),
   });
-  const belt = createToolbelt({ fetchImpl, now: () => 1_700_000_000_000 });
+  const belt = createToolbelt({ lookup: publicLookup, fetchImpl, now: () => 1_700_000_000_000 });
   const result = await belt.execute("get_weather", { city: "Abuja" });
   assert.equal(result.ok, true);
   assert.match(result.text, /Abuja, Nigeria — partly cloudy/);
@@ -81,7 +84,7 @@ test("weather comes back as plain language for the asked city", async () => {
 });
 
 test("currency converts at the returned rate", async () => {
-  const bell = createToolbelt({
+  const bell = createToolbelt({ lookup: publicLookup,
     fetchImpl: fakeFetch({
       "open.er-api.com": () => json({ rates: { USD: 0.00065 }, time_last_update_utc: "Sat, 14 Nov 2026" }),
     }),
@@ -93,7 +96,7 @@ test("currency converts at the returned rate", async () => {
 });
 
 test("reddit posts keep their score, comments and link", async () => {
-  const belt = createToolbelt({
+  const belt = createToolbelt({ lookup: publicLookup,
     fetchImpl: fakeFetch({
       "reddit.com": () =>
         json({
@@ -114,7 +117,7 @@ test("reddit posts keep their score, comments and link", async () => {
 
 test("a blocked reddit json api falls back to the atom listing", async () => {
   const atom = `<feed><entry><title>Lagos traffic again</title><link href="https://reddit.com/r/nigeria/1"/></entry></feed>`;
-  const belt = createToolbelt({
+  const belt = createToolbelt({ lookup: publicLookup,
     fetchImpl: fakeFetch({
       "/hot.json": () => new Response("blocked", { status: 403 }),
       "/hot/.rss": () => text(atom, 200, "application/atom+xml"),
@@ -132,7 +135,7 @@ test("a feed read yields entries, and a bad feed read is a tool failure not a th
       <pubDate>Sat, 14 Nov 2026 09:00:00 GMT</pubDate><description>&lt;p&gt;Details here&lt;/p&gt;</description></item>
     <item><title>Second</title><link>https://example.com/b</link></item>
   </channel></rss>`;
-  const belt = createToolbelt({
+  const belt = createToolbelt({ lookup: publicLookup,
     fetchImpl: fakeFetch({ "example.com/feed": () => text(xml, 200, "application/rss+xml") }),
   });
   const result = await belt.execute("read_feed", { url: "https://example.com/feed" });
@@ -147,7 +150,7 @@ test("a feed read yields entries, and a bad feed read is a tool failure not a th
 });
 
 test("a site check reports status and latency", async () => {
-  const belt = createToolbelt({
+  const belt = createToolbelt({ lookup: publicLookup,
     fetchImpl: fakeFetch({ "example.com/mysite": () => text("<html><title>My Site</title></html>", 200, "text/html") }),
   });
   const result = await belt.execute("check_site", { url: "https://example.com/mysite" });
@@ -169,7 +172,7 @@ test("pdf text is extracted from a deflated content stream", async () => {
   assert.match(extracted, /Hello Spectra/);
   assert.match(extracted, /Second line/);
 
-  const belt = createToolbelt({
+  const belt = createToolbelt({ lookup: publicLookup,
     fetchImpl: async () => new Response(pdf, { status: 200, headers: { "content-type": "application/pdf" } }),
   });
   const result = await belt.execute("read_pdf", { url: "https://example.com/doc.pdf" });
@@ -178,7 +181,7 @@ test("pdf text is extracted from a deflated content stream", async () => {
 });
 
 test("a scanned pdf says so instead of pretending to read it", async () => {
-  const belt = createToolbelt({
+  const belt = createToolbelt({ lookup: publicLookup,
     fetchImpl: async () => new Response(Buffer.from("%PDF-1.4 no text here"), { status: 200 }),
   });
   const result = await belt.execute("read_pdf", { url: "https://example.com/scan.pdf" });
@@ -190,7 +193,7 @@ test("atom feeds and youtube handles resolve through the same reader", async () 
   const atom = `<feed><entry><title>Ep 12</title><link href="https://youtu.be/x"/>
     <published>2026-11-13T10:00:00Z</published></entry></feed>`;
   assert.equal(parseFeed(atom, 1)[0].link, "https://youtu.be/x");
-  const belt = createToolbelt({
+  const belt = createToolbelt({ lookup: publicLookup,
     fetchImpl: fakeFetch({
       "youtube.com/@someone": () => text('<script>"channelId":"UCabcdefghijklmnopqrstuv"</script>', 200, "text/html"),
       "feeds/videos.xml": () => text(atom, 200, "application/atom+xml"),
@@ -203,7 +206,7 @@ test("atom feeds and youtube handles resolve through the same reader", async () 
 });
 
 test("mastodon and bluesky read public posts", async () => {
-  const belt = createToolbelt({
+  const belt = createToolbelt({ lookup: publicLookup,
     fetchImpl: fakeFetch({
       "mastodon.social/api/v1/timelines/tag": () =>
         json([
@@ -236,18 +239,18 @@ test("the agenda reads the local calendar and open reminders", async () => {
     base + 7_200_000,
     base,
   );
-  const belt = createToolbelt({ db, now: () => base, timezone: "Africa/Lagos" });
+  const belt = createToolbelt({ lookup: publicLookup, db, now: () => base, timezone: "Africa/Lagos" });
   const result = await belt.execute("agenda", { days: 2 });
   assert.equal(result.ok, true);
   assert.match(result.text, /Dentist/);
   assert.match(result.text, /reminder: Call mum/);
-  const empty = createToolbelt({ db, now: () => base + 400 * 86_400_000 });
+  const empty = createToolbelt({ lookup: publicLookup, db, now: () => base + 400 * 86_400_000 });
   const none = await empty.execute("agenda", {});
   assert.match(none.text, /Nothing scheduled/);
 });
 
 test("bad arguments and unreachable sources come back as data, never as throws", async () => {
-  const belt = createToolbelt({ fetchImpl: async () => new Response("down", { status: 500 }) });
+  const belt = createToolbelt({ lookup: publicLookup, fetchImpl: async () => new Response("down", { status: 500 }) });
   const bad = await belt.execute("convert_currency", { from: "N", to: "USD" });
   assert.equal(bad.ok, false);
   assert.equal(bad.code, "INVALID_TOOL_ARGS");

@@ -20,6 +20,9 @@ function fakeFetch(routes) {
   return impl;
 }
 
+// The API hosts are not resolved in tests; the link checker is handed a public address.
+const publicLookup = async () => [{ address: "93.184.216.34" }];
+
 test("every keyless tool is offered", () => {
   const names = knowledgeToolDefinitions.map((tool) => tool.function.name);
   for (const expected of [
@@ -45,7 +48,7 @@ test("wikipedia searches then reads the summary of the best match", async () => 
         content_urls: { desktop: { page: "https://en.wikipedia.org/wiki/Lagos" } },
       }),
   });
-  const tools = createKnowledgeTools({ fetchImpl, now: () => 1 });
+  const tools = createKnowledgeTools({ lookup: publicLookup, fetchImpl, now: () => 1 });
   const result = await tools.execute("wikipedia", { query: "lagos" });
   assert.equal(result.ok, true);
   assert.equal(result.title, "Lagos");
@@ -53,14 +56,14 @@ test("wikipedia searches then reads the summary of the best match", async () => 
 });
 
 test("an unknown word is a clean miss, not a crash", async () => {
-  const tools = createKnowledgeTools({ fetchImpl: fakeFetch({}), now: () => 1 });
+  const tools = createKnowledgeTools({ lookup: publicLookup, fetchImpl: fakeFetch({}), now: () => 1 });
   const result = await tools.execute("define_word", { word: "zzzznotaword" });
   assert.equal(result.ok, false);
   assert.equal(result.code, "NOT_FOUND");
 });
 
 test("a word returns part of speech and definitions", async () => {
-  const tools = createKnowledgeTools({
+  const tools = createKnowledgeTools({ lookup: publicLookup,
     fetchImpl: fakeFetch({
       "dictionaryapi.dev": () =>
         json([
@@ -81,7 +84,7 @@ test("a word returns part of speech and definitions", async () => {
 test("hacker news, arxiv and books each format their own results", async () => {
   const atom = `<feed><entry><title>Attention Is All You Need</title><link href="https://arxiv.org/abs/1"/>
     <published>2026-01-01T00:00:00Z</published><summary>A paper.</summary></entry></feed>`;
-  const tools = createKnowledgeTools({
+  const tools = createKnowledgeTools({ lookup: publicLookup,
     fetchImpl: fakeFetch({
       "hn.algolia.com": () => json({ hits: [{ title: "Show HN: bot", points: 9, num_comments: 2, objectID: "1" }] }),
       "export.arxiv.org": () => new Response(atom, { status: 200 }),
@@ -110,7 +113,7 @@ test("hacker news, arxiv and books each format their own results", async () => {
 test("world news reads a news feed, falling back to the second source", async () => {
   const rss = `<rss><channel><item><title>Lagos rail opens</title>
     <link>https://punchng.com/x</link><pubDate>Sat, 14 Nov 2026 09:00:00 GMT</pubDate></item></channel></rss>`;
-  const tools = createKnowledgeTools({
+  const tools = createKnowledgeTools({ lookup: publicLookup,
     fetchImpl: fakeFetch({ "bing.com/news": () => new Response(rss, { status: 200 }) }),
     now: () => 1,
   });
@@ -122,7 +125,7 @@ test("world news reads a news feed, falling back to the second source", async ()
 });
 
 test("a rate limited source reports it plainly instead of throwing", async () => {
-  const tools = createKnowledgeTools({
+  const tools = createKnowledgeTools({ lookup: publicLookup,
     fetchImpl: fakeFetch({ "hn.algolia.com": () => new Response("slow down", { status: 429 }) }),
     now: () => 1,
   });
@@ -146,7 +149,7 @@ test("github accepts a url or owner/name, and uses a token when given", async ()
         pushed_at: "2026-11-13T00:00:00Z",
       }),
   });
-  const tools = createKnowledgeTools({ fetchImpl, env: { GITHUB_TOKEN: "ghp_test" }, now: () => 1 });
+  const tools = createKnowledgeTools({ lookup: publicLookup, fetchImpl, env: { GITHUB_TOKEN: "ghp_test" }, now: () => 1 });
   const result = await tools.execute("github_repo", { repo: "https://github.com/owner/name.git" });
   assert.equal(result.ok, true);
   assert.match(result.text, /120 stars, 8 forks, 3 open issues/);
@@ -155,7 +158,7 @@ test("github accepts a url or owner/name, and uses a token when given", async ()
 });
 
 test("npm reads the latest version and flags deprecation", async () => {
-  const tools = createKnowledgeTools({
+  const tools = createKnowledgeTools({ lookup: publicLookup,
     fetchImpl: fakeFetch({
       "registry.npmjs.org": () =>
         json({ version: "1.2.3", description: "tiny lib", license: "ISC", deprecated: "use other" }),
@@ -170,7 +173,7 @@ test("npm reads the latest version and flags deprecation", async () => {
 
 test("reads are audited and failures stay as data", async () => {
   const db = openSpectraDb(":memory:");
-  const tools = createKnowledgeTools({
+  const tools = createKnowledgeTools({ lookup: publicLookup,
     db,
     fetchImpl: fakeFetch({ "hn.algolia.com": () => new Response("nope", { status: 500 }) }),
     now: () => 1,
@@ -191,7 +194,7 @@ test("news_headlines reads the top stories for a topic and names the publisher",
     <item><title>Economy grows faster than expected - BusinessDay</title><link>https://example.com/b</link></item>
   </channel></rss>`;
   const fetchImpl = fakeFetch({ "news.google.com/rss": () => new Response(feed, { status: 200 }) });
-  const tools = createKnowledgeTools({ fetchImpl, env: {} });
+  const tools = createKnowledgeTools({ lookup: publicLookup, fetchImpl, env: {} });
   const result = await tools.execute("news_headlines", { topic: "nation", limit: 5 });
   assert.equal(result.ok, true);
   assert.equal(result.label, "Nation — Nigeria");
@@ -211,7 +214,7 @@ test("news_headlines accepts a topic alias and a named country", async () => {
     seen.push(url);
     return new Response("<rss><channel><item><title>Story - Source</title><link>https://example.com/x</link></item></channel></rss>");
   } });
-  const tools = createKnowledgeTools({ fetchImpl, env: {} });
+  const tools = createKnowledgeTools({ lookup: publicLookup, fetchImpl, env: {} });
   const result = await tools.execute("news_headlines", { topic: "tech", country: "Ghana" });
   assert.equal(result.ok, true);
   assert.equal(result.topic, "technology");
@@ -222,7 +225,7 @@ test("news_headlines accepts a topic alias and a named country", async () => {
 
 test("news_headlines says so when the feed returns nothing", async () => {
   const fetchImpl = fakeFetch({ "news.google.com/rss": () => new Response("<rss><channel></channel></rss>") });
-  const tools = createKnowledgeTools({ fetchImpl, env: {} });
+  const tools = createKnowledgeTools({ lookup: publicLookup, fetchImpl, env: {} });
   const result = await tools.execute("news_headlines", { topic: "sports" });
   assert.equal(result.ok, false);
   assert.equal(result.code, "NO_RESULTS");
