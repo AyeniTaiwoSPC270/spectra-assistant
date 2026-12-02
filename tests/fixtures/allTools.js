@@ -38,6 +38,9 @@ import { createBetting } from "../../lib/spectra/betting.js";
 
 export const BASE_ENV = Object.freeze({ TIMEZONE: "Africa/Lagos" });
 
+// No tool resolves a real name in tests: every link check sees one public address.
+export const PUBLIC_LOOKUP = async () => [{ address: "93.184.216.34", family: 4 }];
+
 /** Every documented key set to a dummy, so every key-gated module comes up. */
 export const ALL_KEYS = Object.freeze({
   OPENROUTER_API_KEY: "test", GROQ_API_KEY: "test", ANTHROPIC_API_KEY: "test", BRAVE_API_KEY: "test",
@@ -79,15 +82,15 @@ export function buildAllTools(env = BASE_ENV) {
   const whatsapp = fakeTransport();
   const telegram = fakeTransport();
   const shell = createShellTools({ env: fullEnv, db });
-  const web = createWebTools({ env: fullEnv, db });
+  const web = createWebTools({ env: fullEnv, db, lookup: PUBLIC_LOOKUP });
   const staticTools = (toolDefinitions) => ({ toolDefinitions, handles: () => false, execute: null });
   const sources = [
     ["actions.js", staticTools(actionTools)],
     ["agents.js", staticTools(agentToolDefinitions)],
     ["web.js", web],
-    ["toolbelt.js", createToolbelt({ env: fullEnv, db })],
+    ["toolbelt.js", createToolbelt({ env: fullEnv, db, lookup: PUBLIC_LOOKUP })],
     ["apify.js", createApifyTools({ env: fullEnv, db })],
-    ["knowledge.js", createKnowledgeTools({ env: fullEnv, db })],
+    ["knowledge.js", createKnowledgeTools({ env: fullEnv, db, lookup: PUBLIC_LOOKUP })],
     ["imagery.js", createImageTools({ env: fullEnv, db })],
     ["media.js", createMediaTools({ db })],
     ["statuses.js", createStatusTools({ db, root: path.join(dir, "statuses") })],
