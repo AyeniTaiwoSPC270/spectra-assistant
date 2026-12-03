@@ -62,7 +62,7 @@ Home, chat and channels, Team, Work and run detail with plan review and approval
 - `feed_items`: title (80), why (160), goal (300), topic (30), status `new | liked | disliked | started | dismissed`. At most five `new` items; items expire after three days.
 - One generation a day around 08:00 local (a scheduler hook beside `proactivity.tick`), plus a manual refresh limited to three a day. Input to the model: the owner's non-volatile memory facts (20), routine names, the last ten run goals, and the titles and topics he liked or disliked. Output is validated JSON; an unreadable answer is dropped, never guessed. Topics disliked three times are excluded.
 - An idea only suggests. Tapping **Do it** creates a goal run held for plan review (`planReview: true`), the same door as New task. Nothing runs, sends or notifies by itself; the feed never pushes a notification.
-- Switch: `state` key `app:feed:enabled`, default on, changed on the Feed screen. Paused means no generation.
+- Switch: `state` key `app:feed:enabled`, **default off** (found while testing: a daily model call he never asked for is unprompted spend, and the scheduler would have made it in every test runtime). The Feed screen says "Ideas are off" with the switch. Paused means no generation.
 
 ### Computer view and Secure sign-in (S7, S8)
 

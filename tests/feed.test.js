@@ -14,7 +14,7 @@ const SEVEN_UTC = Date.UTC(2026, 11, 3, 7, 0);
 
 const ideas = (...titles) => JSON.stringify({ ideas: titles.map((title, index) => ({ title, why: `because ${title}`, goal: `Look into ${title}`, topic: `topic${index}` })) });
 
-async function withFeed(run, { answer = () => ideas("Compare phone plans"), start = SEVEN_UTC } = {}) {
+async function withFeed(run, { answer = () => ideas("Compare phone plans"), start = SEVEN_UTC, on = true } = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(), "spectra-feed-test-"));
   const db = openSpectraDb(path.join(dir, "spectra.db"));
   let clock = start;
@@ -29,6 +29,8 @@ async function withFeed(run, { answer = () => ideas("Compare phone plans"), star
   };
   const pause = createPauseSwitch({ db, now: () => clock });
   const feed = createFeed({ db, provider, pause, timezone: "Africa/Lagos", now: () => clock, env: {} });
+  // Ideas are off until he switches them on; most of these tests are about a feed that is on.
+  if (on) feed.setEnabled(true);
   try {
     await run({ db, feed, pause, calls, setClock: (value) => (clock = value), advance: (ms) => (clock += ms) });
   } finally {
@@ -199,6 +201,23 @@ test("ideas expire after three days", async () => {
   });
 });
 
+test("ideas are off until he switches them on, and nothing is asked of the model before that", async () => {
+  await withFeed(
+    async ({ feed, calls, setClock }) => {
+      assert.equal(feed.enabled(), false);
+      assert.equal(feed.list().enabled, false);
+      setClock(SEVEN_UTC + 60_000);
+      assert.deepEqual(await feed.tick(), { ran: false });
+      assert.equal((await feed.generate({ manual: true })).code, "OFF");
+      assert.equal(calls.length, 0, "no model call, so no spend");
+      feed.setEnabled(true);
+      assert.equal((await feed.tick()).ran, true);
+      assert.equal(calls.length, 1);
+    },
+    { on: false },
+  );
+});
+
 test("a switched-off or paused feed makes nothing, even on request", async () => {
   await withFeed(async ({ feed, pause, calls }) => {
     feed.setEnabled(false);
@@ -224,6 +243,9 @@ test("the feed routes list, vote, start, dismiss, refresh and switch", async () 
         now: () => SEVEN_UTC,
         env: {},
       });
+      assert.equal((await (await get("/api/app/feed")).json()).enabled, false, "off until he switches it on");
+      assert.equal((await post("/api/app/feed/refresh", {})).status, 409);
+      assert.deepEqual(await (await put("/api/app/feed/settings", { enabled: true })).json(), { enabled: true });
       const first = await (await post("/api/app/feed/refresh", {})).json();
       assert.equal(first.added, 1);
       let body = await (await get("/api/app/feed")).json();
