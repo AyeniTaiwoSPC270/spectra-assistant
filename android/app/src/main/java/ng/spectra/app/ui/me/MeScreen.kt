@@ -70,7 +70,12 @@ fun MeScreen(state: MeViewModel.State, memoryLine: String, actions: MeActions, m
                 VoiceSection(state, actions)
                 UpdatesSection(state, actions)
                 Section("Tasks") {
-                    SpectraSwitch("Show me the plan before a task starts", state.plansFirst, actions.onPlansFirst)
+                    SpectraSwitch(
+                        "Show me the plan before a task starts",
+                        state.plansFirst,
+                        actions.onPlansFirst,
+                        description = "For tasks you start with New task. You can change it for one task there.",
+                    )
                 }
                 PowersSection(state, actions)
                 Section("Memory") {

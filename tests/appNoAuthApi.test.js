@@ -104,3 +104,60 @@ test("a paired phone still cannot unpair another when web auth is off", async ()
     assert.equal((await response.json()).error.code, "FORBIDDEN");
   });
 });
+
+// Every write the phone makes, as the Android client sends it. With web auth off the phone has no CSRF
+// header, only its device token, so each of these must accept that token and refuse a caller with neither.
+// The bodies are minimal on purpose: a handler may answer 400 or 404, and only a CSRF refusal is a failure.
+const PHONE_WRITES = [
+  ["POST", "/api/app/runs", { goal: "Sort the invoices", review_plan: true }],
+  ["POST", "/api/app/runs/1/go", {}],
+  ["POST", "/api/app/runs/1/change", { note: "shorter" }],
+  ["POST", "/api/runs/1/pause", {}],
+  ["POST", "/api/runs/1/resume", {}],
+  ["POST", "/api/runs/1/cancel", {}],
+  ["POST", "/api/run-actions/1/approve", {}],
+  ["POST", "/api/run-actions/1/reject", {}],
+  ["POST", "/api/pending-actions/1/approve", {}],
+  ["POST", "/api/pending-actions/1/reject", {}],
+  ["POST", "/api/app/team", { name: "x" }],
+  ["PATCH", "/api/app/team/scout", { role: "Finds prices" }],
+  ["DELETE", "/api/app/team/scout", null],
+  ["PATCH", "/api/memories/1", { content: "x" }],
+  ["DELETE", "/api/memories/1", null],
+  ["DELETE", "/api/app/memory?source=auto", null],
+  ["DELETE", "/api/app/memory/lessons/1", null],
+  ["POST", "/api/app/phone/requests/1/answer", { answered: false }],
+];
+
+test("with web auth off, every write the phone makes accepts its token and refuses a caller with neither", async () => {
+  await withNoAuthApi(async ({ base, token }) => {
+    const call = (method, url, body, bearer) =>
+      fetch(`${base}${url}`, {
+        method,
+        headers: { "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+        body: body === null ? undefined : JSON.stringify(body),
+      });
+    for (const [method, url, body] of PHONE_WRITES) {
+      const withToken = await call(method, url, body, token);
+      assert.notEqual(withToken.status, 403, `${method} ${url} must accept a paired phone, got ${withToken.status}`);
+      const without = await call(method, url, body, null);
+      assert.equal(without.status, 403, `${method} ${url} must refuse a caller with no token, got ${without.status}`);
+      assert.equal((await without.json()).error.code, "CSRF_REQUIRED", `${method} ${url} must say why`);
+    }
+  });
+});
+
+test("with web auth off, sharing and transcribing accept the phone's token and refuse a caller with neither", async () => {
+  await withNoAuthApi(async ({ base, token }) => {
+    for (const url of ["/api/app/share?channel=general&kind=file&name=a.txt", "/api/app/voice/transcribe"]) {
+      const withToken = await fetch(`${base}${url}`, {
+        method: "POST",
+        headers: { "content-type": "application/octet-stream", authorization: `Bearer ${token}` },
+        body: new Uint8Array(0),
+      });
+      assert.notEqual(withToken.status, 403, `POST ${url} must accept a paired phone, got ${withToken.status}`);
+      const without = await fetch(`${base}${url}`, { method: "POST", headers: { "content-type": "application/octet-stream" }, body: new Uint8Array(0) });
+      assert.equal(without.status, 403, `POST ${url} must refuse a caller with no token, got ${without.status}`);
+    }
+  });
+});
