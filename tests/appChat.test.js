@@ -283,7 +283,7 @@ test("#general's messages come from the shared conversation, whatever carried th
     const reads = createAppReads(db);
     const all = reads.messages("general", { limit: 10 });
     assert.deepEqual(all.items.map((m) => m.text), ["from telegram", "reply on telegram", "from whatsapp", "reply on whatsapp"]);
-    assert.deepEqual(Object.keys(all.items[0]).sort(), ["agent", "id", "role", "text", "ts"]);
+    assert.deepEqual(Object.keys(all.items[0]).sort(), ["agent", "id", "role", "runId", "text", "ts"]);
     assert.equal(all.items[0].agent, null);
     const newest = reads.messages("general", { limit: 2 });
     assert.deepEqual(newest.items.map((m) => m.text), ["from whatsapp", "reply on whatsapp"]);
