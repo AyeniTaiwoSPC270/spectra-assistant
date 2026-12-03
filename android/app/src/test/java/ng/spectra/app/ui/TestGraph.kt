@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.spectra.app.data.ChatRepository
 import ng.spectra.app.data.FakeGateway
 import ng.spectra.app.data.FakeTeamGateway
+import ng.spectra.app.data.FakeVoiceGateway
 import ng.spectra.app.data.FakeWorkGateway
 import ng.spectra.app.data.HomeRepository
 import ng.spectra.app.data.InMemoryPreferences
@@ -17,9 +18,11 @@ import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.ui.home.NewChannelViewModel
 import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.team.TeamViewModel
+import ng.spectra.app.ui.voice.VoiceInputViewModel
 import ng.spectra.app.ui.work.NewTaskViewModel
 import ng.spectra.app.ui.work.RunDetailViewModel
 import ng.spectra.app.ui.work.WorkViewModel
+import ng.spectra.app.voice.FakeClipRecorder
 
 /**
  * The same wiring as the real graph, over fakes. Each later screen adds its own fake here with a
@@ -41,6 +44,10 @@ class TestGraph(
     override fun runDetailFactory(id: Long): ViewModelProvider.Factory =
         viewModelFactory { initializer { RunDetailViewModel(work, { session -> gateway.events(session) }, sessions, id) } }
     override val newTaskFactory: ViewModelProvider.Factory = viewModelFactory { initializer { NewTaskViewModel(work, sessions, prefs) } }
+
+    override fun voiceFactory(channelId: String): ViewModelProvider.Factory = viewModelFactory {
+        initializer { VoiceInputViewModel(prefs, FakeVoiceGateway(), sessions, FakeClipRecorder(), liveFactory = { error("live voice is not used in this test") }) }
+    }
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {
         initializer { ChatViewModel(ChatRepository(gateway), sessions, target.channelId, target.title, target.teammate, target.channelId != "general") }

@@ -18,4 +18,5 @@ interface UiGraph {
     val workFactory: ViewModelProvider.Factory
     fun runDetailFactory(id: Long): ViewModelProvider.Factory
     val newTaskFactory: ViewModelProvider.Factory
+    fun voiceFactory(channelId: String): ViewModelProvider.Factory
 }

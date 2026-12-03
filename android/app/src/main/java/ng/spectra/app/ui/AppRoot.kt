@@ -1,19 +1,28 @@
 package ng.spectra.app.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ng.spectra.app.ui.chat.ChatScreen
@@ -32,6 +41,7 @@ import ng.spectra.app.ui.team.TeamActions
 import ng.spectra.app.ui.team.TeamScreen
 import ng.spectra.app.ui.team.TeamViewModel
 import ng.spectra.app.ui.theme.Spectra
+import ng.spectra.app.ui.voice.VoiceInputViewModel
 import ng.spectra.app.ui.work.NewTaskDialog
 import ng.spectra.app.ui.work.NewTaskViewModel
 import ng.spectra.app.ui.work.RunDetailActions
@@ -166,7 +176,36 @@ private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, on
     val work: WorkViewModel = viewModel(factory = graph.workFactory)
     val workUi by work.ui.collectAsStateWithLifecycle()
     val runs = (workUi as? WorkUi.Ready)?.all.orEmpty()
-    ChatScreen(ui, onText = vm::onText, onSend = vm::send, onStop = vm::stop, onRetry = vm::retry, onBack = onBack, runs = runs, onOpenRun = onOpenRun)
+    // The mic: tap to dictate into the message box, or live conversation. Both stop whenever the screen is left.
+    val voice: VoiceInputViewModel = viewModel(key = "voice:${target.channelId}", factory = graph.voiceFactory(target.channelId))
+    val voiceState by voice.state.collectAsStateWithLifecycle()
+    val latest by rememberUpdatedState(ui)
+    val context = LocalContext.current
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) voice.onMic() else voice.denied()
+    }
+    LaunchedEffect(voice) {
+        voice.transcripts.collect { words -> vm.onText(if (latest.composer.isBlank()) words else latest.composer.trimEnd() + " " + words) }
+    }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { voice.leave() }
+    DisposableEffect(voice) { onDispose { voice.leave() } }
+    ChatScreen(
+        ui,
+        onText = vm::onText,
+        onSend = vm::send,
+        onStop = vm::stop,
+        onRetry = vm::retry,
+        onBack = onBack,
+        runs = runs,
+        onOpenRun = onOpenRun,
+        voice = voiceState,
+        onMic = {
+            val allowed = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            // Stopping what is already running never needs the permission asked again.
+            if (allowed || voiceState.recording || voiceState.live != null) voice.onMic() else microphone.launch(Manifest.permission.RECORD_AUDIO)
+        },
+        onStopLive = voice::stopLive,
+    )
 }
 
 @Composable

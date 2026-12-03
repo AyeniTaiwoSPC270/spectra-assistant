@@ -33,7 +33,13 @@ import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.team.TeamViewModel
 import ng.spectra.app.ui.work.NewTaskViewModel
 import ng.spectra.app.ui.work.RunDetailViewModel
+import ng.spectra.app.ui.voice.VoiceInputViewModel
 import ng.spectra.app.ui.work.WorkViewModel
+import ng.spectra.app.voice.GatewayChatPort
+import ng.spectra.app.voice.LiveSource
+import ng.spectra.app.voice.MediaSpeaker
+import ng.spectra.app.voice.TapRecorder
+import ng.spectra.app.voice.VoiceSession
 import okhttp3.OkHttpClient
 import java.util.Calendar
 import java.util.concurrent.CopyOnWriteArrayList
@@ -84,6 +90,21 @@ class AppGraph(context: Context) : UiGraph {
 
     override val newTaskFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { NewTaskViewModel(api, sessions, prefs) }
+    }
+
+    /** The mic button in one chat: tap to dictate, or live conversation in that channel. */
+    override fun voiceFactory(channelId: String): ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            VoiceInputViewModel(
+                prefs,
+                api,
+                sessions,
+                TapRecorder(appContext),
+                liveFactory = { scope ->
+                    VoiceSession(scope, LiveSource(), api, GatewayChatPort(api, { sessions.session.value }), MediaSpeaker(appContext), { sessions.session.value }, channelId)
+                },
+            )
+        }
     }
 
     // --- the connection that lets her message first ---

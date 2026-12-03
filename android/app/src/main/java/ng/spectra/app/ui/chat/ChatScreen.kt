@@ -35,6 +35,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ng.spectra.app.data.FailureKind
 import ng.spectra.app.data.RunCardDto
+import ng.spectra.app.data.VoiceMode
+import ng.spectra.app.ui.voice.LiveVoiceOverlay
+import ng.spectra.app.ui.voice.VoiceInputViewModel
 import ng.spectra.app.ui.Lines
 import ng.spectra.app.ui.characters.CharState
 import ng.spectra.app.ui.characters.Silhouettes
@@ -61,8 +64,12 @@ fun ChatScreen(
     modifier: Modifier = Modifier,
     runs: Map<Long, RunCardDto> = emptyMap(),
     onOpenRun: (Long) -> Unit = {},
+    voice: VoiceInputViewModel.State? = null,
+    onMic: () -> Unit = {},
+    onStopLive: () -> Unit = {},
 ) {
-    Column(modifier.fillMaxSize().background(Spectra.colors.ground).statusBarsPadding().imePadding()) {
+    Box(modifier.fillMaxSize().background(Spectra.colors.ground)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         SpectrumBar()
         ChatTopBar(ui, onBack)
         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -84,7 +91,9 @@ fun ChatScreen(
                 }
             }
         }
-        Composer(ui, onText, onSend, onStop)
+        Composer(ui, onText, onSend, onStop, voice, onMic)
+    }
+    voice?.live?.let { LiveVoiceOverlay(it, onStopLive, Modifier.statusBarsPadding()) }
     }
 }
 
@@ -120,8 +129,10 @@ private fun BackChevron() {
 private val CHEVRON = Silhouettes.parse("M15 5L8 12L15 19")
 
 @Composable
-private fun Composer(ui: ChatUi, onText: (String) -> Unit, onSend: () -> Unit, onStop: () -> Unit) {
+private fun Composer(ui: ChatUi, onText: (String) -> Unit, onSend: () -> Unit, onStop: () -> Unit, voice: VoiceInputViewModel.State?, onMic: () -> Unit) {
     val c = Spectra.colors
+    Column(Modifier.fillMaxWidth().background(c.ground)) {
+    voice?.message?.let { SText(it, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = Spectra.type.bodySmall, color = c.inkSoft) }
     Row(
         // The bar is the ground colour so the surface-coloured field and Stop button stand out from it.
         Modifier.fillMaxWidth().background(c.ground).navigationBarsPadding().padding(12.dp),
@@ -146,7 +157,16 @@ private fun Composer(ui: ChatUi, onText: (String) -> Unit, onSend: () -> Unit, o
                 }
             },
         )
+        voice?.let { SpectraButton(micLabel(it), onMic, kind = ButtonKind.Secondary, enabled = !it.transcribing) }
         if (ui.waiting) SpectraButton("Stop", onStop, kind = ButtonKind.Secondary)
         SpectraButton("Send", onSend, enabled = ui.canSend)
     }
+    }
+}
+
+private fun micLabel(voice: VoiceInputViewModel.State) = when {
+    voice.transcribing -> "Writing"
+    voice.recording -> "Done"
+    voice.mode == VoiceMode.Live -> "Live"
+    else -> "Talk"
 }
