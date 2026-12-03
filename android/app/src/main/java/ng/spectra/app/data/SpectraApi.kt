@@ -1,8 +1,10 @@
 package ng.spectra.app.data
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -120,14 +122,19 @@ class SpectraApi(
         awaitClose { source.cancel() }
     }
 
-    private suspend fun <T> execute(request: Request, parse: (String) -> T): ApiResult<T> {
+    /**
+     * The whole request runs on the I/O dispatcher. A coroutine resumes on the thread that called
+     * it, which for a screen is the main thread, and Android forbids reading a response body there:
+     * a small answer arrives already buffered and hides it, a larger one crashes the app.
+     */
+    private suspend fun <T> execute(request: Request, parse: (String) -> T): ApiResult<T> = withContext(Dispatchers.IO) {
         val (status, text) = try {
             http.newCall(request).await().use { it.code to it.body?.string().orEmpty() }
         } catch (e: IOException) {
-            return ApiResult.Failed(FailureKind.Unreachable, "Cannot reach the server.")
+            return@withContext ApiResult.Failed(FailureKind.Unreachable, "Cannot reach the server.")
         }
         if (status in 200..299) {
-            return try {
+            return@withContext try {
                 ApiResult.Ok(parse(text))
             } catch (e: IllegalArgumentException) {
                 ApiResult.Failed(FailureKind.Malformed, "That did not look like an answer from Spectra.")
@@ -142,7 +149,7 @@ class SpectraApi(
             status in 500..599 -> FailureKind.Server
             else -> FailureKind.Rejected
         }
-        return ApiResult.Failed(kind, message, error?.code)
+        ApiResult.Failed(kind, message, error?.code)
     }
 
     private companion object {
