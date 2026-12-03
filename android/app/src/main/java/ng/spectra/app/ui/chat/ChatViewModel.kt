@@ -75,5 +75,7 @@ class ChatViewModel(
         loadFailed = state.loadFailed,
         waiting = state.waiting,
         avatar = if (state.waiting) CharState.Thinking else CharState.Idle,
+        progress = state.progress,
+        reveal = state.reveal,
     )
 }

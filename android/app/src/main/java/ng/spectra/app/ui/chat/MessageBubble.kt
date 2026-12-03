@@ -42,12 +42,13 @@ fun MessageBubble(
     modifier: Modifier = Modifier,
     runs: Map<Long, RunCardDto> = emptyMap(),
     onOpenRun: (Long) -> Unit = {},
+    reveal: Boolean = false,
 ) {
     val chip: (@Composable () -> Unit)? = message.runId?.let { id -> { RunChip(id, runs[id], onClick = { onOpenRun(id) }) } }
     when (message.role) {
         Role.Me -> MyBubble(message, onRetry, modifier)
-        Role.Spectra -> TheirBubble(message.text, null, modifier, chip) { Spectre(CharState.Idle, 28.dp) }
-        Role.Teammate -> TheirBubble(message.text, message.author, modifier, chip) {
+        Role.Spectra -> TheirBubble(message.text, null, modifier, chip, reveal.takeIf { it }?.let { message.key }) { Spectre(CharState.Idle, 28.dp) }
+        Role.Teammate -> TheirBubble(message.text, message.author, modifier, chip, reveal.takeIf { it }?.let { message.key }) {
             if (teammate != null) Blob(teammate.shape, teammate.hue, teammate.name, CharState.Idle, 28.dp) else Spectre(CharState.Idle, 28.dp)
         }
     }
@@ -83,13 +84,13 @@ private fun MyBubble(message: ChatMessage, onRetry: () -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun TheirBubble(text: String, author: String?, modifier: Modifier, chip: (@Composable () -> Unit)?, avatar: @Composable () -> Unit) {
+private fun TheirBubble(text: String, author: String?, modifier: Modifier, chip: (@Composable () -> Unit)?, revealKey: String?, avatar: @Composable () -> Unit) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         avatar()
         Column(Modifier.widthIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (author != null) SText(author.uppercase(), style = Spectra.type.label, color = Spectra.colors.inkSoft)
             val parts = ChatPictures.split(text)
-            if (parts.text.isNotEmpty() || parts.pictures.isEmpty()) SText(parts.text, Modifier.spectraCard(TheirsShape).padding(horizontal = 14.dp, vertical = 10.dp))
+            if (parts.text.isNotEmpty() || parts.pictures.isEmpty()) TypedText(parts.text, revealKey, Modifier.spectraCard(TheirsShape).padding(horizontal = 14.dp, vertical = 10.dp))
             parts.pictures.forEach { ReplyPicture(it) }
             chip?.invoke()
         }

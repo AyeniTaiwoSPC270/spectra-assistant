@@ -15,6 +15,10 @@ data class ChatUi(
     val loadFailed: Boolean,
     val waiting: Boolean,
     val avatar: CharState,
+    /** What she is doing right now, while she works on a reply. */
+    val progress: String? = null,
+    /** The key of the reply to type in because it just arrived. */
+    val reveal: String? = null,
 ) {
     val canSend: Boolean get() = composer.isNotBlank()
 }

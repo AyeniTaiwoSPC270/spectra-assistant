@@ -144,4 +144,58 @@ class ChatChannelTest {
         runCurrent()
         assertTrue(channel.state.value.waiting)
     }
+
+    private fun progress(channelId: String, label: String?) =
+        ServerEvent("channel_progress", """{"type":"channel_progress","channelId":"$channelId","label":${label?.let { "\"$it\"" } ?: "null"}}""")
+
+    @Test
+    fun whatSheSaysSheIsDoingShowsWhileSheWorksAndGoesWhenTheReplyArrives() = runTest {
+        val gateway = FakeGateway()
+        gateway.pages["7"] = mutableListOf(message(1, "assistant", "hello"))
+        val channel = repo(gateway).open(session, "7", backgroundScope)
+        runCurrent()
+        channel.send("find me a flat")
+        runCurrent()
+        assertTrue(channel.state.value.waiting)
+        assertEquals(null, channel.state.value.progress)
+        gateway.bus.tryEmit(progress("7", "Looking things up"))
+        runCurrent()
+        assertEquals("Looking things up", channel.state.value.progress)
+        gateway.bus.tryEmit(progress("7", "Preparing a message"))
+        runCurrent()
+        assertEquals("Preparing a message", channel.state.value.progress)
+        gateway.pages.getValue("7") += message(2, "user", "find me a flat")
+        gateway.pages.getValue("7") += message(3, "assistant", "Found three.")
+        gateway.bus.tryEmit(event("7", 3))
+        advanceTimeBy(400)
+        runCurrent()
+        assertEquals(null, channel.state.value.progress)
+        assertFalse(channel.state.value.waiting)
+    }
+
+    @Test
+    fun progressForAnotherChannelOrWhenNotWaitingIsIgnored() = runTest {
+        val gateway = FakeGateway()
+        gateway.pages["7"] = mutableListOf(message(1, "assistant", "hello"))
+        val channel = repo(gateway).open(session, "7", backgroundScope)
+        runCurrent()
+        gateway.bus.tryEmit(progress("8", "Making a picture"))
+        gateway.bus.tryEmit(progress("7", "Making a picture"))
+        runCurrent()
+        assertEquals("nothing is shown unless a reply is awaited", null, channel.state.value.progress)
+    }
+
+    @Test
+    fun onlyAReplyThatArrivesLiveIsMarkedToBeTypedInNeverHistory() = runTest {
+        val gateway = FakeGateway()
+        gateway.pages["7"] = mutableListOf(message(1, "user", "hi"), message(2, "assistant", "hello"))
+        val channel = repo(gateway).open(session, "7", backgroundScope)
+        runCurrent()
+        assertEquals("history is shown at once", null, channel.state.value.reveal)
+        gateway.pages.getValue("7") += message(3, "assistant", "A new one.")
+        gateway.bus.tryEmit(event("7", 3))
+        advanceTimeBy(400)
+        runCurrent()
+        assertEquals("s3", channel.state.value.reveal)
+    }
 }

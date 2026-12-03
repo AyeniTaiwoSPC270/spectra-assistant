@@ -15,6 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -41,6 +42,10 @@ data class ChatState(
     /** A message of his is still being sent, or her reply has not come yet. */
     val waiting: Boolean = false,
     val signedOut: Boolean = false,
+    /** What she says she is doing while a reply is on its way ("Looking things up"); null when she has not said. */
+    val progress: String? = null,
+    /** The reply that arrived live and should be typed in; history is never typed. */
+    val reveal: String? = null,
 )
 
 class ChatRepository(
@@ -79,6 +84,8 @@ class ChatChannel internal constructor(
     private var loaded = false
     private var loadFailed = false
     private var signedOut = false
+    private var progress: String? = null
+    private var reveal: String? = null
 
     init {
         scope.launch { run() }
@@ -169,6 +176,10 @@ class ChatChannel internal constructor(
                 server = server + fresh
                 lastId = page.items.last().id
                 pending = dropMatched(pending, fresh)
+                fresh.lastOrNull { it.role != Role.Me }?.let {
+                    progress = null
+                    reveal = it.key
+                }
                 publish()
             }
             if (fresh.any { it.role != Role.Me }) announceRead()
@@ -196,7 +207,15 @@ class ChatChannel internal constructor(
             try {
                 gateway.events(session).collect { event ->
                     attempt = 0
-                    if (isForThisChannel(event)) wake.trySend(Unit)
+                    val update = progressUpdate(event)
+                    if (update != null) {
+                        lock.withLock {
+                            progress = update.label
+                            publish()
+                        }
+                    } else if (isForThisChannel(event)) {
+                        wake.trySend(Unit)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -209,6 +228,16 @@ class ChatChannel internal constructor(
             attempt += 1
             delay(minOf(5_000L * attempt, 60_000L))
         }
+    }
+
+    private class ProgressUpdate(val label: String?)
+
+    /** A "channel_progress" event for this channel, or null for anything else. */
+    private fun progressUpdate(event: ServerEvent): ProgressUpdate? {
+        if (event.type != "channel_progress") return null
+        val body = runCatching { Json.parseToJsonElement(event.data).jsonObject }.getOrNull() ?: return null
+        if (body["channelId"]?.jsonPrimitive?.content != channelId) return null
+        return ProgressUpdate(body["label"]?.jsonPrimitive?.contentOrNull)
     }
 
     private fun isForThisChannel(event: ServerEvent): Boolean {
@@ -239,12 +268,15 @@ class ChatChannel internal constructor(
     )
 
     private fun publish() {
+        val waiting = pending.any { it.state == SendState.Sending } || server.lastOrNull()?.role == Role.Me
         mutable.value = ChatState(
             messages = server + pending,
             loading = !loaded && !loadFailed,
             loadFailed = loadFailed,
-            waiting = pending.any { it.state == SendState.Sending } || server.lastOrNull()?.role == Role.Me,
+            waiting = waiting,
             signedOut = signedOut,
+            progress = progress.takeIf { waiting },
+            reveal = reveal,
         )
     }
 }

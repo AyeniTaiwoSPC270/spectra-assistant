@@ -85,8 +85,10 @@ fun ChatScreen(
                     contentPadding = PaddingValues(Space.gutter),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    // The list is reversed, so the first item sits at the bottom: what she is doing right now.
+                    if (ui.waiting) item(key = "progress") { ProgressLine(ui.progress ?: "Thinking") }
                     items(ui.messages.asReversed(), key = { it.key }) { message ->
-                        MessageBubble(message, ui.teammate, onRetry = { onRetry(message.key) }, runs = runs, onOpenRun = onOpenRun)
+                        MessageBubble(message, ui.teammate, onRetry = { onRetry(message.key) }, runs = runs, onOpenRun = onOpenRun, reveal = message.key == ui.reveal)
                     }
                 }
             }

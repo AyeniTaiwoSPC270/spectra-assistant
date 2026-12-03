@@ -6,7 +6,7 @@ import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import { createAgentStore } from "../lib/spectra/agentTeam.js";
 import { createChannelStore } from "../lib/spectra/channels.js";
-import { APOLOGY, createAppChat, createAppReads, normaliseChannelId, pictureLines } from "../lib/spectra/appChat.js";
+import { APOLOGY, createAppChat, createAppReads, normaliseChannelId, pictureLines, progressLabel } from "../lib/spectra/appChat.js";
 
 const T = Date.UTC(2026, 11, 2, 9, 0);
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -362,5 +362,54 @@ test("a picture made in #general is added to the reply the brain already saved",
     await chatApp.idle();
     const last = db.prepare("SELECT role, text FROM conversations ORDER BY id DESC LIMIT 1").get();
     assert.deepEqual({ ...last }, { role: "assistant", text: "Here you go.\n\n![a red door](https://img.example/door.png)" });
+  });
+});
+
+test("what she says she is doing names the kind of work, never the arguments", () => {
+  assert.equal(progressLabel("generate_image"), "Making a picture");
+  assert.equal(progressLabel("web_search"), "Looking things up");
+  assert.equal(progressLabel("draft_message"), "Preparing a message");
+  assert.equal(progressLabel("some_new_tool"), "Working on it");
+  assert.equal(progressLabel(undefined), "Working on it");
+});
+
+test("each tool a turn starts is announced once as it changes, and cleared when the turn ends", async () => {
+  await withDb(async (db) => {
+    const { id } = createChannelStore(db).create({ name: "art" }, T);
+    const { chatApp, events } = setup(db, {
+      runTurn: async (text, thread, onProgress) => {
+        onProgress("web_search");
+        onProgress("web_fetch");
+        onProgress("generate_image");
+        return { text: "Done.", actions: [] };
+      },
+    });
+    await chatApp.send(id, "make me a picture");
+    await chatApp.idle();
+    const progress = events.filter((e) => e.type === "channel_progress").map((e) => e.label);
+    assert.deepEqual(progress, ["Looking things up", "Making a picture", null], "the repeat of the same label is not sent twice");
+    const order = events.map((e) => (e.type === "channel_progress" ? "progress:" + e.label : e.type + ":" + e.role));
+    assert.equal(order.at(-1), "progress:null", "cleared after her reply is said");
+    assert.ok(events.every((e) => e.type !== "channel_progress" || e.channelId === String(id)));
+  });
+});
+
+test("a turn that fails still clears the progress, and a turn that uses no tool sends none", async () => {
+  await withDb(async (db) => {
+    const { chatApp, events } = setup(db, {
+      runTurn: async (text, thread, onProgress) => {
+        onProgress("web_search");
+        throw new Error("model down");
+      },
+    });
+    await chatApp.send("general", "hello");
+    await chatApp.idle();
+    assert.deepEqual(events.filter((e) => e.type === "channel_progress").map((e) => e.label), ["Looking things up", null]);
+  });
+  await withDb(async (db) => {
+    const { chatApp, events } = setup(db);
+    await chatApp.send("general", "hello");
+    await chatApp.idle();
+    assert.equal(events.filter((e) => e.type === "channel_progress").length, 0);
   });
 });
