@@ -64,6 +64,28 @@ class SpectraApiThreadingTest {
         assertTrue("the body was read on $readOn", readOn.none { it.startsWith("fake-main") })
     }
 
+    // The new areas: rules (a JSON read), a stored file and a screenshot (raw bytes, one of them with headers).
+    @Test
+    fun theRulesAreReadOffTheCallersThread() {
+        val readOn = run { api, base -> api.rules(session(base)) }
+        assertTrue("the body was never read", readOn.isNotEmpty())
+        assertTrue("the body was read on $readOn", readOn.none { it.startsWith("fake-main") })
+    }
+
+    @Test
+    fun aLibraryFileIsReadOffTheCallersThread() {
+        val readOn = run { api, base -> api.fileBytes(session(base), "a".repeat(32)) }
+        assertTrue("the body was never read", readOn.isNotEmpty())
+        assertTrue("the body was read on $readOn", readOn.none { it.startsWith("fake-main") })
+    }
+
+    @Test
+    fun aScreenshotIsReadOffTheCallersThread() {
+        val readOn = run { api, base -> api.screenshot(session(base)) }
+        assertTrue("the body was never read", readOn.isNotEmpty())
+        assertTrue("the body was read on $readOn", readOn.none { it.startsWith("fake-main") })
+    }
+
     @Test
     fun pairingIsReadOffTheCallersThreadToo() {
         val readOn = run { api, base -> api.pair(base, "AAAA-BBBB", "Pixel") }

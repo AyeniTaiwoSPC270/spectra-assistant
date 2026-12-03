@@ -20,6 +20,8 @@ data class HomeResponse(
     val spectra: SpectraSummary,
     val today: TodaySummary,
     val channels: List<ChannelDto>,
+    /** True while the owner has paused her; added last so every existing call keeps its meaning. */
+    val paused: Boolean = false,
 )
 
 @Serializable

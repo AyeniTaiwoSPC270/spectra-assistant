@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -51,7 +52,8 @@ interface SpectraGateway {
 class SpectraApi(
     private val http: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
-) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, BriefGateway, VoiceGateway, ShareGateway, PhoneGateway {
+) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, BriefGateway, VoiceGateway, ShareGateway, PhoneGateway,
+    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway {
     /** The live stream never times out on reads; the server sends a keep-alive every 25 seconds. */
     private val streamClient = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
 
@@ -246,6 +248,112 @@ class SpectraApi(
             writer.encodeToString(PhoneAnswer.serializer(), PhoneAnswer(if (answered) "answered" else "denied", if (answered) result else null)),
         )
 
+    // --- control: rules, apps, pause, reset, activity ---
+
+    override suspend fun rules(session: Session): ApiResult<RulesResponse> = read(session, "/api/app/rules", RulesResponse.serializer())
+
+    override suspend fun setRule(session: Session, actionClass: String, mode: String): ApiResult<Unit> =
+        unit(session, "PUT", "/api/app/rules/$actionClass", writer.encodeToString(RuleWrite.serializer(), RuleWrite(mode)))
+
+    override suspend fun apps(session: Session): ApiResult<AppsResponse> = read(session, "/api/app/apps", AppsResponse.serializer())
+
+    /** An app id may hold a colon (mcp:files); it travels as one encoded path segment. */
+    override suspend fun setCeiling(session: Session, appId: String, ceiling: String): ApiResult<Unit> =
+        unit(session, "PUT", "/api/app/apps/${appId.replace(":", "%3A")}/ceiling", writer.encodeToString(CeilingWrite.serializer(), CeilingWrite(ceiling)))
+
+    override suspend fun saveToken(session: Session, provider: String, token: String): ApiResult<Unit> =
+        unit(session, "PUT", "/api/connections/$provider", writer.encodeToString(TokenWrite.serializer(), TokenWrite(token)))
+
+    override suspend fun removeConnection(session: Session, provider: String): ApiResult<Unit> = unit(session, "DELETE", "/api/connections/$provider")
+
+    override suspend fun pause(session: Session): ApiResult<PauseResponse> = read(session, "/api/app/pause", PauseResponse.serializer())
+
+    override suspend fun setPaused(session: Session, paused: Boolean): ApiResult<PauseResponse> =
+        write(session, "POST", "/api/app/pause", writer.encodeToString(PauseWrite.serializer(), PauseWrite(paused)), PauseResponse.serializer())
+
+    override suspend fun resetPreview(session: Session, level: String): ApiResult<ResetPreview> =
+        read(session, "/api/app/reset/preview", ResetPreview.serializer()) { it.addQueryParameter("level", level) }
+
+    override suspend fun reset(session: Session, level: String): ApiResult<ResetResult> =
+        write(session, "POST", "/api/app/reset", writer.encodeToString(ResetWrite.serializer(), ResetWrite(level, true)), ResetResult.serializer())
+
+    override suspend fun activity(session: Session, before: Long?): ApiResult<ActivityResponse> =
+        read(session, "/api/app/activity", ActivityResponse.serializer()) { url -> before?.let { url.addQueryParameter("before", it.toString()) } }
+
+    // --- library ---
+
+    override suspend fun library(session: Session, kind: String?, before: Long?): ApiResult<LibraryResponse> =
+        read(session, "/api/app/library", LibraryResponse.serializer()) { url ->
+            kind?.let { url.addQueryParameter("kind", it) }
+            before?.let { url.addQueryParameter("before", it.toString()) }
+        }
+
+    override suspend fun deleteItem(session: Session, id: Long): ApiResult<Unit> = unit(session, "DELETE", "/api/app/library/$id")
+
+    override suspend fun fileBytes(session: Session, fileId: String): ApiResult<ByteArray> =
+        executeRaw(authed(session, "/api/app/files/$fileId").build()) { it }
+
+    // --- feed and ideas ---
+
+    override suspend fun feed(session: Session): ApiResult<FeedResponse> = read(session, "/api/app/feed", FeedResponse.serializer())
+
+    override suspend fun vote(session: Session, id: Long, up: Boolean): ApiResult<Unit> =
+        unit(session, "POST", "/api/app/feed/$id/vote", writer.encodeToString(FeedVote.serializer(), FeedVote(if (up) "up" else "down")))
+
+    override suspend fun startIdea(session: Session, id: Long): ApiResult<Long> =
+        write(session, "POST", "/api/app/feed/$id/start", "{}", StartedIdea.serializer()).map { it.runId }
+
+    override suspend fun dismiss(session: Session, id: Long): ApiResult<Unit> = unit(session, "POST", "/api/app/feed/$id/dismiss", "{}")
+
+    override suspend fun refresh(session: Session): ApiResult<Int> =
+        write(session, "POST", "/api/app/feed/refresh", "{}", RefreshResult.serializer()).map { it.added }
+
+    override suspend fun setEnabled(session: Session, enabled: Boolean): ApiResult<Unit> =
+        unit(session, "PUT", "/api/app/feed/settings", writer.encodeToString(FeedSwitch.serializer(), FeedSwitch(enabled)))
+
+    // --- her computer ---
+
+    override suspend fun computer(session: Session): ApiResult<ComputerStateDto> = read(session, "/api/app/computer", ComputerStateDto.serializer())
+
+    override suspend fun screenshot(session: Session): ApiResult<ComputerShot> =
+        executeFull(authed(session, "/api/app/computer/screenshot").build()) { bytes, headers ->
+            ComputerShot(bytes, headers["X-Shot-Age-Seconds"]?.toIntOrNull() ?: 0)
+        }
+
+    override suspend fun control(session: Session): ApiResult<ControlResponse> =
+        write(session, "POST", "/api/app/computer/control", "{}", ControlResponse.serializer())
+
+    override suspend fun release(session: Session): ApiResult<Unit> = unit(session, "POST", "/api/app/computer/release", "{}")
+
+    override suspend fun teachStart(session: Session): ApiResult<Unit> = unit(session, "POST", "/api/app/computer/teach/start", "{}")
+
+    override suspend fun teachStop(session: Session, name: String): ApiResult<TeachResult> =
+        write(session, "POST", "/api/app/computer/teach/stop", writer.encodeToString(TeachStop.serializer(), TeachStop(name)), TeachResult.serializer())
+
+    // --- routines ---
+
+    override suspend fun routines(session: Session): ApiResult<RoutinesResponse> = read(session, "/api/app/routines", RoutinesResponse.serializer())
+
+    override suspend fun routineAction(session: Session, id: Long, action: String): ApiResult<Unit> =
+        unit(session, "POST", "/api/app/routines/$id/$action", "{}")
+
+    override suspend fun runRoutine(session: Session, id: Long): ApiResult<Long> =
+        write(session, "POST", "/api/app/routines/$id/run", "{}", RoutineStarted.serializer()).map { it.runId }
+
+    override suspend fun deleteRoutine(session: Session, id: Long): ApiResult<Unit> = unit(session, "DELETE", "/api/app/routines/$id")
+
+    // --- her persona and standing instructions ---
+
+    override suspend fun agent(session: Session): ApiResult<AgentResponse> = read(session, "/api/app/agent", AgentResponse.serializer())
+
+    override suspend fun savePersona(session: Session, text: String): ApiResult<Unit> =
+        unit(session, "PUT", "/api/app/agent/persona", writer.encodeToString(PersonaWrite.serializer(), PersonaWrite(text)))
+
+    override suspend fun addInstruction(session: Session, text: String): ApiResult<Unit> =
+        unit(session, "POST", "/api/app/agent/instructions", writer.encodeToString(InstructionWrite.serializer(), InstructionWrite(text)))
+
+    override suspend fun dropInstruction(session: Session, id: Long): ApiResult<Unit> = unit(session, "DELETE", "/api/app/agent/instructions/$id")
+
     override fun events(session: Session): Flow<ServerEvent> = callbackFlow {
         val request = Request.Builder()
             .url("${session.baseUrl}/api/events")
@@ -278,15 +386,18 @@ class SpectraApi(
      * it, which for a screen is the main thread, and Android forbids reading a response body there:
      * a small answer arrives already buffered and hides it, a larger one crashes the app.
      */
-    private suspend fun <T> executeRaw(request: Request, parse: (ByteArray) -> T): ApiResult<T> = withContext(Dispatchers.IO) {
-        val (status, bytes) = try {
-            http.newCall(request).await().use { it.code to (it.body?.bytes() ?: ByteArray(0)) }
+    private suspend fun <T> executeRaw(request: Request, parse: (ByteArray) -> T): ApiResult<T> = executeFull(request) { bytes, _ -> parse(bytes) }
+
+    /** The same, for a caller that also needs a response header (a still of her browser says how old it is). */
+    private suspend fun <T> executeFull(request: Request, parse: (ByteArray, Headers) -> T): ApiResult<T> = withContext(Dispatchers.IO) {
+        val (status, bytes, headers) = try {
+            http.newCall(request).await().use { Triple(it.code, it.body?.bytes() ?: ByteArray(0), it.headers) }
         } catch (e: IOException) {
             return@withContext ApiResult.Failed(FailureKind.Unreachable, "Cannot reach the server.")
         }
         if (status in 200..299) {
             return@withContext try {
-                ApiResult.Ok(parse(bytes))
+                ApiResult.Ok(parse(bytes, headers))
             } catch (e: IllegalArgumentException) {
                 ApiResult.Failed(FailureKind.Malformed, "That did not look like an answer from Spectra.")
             }
