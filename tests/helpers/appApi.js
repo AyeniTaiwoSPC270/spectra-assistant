@@ -48,6 +48,7 @@ export async function withAppApi(run, { runtime = {}, env = {} } = {}) {
       deviceId: paired.deviceId,
       get: call("GET"),
       post: call("POST"),
+      put: call("PUT"),
       patch: call("PATCH"),
       del: call("DELETE"),
     });

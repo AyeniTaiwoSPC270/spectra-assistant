@@ -176,7 +176,7 @@ test("a paired phone can read Home and nobody else can", async () => {
     const response = await fetch(`${base}/api/app/home`, { headers: { authorization: `Bearer ${token}` } });
     assert.equal(response.status, 200);
     const home = await response.json();
-    assert.deepEqual(Object.keys(home).sort(), ["channels", "generatedAt", "spectra", "today"]);
+    assert.deepEqual(Object.keys(home).sort(), ["channels", "generatedAt", "paused", "spectra", "today"]);
     assert.equal(home.channels[0].id, "general");
   });
 });

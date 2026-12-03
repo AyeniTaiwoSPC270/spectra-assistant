@@ -3,6 +3,7 @@
   "spectra": {
     "state": "needs"
   },
+  "paused": false,
   "today": {
     "needsYou": 2,
     "running": 1,
