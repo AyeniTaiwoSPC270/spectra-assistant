@@ -70,6 +70,31 @@
                 android:value="Keeps the owner's own agent connection open so it can message them first" />
         </service>
 
+        <!-- The home-screen widget: how many things need him, and an Ask button. It shows counts only, never what a task says. -->
+        <receiver
+            android:name=".widget.WorkWidget"
+            android:exported="true"
+            android:label="Spectra">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/work_widget_info" />
+        </receiver>
+
+        <!-- "Ask Spectra" in the quick settings: opens the chat. -->
+        <service
+            android:name=".widget.AskTile"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_spectre"
+            android:label="Ask Spectra"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Feeds the in-memory list of recent notifications once he gives it notification access in settings. -->
         <service
             android:name=".phone.SpectraNotificationListener"

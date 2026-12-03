@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The spectrum bar: tangerine to lime to orchid (the app's own bar has five stops; a drawable gradient has three). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="0"
+        android:centerColor="#FF8FD43A"
+        android:endColor="#FFB65CFF"
+        android:startColor="#FFFF8A3D" />
+    <corners android:radius="2dp" />
+</shape>

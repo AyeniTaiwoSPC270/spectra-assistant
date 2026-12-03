@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widget's colours, taken from the design system's tokens (spec section 3). The night set is in values-night. -->
+<resources>
+    <color name="widget_surface">#FFFFFFFF</color>
+    <color name="widget_ink">#FF1A1545</color>
+    <color name="widget_ink_soft">#FF605C8A</color>
+    <color name="widget_primary">#FF6B4EFF</color>
+    <color name="widget_on_primary">#FFFFFFFF</color>
+    <color name="widget_needs">#FFD92D59</color>
+    <color name="widget_on_needs">#FFFFFFFF</color>
+</resources>

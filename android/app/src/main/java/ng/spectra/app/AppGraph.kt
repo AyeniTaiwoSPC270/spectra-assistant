@@ -55,6 +55,9 @@ import ng.spectra.app.ui.work.RunDetailViewModel
 import ng.spectra.app.ui.voice.VoiceInputViewModel
 import ng.spectra.app.ui.work.WorkViewModel
 import ng.spectra.app.voice.GatewayChatPort
+import ng.spectra.app.widget.WidgetLinkListener
+import ng.spectra.app.widget.WidgetRefresher
+import ng.spectra.app.widget.WorkWidgetUpdater
 import ng.spectra.app.voice.LiveSource
 import ng.spectra.app.voice.MediaSpeaker
 import ng.spectra.app.voice.TapRecorder
@@ -164,8 +167,12 @@ class AppGraph(context: Context) : UiGraph {
         phoneLog,
     )
 
+    /** Keeps the home-screen widget's two counts fresh from the live connection. */
+    private val widgetRefresher = WidgetRefresher(api, { WorkWidgetUpdater.push(appContext, it) })
+
     init {
         linkListeners.add(PhoneLinkListener(phoneNode))
+        linkListeners.add(WidgetLinkListener(widgetRefresher))
     }
 
     private fun notificationsAllowed() =

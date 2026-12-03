@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_surface">#FF1A1642</color>
+    <color name="widget_ink">#FFF1EEFF</color>
+    <color name="widget_ink_soft">#FFA8A3D8</color>
+    <color name="widget_primary">#FF8D77FF</color>
+    <color name="widget_on_primary">#FF0D0A24</color>
+    <color name="widget_needs">#FFFF6B8A</color>
+    <color name="widget_on_needs">#FF0D0A24</color>
+</resources>

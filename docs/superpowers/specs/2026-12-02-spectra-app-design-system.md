@@ -84,6 +84,10 @@ Computed from the values above. Text must reach 4.5:1, icons and large shapes 3:
 
 Team hues are never used for text. A hue only fills a character, so it needs no text contrast; the character's name carries the meaning in `ink`.
 
+### 3.4 Widget colours
+
+A widget cannot read the app's theme, so its colours are a copy of the tokens above in `values/widget_colors.xml` and `values-night/widget_colors.xml`: `widget_surface` (`surface`), `widget_ink` (`ink`), `widget_ink_soft` (`inkSoft`), `widget_primary` (`primary`), `widget_on_primary` (`onPrimary`), `widget_needs` (`needs`) and `widget_on_needs` (`onNeeds`). Change a token here and in those files together. The widget's spectrum bar has three stops (tangerine, lime, orchid); a drawable gradient cannot hold five.
+
 ## 4. Type
 
 Three families, all from Google Fonts under the SIL Open Font License, bundled in the app so it never waits on a download.
@@ -168,8 +172,20 @@ On Home her large self in the hero is the avatar, so the corner avatar is left o
 | Button, primary | `primary` fill, pill, with the 3 dp `primaryLip` below. Press: moves down 3 dp, lip closes, 90 ms, tick haptic |
 | Button, secondary | `surface` fill, soft shadow, same press movement without a lip |
 | Badge | Pill, `primary` for counts, `needs` for Needs you, `done` for Done |
-| Bottom navigation | Home, Team, Chat. Active item is a `primary` pill with an icon and a label |
+| Bottom navigation | Home, Team, Chat, Me. Active item is a `primary` pill with an icon and a label. Four items fit 360 dp wide and each is at least 48 dp tall. Me's icon is a head (a ring) over a shoulders arc, in the same 2.2 stroke as the others |
 | Empty state | A sleepy or waving character, a `display` line, one action |
+| Run card | One task: its goal, a state chip (Working, Needs you, Done and so on), steps done of total and the step she is on. Opens the task |
+| Run chip | In a chat bubble that started a task: "Task #12 · Working". Opens the task |
+| Approval card | Names what is waiting (a plan, an action, a drafted message), shows it in plain words, and has Approve and Reject. Approve and Reject on a notification only act when exactly one thing is waiting; otherwise the notification opens the app |
+| Plan preview | The plan she wrote, headed "THE PLAN, WAITING FOR YOU", with Go ahead and Change it (a note for her) |
+| Switch row | A label, an optional line in `bodySmall` under it, and a 52 × 30 dp track at the right. The whole row is the target (48 dp minimum) and reads as a switch. On is `primary` with the thumb at the right and a tick in it; off is `inkSoft` at 30% with the thumb at the left, so it never relies on colour alone |
+| Text action | A button that is only words, `button` style in `primary` (or `needs` for a destructive one such as Forget), 48 dp tall. For the small actions inside a card |
+| Card column | A card whose content knows it is on a card. Pills inside it (a secondary button, an unselected chip) are filled `ground` instead of `surface`, so they stay visible on the card in both themes |
+| Scrim | The dim behind an overlay: black at 50% in both themes. Never the `ink` colour, which is light in dark mode and would wash the screen out |
+| Share sheet | Rises from the bottom over whatever app he shared from: a preview of each thing (text, link, picture or file, at most five), channel chips, a note field and Cancel and Send. Drawn in the same tree, not a dialog window |
+| Live voice overlay | Full screen, `ground`: Spectra at 180 dp showing what she is doing (listening, writing it down, thinking, speaking, or a problem), the line in `title`, the sentence "Live listening is on. It stops when you leave this screen.", and one large Stop button |
+| Home-screen widget | 4 × 1: a spectrum bar, a count badge in `needs` (hidden at zero), one line in bold ("Nothing needs you", "2 need you", "3 running" or, when nothing has been heard for three hours, "Tap to check on her"), and an Ask pill in `primary`. The card is `surface` at the 22 dp card radius. Only counts are shown, never what a task says. The whole widget opens Everything; Ask opens the chat |
+| Quick tile | "Ask Spectra" in the quick settings, a small outlined spectre as its icon. One tap opens the chat; on a locked phone it asks for the unlock first |
 
 ## 8. Motion
 
@@ -236,7 +252,8 @@ Core first, then the first feature set, then the rest.
 2. **Chat.** Talk to Spectra and to a teammate in a channel.
 3. **Team.** List, create (the picker in 6.2), edit.
 4. **While-you-slept and plan preview.** The morning card on Home opens a timeline of the night. Anything that needs a decision opens as a plan preview with Go ahead and Change it.
-5. Later, in this order: voice conversation, share anything to Spectra, widget and lock-screen updates, visible and editable memory, sound and haptic polish.
+5. **Built in `2026-12-03-spectra-app-agentic.md`:** the Everything screen with approvals and plan preview, messages first (notifications from a foreground connection), voice (tap to talk, and live conversation that only runs while the screen is open), share anything to Spectra, the phone powers, the Me tab with visible and editable memory, and a widget and quick tile.
+6. Still later: lock-screen updates and sound and haptic polish.
 
 ## 12. Assets the owner generates
 
