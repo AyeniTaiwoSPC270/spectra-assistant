@@ -52,6 +52,10 @@ import ng.spectra.app.ui.feed.FeedActions
 import ng.spectra.app.ui.feed.FeedScreen
 import ng.spectra.app.ui.feed.FeedUi
 import ng.spectra.app.ui.feed.FeedViewModel
+import ng.spectra.app.ui.library.LibraryActions
+import ng.spectra.app.ui.library.LibraryScreen
+import ng.spectra.app.ui.library.LibraryViewModel
+import ng.spectra.app.ui.library.asFile
 import ng.spectra.app.ui.routines.RoutinesActions
 import ng.spectra.app.ui.routines.RoutinesScreen
 import ng.spectra.app.ui.routines.RoutinesUi
@@ -171,8 +175,12 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     BackHandler { overlay = null }
                     FeedRoute(graph, onBack = { overlay = null }, onOpenRun = { overlay = Overlay.Run(it, back = Overlay.Feed) })
                 }
+                Overlay.Library -> {
+                    BackHandler { overlay = null }
+                    LibraryRoute(graph, onBack = { overlay = null })
+                }
                 // Each of these is filled in by its own task; until then the screen says so and Back works.
-                Overlay.Library, Overlay.Computer -> {
+                Overlay.Computer -> {
                     BackHandler { overlay = null }
                     ComingSoon(current)
                 }
@@ -301,6 +309,31 @@ private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> U
         showActivity = showActivity,
         onShowActivity = { showActivity = it },
         activityContent = { ActivityPanel(activity, onRetry = activityVm::load, onMore = activityVm::loadMore) },
+    )
+}
+
+@Composable
+private fun LibraryRoute(graph: UiGraph, onBack: () -> Unit) {
+    val vm: LibraryViewModel = viewModel(factory = graph.libraryFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    // Saving uses the same download the chat uses, with the same token and the same server only.
+    val saver = LocalFileSaver.current
+    LibraryScreen(
+        ui,
+        LibraryActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onFilter = vm::setFilter,
+            onSelect = vm::select,
+            onMore = vm::loadMore,
+            onSave = { saver(it.asFile()) },
+            onAskDelete = vm::askDelete,
+            onCancelDelete = vm::cancelDelete,
+            onConfirmDelete = vm::confirmDelete,
+            onDismiss = vm::dismissError,
+        ),
+        thumbnail = vm::thumbnail,
     )
 }
 

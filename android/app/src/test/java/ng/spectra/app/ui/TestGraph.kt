@@ -9,6 +9,7 @@ import ng.spectra.app.data.FakeBriefGateway
 import ng.spectra.app.data.FakeAgentGateway
 import ng.spectra.app.data.FakeControlGateway
 import ng.spectra.app.data.FakeFeedGateway
+import ng.spectra.app.data.FakeLibraryGateway
 import ng.spectra.app.data.FakeRoutinesGateway
 import ng.spectra.app.data.FakeMemoryGateway
 import ng.spectra.app.data.FakeTeamGateway
@@ -24,6 +25,7 @@ import ng.spectra.app.ui.agent.AgentViewModel
 import ng.spectra.app.ui.apps.AppsViewModel
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.feed.FeedViewModel
+import ng.spectra.app.ui.library.LibraryViewModel
 import ng.spectra.app.ui.routines.RoutinesViewModel
 import ng.spectra.app.ui.control.ActivityViewModel
 import ng.spectra.app.ui.control.ControlViewModel
@@ -67,6 +69,7 @@ class TestGraph(
     val routines: FakeRoutinesGateway = FakeRoutinesGateway(),
     val agent: FakeAgentGateway = FakeAgentGateway(),
     val feed: FakeFeedGateway = FakeFeedGateway(),
+    val library: FakeLibraryGateway = FakeLibraryGateway(),
     private val permissions: FakePermissions = FakePermissions(),
     val link: FakeLinkSwitch = FakeLinkSwitch(),
     val phoneLog: PhoneActivityLog = PhoneActivityLog(null),
@@ -91,6 +94,7 @@ class TestGraph(
     override val routinesFactory: ViewModelProvider.Factory = viewModelFactory { initializer { RoutinesViewModel(routines, sessions) } }
     override val agentFactory: ViewModelProvider.Factory = viewModelFactory { initializer { AgentViewModel(agent, sessions) } }
     override val feedFactory: ViewModelProvider.Factory = viewModelFactory { initializer { FeedViewModel(feed, sessions) } }
+    override val libraryFactory: ViewModelProvider.Factory = viewModelFactory { initializer { LibraryViewModel(library, sessions) } }
 
     override fun voiceFactory(channelId: String): ViewModelProvider.Factory = viewModelFactory {
         initializer { VoiceInputViewModel(prefs, FakeVoiceGateway(), sessions, FakeClipRecorder(), SilentSpeaker, liveFactory = { error("live voice is not used in this test") }) }

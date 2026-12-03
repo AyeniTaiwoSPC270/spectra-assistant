@@ -47,6 +47,7 @@ import ng.spectra.app.ui.agent.AgentViewModel
 import ng.spectra.app.ui.apps.AppsViewModel
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.feed.FeedViewModel
+import ng.spectra.app.ui.library.LibraryViewModel
 import ng.spectra.app.ui.routines.RoutinesViewModel
 import ng.spectra.app.ui.control.ActivityViewModel
 import ng.spectra.app.ui.control.ControlViewModel
@@ -239,6 +240,10 @@ class AppGraph(context: Context) : UiGraph {
 
     override val feedFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { FeedViewModel(api, sessions) }
+    }
+
+    override val libraryFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { LibraryViewModel(api, sessions) }
     }
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {
