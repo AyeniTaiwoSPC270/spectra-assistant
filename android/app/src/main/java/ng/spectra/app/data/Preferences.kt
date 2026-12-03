@@ -1,0 +1,85 @@
+package ng.spectra.app.data
+
+import android.content.Context
+
+enum class VoiceMode { Tap, Live }
+
+/**
+ * What she may reach on this phone. Every power starts OFF; the owner turns each on, and a power
+ * that is on still needs its Android permission before the phone will answer for it.
+ */
+enum class Power(val key: String, val label: String, val needs: String) {
+    Calendar("calendar", "Your calendar", "Calendar permission"),
+    Contacts("contacts", "Your contacts", "Contacts permission"),
+    Notifications("notifications", "Your notifications", "Notification access"),
+    Alarms("alarm", "Set alarms", "Nothing extra"),
+    Texts("text_draft", "Draft texts", "Nothing extra"),
+    ;
+
+    companion object {
+        /** The server's word for a capability. */
+        fun forCapability(capability: String): Power? = entries.firstOrNull { it.key == capability }
+    }
+}
+
+/** Settings that live on this phone only. */
+interface Preferences {
+    var voiceMode: VoiceMode // Tap by default: dictation, never hands-free unless chosen
+    var speakReplies: Boolean // off by default
+    var plansFirst: Boolean // on by default: a new task shows its plan before it starts
+    var listenForUpdates: Boolean // on by default: the foreground connection that lets her message first
+    var lastNoticeId: Long // the newest notice this phone has dealt with
+    fun powerOn(power: Power): Boolean
+    fun setPower(power: Power, on: Boolean)
+}
+
+class InMemoryPreferences : Preferences {
+    override var voiceMode = VoiceMode.Tap
+    override var speakReplies = false
+    override var plansFirst = true
+    override var listenForUpdates = true
+    override var lastNoticeId = 0L
+    private val on = mutableSetOf<Power>()
+    override fun powerOn(power: Power) = power in on
+    override fun setPower(power: Power, on: Boolean) {
+        if (on) this.on += power else this.on -= power
+    }
+}
+
+class SharedPreferencesStore(context: Context) : Preferences {
+    private val prefs = context.applicationContext.getSharedPreferences("spectra_prefs", Context.MODE_PRIVATE)
+
+    override var voiceMode: VoiceMode
+        get() = prefs.getString(VOICE_MODE, null)?.let { name -> VoiceMode.entries.firstOrNull { it.name == name } } ?: VoiceMode.Tap
+        set(value) = prefs.edit().putString(VOICE_MODE, value.name).apply()
+
+    override var speakReplies: Boolean
+        get() = prefs.getBoolean(SPEAK, false)
+        set(value) = prefs.edit().putBoolean(SPEAK, value).apply()
+
+    override var plansFirst: Boolean
+        get() = prefs.getBoolean(PLANS_FIRST, true)
+        set(value) = prefs.edit().putBoolean(PLANS_FIRST, value).apply()
+
+    override var listenForUpdates: Boolean
+        get() = prefs.getBoolean(LISTEN, true)
+        set(value) = prefs.edit().putBoolean(LISTEN, value).apply()
+
+    override var lastNoticeId: Long
+        get() = prefs.getLong(LAST_NOTICE, 0L)
+        set(value) = prefs.edit().putLong(LAST_NOTICE, value).apply()
+
+    override fun powerOn(power: Power) = prefs.getBoolean("power_${power.key}", false)
+
+    override fun setPower(power: Power, on: Boolean) {
+        prefs.edit().putBoolean("power_${power.key}", on).apply()
+    }
+
+    private companion object {
+        const val VOICE_MODE = "voice_mode"
+        const val SPEAK = "speak_replies"
+        const val PLANS_FIRST = "plans_first"
+        const val LISTEN = "listen"
+        const val LAST_NOTICE = "last_notice"
+    }
+}
