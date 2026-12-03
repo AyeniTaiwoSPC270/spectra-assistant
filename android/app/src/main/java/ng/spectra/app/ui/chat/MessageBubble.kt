@@ -88,7 +88,9 @@ private fun TheirBubble(text: String, author: String?, modifier: Modifier, chip:
         avatar()
         Column(Modifier.widthIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (author != null) SText(author.uppercase(), style = Spectra.type.label, color = Spectra.colors.inkSoft)
-            SText(text, Modifier.spectraCard(TheirsShape).padding(horizontal = 14.dp, vertical = 10.dp))
+            val parts = ChatPictures.split(text)
+            if (parts.text.isNotEmpty() || parts.pictures.isEmpty()) SText(parts.text, Modifier.spectraCard(TheirsShape).padding(horizontal = 14.dp, vertical = 10.dp))
+            parts.pictures.forEach { ReplyPicture(it) }
             chip?.invoke()
         }
     }

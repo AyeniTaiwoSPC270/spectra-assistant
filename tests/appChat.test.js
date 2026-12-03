@@ -6,7 +6,7 @@ import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import { createAgentStore } from "../lib/spectra/agentTeam.js";
 import { createChannelStore } from "../lib/spectra/channels.js";
-import { APOLOGY, createAppChat, createAppReads, normaliseChannelId } from "../lib/spectra/appChat.js";
+import { APOLOGY, createAppChat, createAppReads, normaliseChannelId, pictureLines } from "../lib/spectra/appChat.js";
 
 const T = Date.UTC(2026, 11, 2, 9, 0);
 const tick = () => new Promise((resolve) => setImmediate(resolve));
@@ -322,5 +322,45 @@ test("unread and read for a topic channel use its own marker, and an unknown one
     assert.equal(reads.unread(id), 0);
     assert.equal(reads.markRead(99, 1), false);
     assert.equal(reads.unread(99), 0);
+  });
+});
+
+const PICTURE_ACTION = (url, title = "a red door") => ({ name: "generate_image", result: { ok: true, imageUrl: url, images: [{ imageUrl: url, title }] } });
+
+test("pictures a turn made travel in the reply as markdown image lines, http(s) only, and never past the ceiling", () => {
+  assert.deepEqual(pictureLines({ actions: [PICTURE_ACTION("https://img.example/a.png")] }), ["![a red door](https://img.example/a.png)"]);
+  const refused = [{ imageUrl: "javascript:alert(1)" }, { imageUrl: "data:image/png;base64,AAAA" }, { imageUrl: "https://a.example/x(1).png" }];
+  assert.deepEqual(pictureLines({ actions: [{ name: "search_images", result: { ok: true, images: refused } }] }), []);
+  assert.deepEqual(pictureLines({ actions: [{ name: "generate_image", result: { ok: false, images: [{ imageUrl: "https://a.example/x.png" }] } }] }), [], "a failed tool brought nothing");
+  assert.deepEqual(pictureLines({ actions: [{ name: "send_message", result: { ok: true, images: [{ imageUrl: "https://a.example/x.png" }] } }] }), [], "only picture tools count");
+  const images = Array.from({ length: 25 }, (_, i) => ({ imageUrl: "https://a.example/" + i + ".png", title: "[odd]\ntitle" }));
+  const many = { actions: [{ name: "search_images", result: { ok: true, images } }] };
+  assert.equal(pictureLines(many).length, 10);
+  assert.equal(pictureLines(many)[0], "![odd title](https://a.example/0.png)");
+});
+
+test("a picture made in a topic channel is saved with her reply", async () => {
+  await withDb(async (db) => {
+    const { id } = createChannelStore(db).create({ name: "art" }, T);
+    const { chatApp } = setup(db, { runTurn: async () => ({ text: "Here you go.", actions: [PICTURE_ACTION("https://img.example/door.png")] }) });
+    await chatApp.send(id, "draw a red door");
+    await chatApp.idle();
+    assert.deepEqual(lines(db, id).at(-1), { role: "assistant", agent: null, text: "Here you go.\n\n![a red door](https://img.example/door.png)" });
+  });
+});
+
+test("a picture made in #general is added to the reply the brain already saved", async () => {
+  await withDb(async (db) => {
+    const { chatApp } = setup(db, {
+      runTurn: async (text) => {
+        db.prepare("INSERT INTO conversations(role, text, transport, ts) VALUES ('user', ?, 'web', ?)").run(text, T);
+        db.prepare("INSERT INTO conversations(role, text, transport, ts) VALUES ('assistant', 'Here you go.', 'web', ?)").run(T + 1);
+        return { text: "Here you go.", actions: [PICTURE_ACTION("https://img.example/door.png")] };
+      },
+    });
+    await chatApp.send("general", "draw a red door");
+    await chatApp.idle();
+    const last = db.prepare("SELECT role, text FROM conversations ORDER BY id DESC LIMIT 1").get();
+    assert.deepEqual({ ...last }, { role: "assistant", text: "Here you go.\n\n![a red door](https://img.example/door.png)" });
   });
 });
