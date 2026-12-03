@@ -49,6 +49,7 @@ import ng.spectra.app.data.AndroidAttachmentReader
 import ng.spectra.app.ui.chat.AttachViewModel
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.feed.FeedViewModel
+import ng.spectra.app.ui.computer.ComputerViewModel
 import ng.spectra.app.ui.library.LibraryViewModel
 import ng.spectra.app.ui.routines.RoutinesViewModel
 import ng.spectra.app.ui.control.ActivityViewModel
@@ -250,6 +251,10 @@ class AppGraph(context: Context) : UiGraph {
     }
 
     override val files: ng.spectra.app.data.LibraryGateway get() = api
+
+    override val computerFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { ComputerViewModel(api, sessions) }
+    }
 
     override val libraryFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { LibraryViewModel(api, sessions) }

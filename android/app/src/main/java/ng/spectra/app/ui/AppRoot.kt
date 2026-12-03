@@ -49,6 +49,9 @@ import ng.spectra.app.ui.agent.AgentViewModel
 import ng.spectra.app.ui.apps.AppsActions
 import ng.spectra.app.ui.apps.AppsScreen
 import ng.spectra.app.ui.apps.AppsViewModel
+import ng.spectra.app.ui.computer.ComputerActions
+import ng.spectra.app.ui.computer.ComputerScreen
+import ng.spectra.app.ui.computer.ComputerViewModel
 import ng.spectra.app.ui.control.ActivityPanel
 import ng.spectra.app.ui.control.ActivityViewModel
 import ng.spectra.app.ui.control.ControlActions
@@ -189,10 +192,9 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     BackHandler { overlay = null }
                     LibraryRoute(graph, onBack = { overlay = null })
                 }
-                // Each of these is filled in by its own task; until then the screen says so and Back works.
                 Overlay.Computer -> {
                     BackHandler { overlay = null }
-                    ComingSoon(current)
+                    ComputerRoute(graph, onBack = { overlay = null }, onOpenRoutines = { overlay = Overlay.Routines })
                 }
                 null -> when (tab) {
                     Tab.Home -> HomeRoute(
@@ -220,13 +222,6 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
             overlay = null
             tab = it
         })
-    }
-}
-
-@Composable
-private fun ComingSoon(overlay: Overlay) {
-    Box(Modifier.fillMaxSize().background(Spectra.colors.ground), contentAlignment = Alignment.Center) {
-        EmptyState("Soon", "This part of the app is on its way (${overlay::class.simpleName}).")
     }
 }
 
@@ -379,6 +374,40 @@ private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> U
         showActivity = showActivity,
         onShowActivity = { showActivity = it },
         activityContent = { ActivityPanel(activity, onRetry = activityVm::load, onMore = activityVm::loadMore) },
+    )
+}
+
+@Composable
+private fun ComputerRoute(graph: UiGraph, onBack: () -> Unit, onOpenRoutines: () -> Unit) {
+    val vm: ComputerViewModel = viewModel(factory = graph.computerFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    val saved = (ui as? ng.spectra.app.ui.computer.ComputerUi.Ready)?.savedRoutine
+    // Looking at her browser happens only while this screen is showing, and stops the moment it is not.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.startWatching() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.stopWatching() }
+    DisposableEffect(vm) {
+        vm.startWatching()
+        onDispose { vm.stopWatching() }
+    }
+    ComputerScreen(
+        ui,
+        ComputerActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onControl = vm::control,
+            onRelease = vm::release,
+            onTeach = vm::startTeach,
+            onAskStopTeach = vm::askStopTeach,
+            onTeachName = vm::onTeachName,
+            onCancelName = vm::cancelName,
+            onSaveTeach = vm::stopTeach,
+            onOpenRoutines = {
+                if (saved != null) vm.consumeSaved()
+                onOpenRoutines()
+            },
+            onDismiss = vm::dismissError,
+        ),
     )
 }
 

@@ -8,6 +8,7 @@ import ng.spectra.app.data.FakeGateway
 import ng.spectra.app.data.FakeBriefGateway
 import ng.spectra.app.data.FakeAgentGateway
 import ng.spectra.app.data.FakeAttachmentReader
+import ng.spectra.app.data.FakeComputerGateway
 import ng.spectra.app.data.FakeControlGateway
 import ng.spectra.app.data.FakeShareGateway
 import ng.spectra.app.data.FakeFeedGateway
@@ -28,6 +29,7 @@ import ng.spectra.app.ui.apps.AppsViewModel
 import ng.spectra.app.ui.chat.AttachViewModel
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.feed.FeedViewModel
+import ng.spectra.app.ui.computer.ComputerViewModel
 import ng.spectra.app.ui.library.LibraryViewModel
 import ng.spectra.app.ui.routines.RoutinesViewModel
 import ng.spectra.app.ui.control.ActivityViewModel
@@ -73,6 +75,7 @@ class TestGraph(
     val agent: FakeAgentGateway = FakeAgentGateway(),
     val feed: FakeFeedGateway = FakeFeedGateway(),
     val library: FakeLibraryGateway = FakeLibraryGateway(),
+    val computer: FakeComputerGateway = FakeComputerGateway(),
     val share: FakeShareGateway = FakeShareGateway(),
     val reader: FakeAttachmentReader = FakeAttachmentReader(),
     private val permissions: FakePermissions = FakePermissions(),
@@ -101,6 +104,7 @@ class TestGraph(
     override val feedFactory: ViewModelProvider.Factory = viewModelFactory { initializer { FeedViewModel(feed, sessions) } }
     override val libraryFactory: ViewModelProvider.Factory = viewModelFactory { initializer { LibraryViewModel(library, sessions) } }
     override val files: ng.spectra.app.data.LibraryGateway get() = library
+    override val computerFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ComputerViewModel(computer, sessions) } }
 
     override fun attachFactory(channelId: String): ViewModelProvider.Factory =
         viewModelFactory { initializer { AttachViewModel(reader, share, sessions, channelId, FakeClipRecorder()) } }
