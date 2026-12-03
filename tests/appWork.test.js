@@ -28,9 +28,16 @@ async function withDb(run) {
 /** A run in a given state at a given time, with steps, straight into the tables. */
 function seedRun(db, { goal, state = "queued", at = NOW, cost = 0, steps = [], planReview = false, planApproved = false, summary = null, revisions = 0, result = null }) {
   const created = createRun(db, { goal, now: () => at, budgets: resolveBudgets({}), planReview });
-  db.prepare(
-    "UPDATE runs SET state = ?, cost_usd = ?, plan_summary = ?, plan_approved_at = ?, plan_revisions = ?, result = ?, updated_at = ?, finished_at = ? WHERE id = ?",
-  ).run(state, cost, summary, planApproved ? at : null, revisions, result, at, ["done", "failed", "cancelled"].includes(state) ? at : null, created.id);
+  db.prepare("UPDATE runs SET state = ?, cost_usd = ?, plan_summary = ?, result = ?, updated_at = ?, finished_at = ? WHERE id = ?").run(
+    state,
+    cost,
+    summary,
+    result,
+    at,
+    ["done", "failed", "cancelled"].includes(state) ? at : null,
+    created.id,
+  );
+  if (planReview) db.prepare("UPDATE run_plans SET approved_at = ?, revisions = ? WHERE run_id = ?").run(planApproved ? at : null, revisions, created.id);
   steps.forEach((step, index) =>
     db
       .prepare("INSERT INTO run_steps(run_id, seq, title, instruction, status, note) VALUES (?, ?, ?, ?, ?, ?)")
@@ -136,9 +143,9 @@ test("run detail carries the plan, its steps and what is waiting, but no event c
     assert.deepEqual(Object.keys(detail.events[0]).sort(), ["kind", "ts"]);
     assert.equal(JSON.stringify(detail).includes("never shown"), false);
 
-    db.prepare("UPDATE runs SET plan_revisions = 3 WHERE id = ?").run(id);
+    db.prepare("UPDATE run_plans SET revisions = 3 WHERE run_id = ?").run(id);
     assert.equal(buildRunDetail(db, id).run.canChange, false, "three changes is the limit");
-    db.prepare("UPDATE runs SET plan_revisions = 0, plan_approved_at = ? WHERE id = ?").run(NOW, id);
+    db.prepare("UPDATE run_plans SET revisions = 0, approved_at = ? WHERE run_id = ?").run(NOW, id);
     assert.equal(buildRunDetail(db, id).run.canChange, false, "an approved plan cannot be changed");
   });
 });
@@ -215,7 +222,8 @@ test("the routes start a task with its plan held, go ahead, change it, and read 
     assert.equal((await post(`/api/app/runs/9999/go`, {})).status, 404);
 
     db.prepare("INSERT INTO run_steps(run_id, seq, title, instruction) VALUES (?, 1, 'One', 'Do one')").run(id);
-    db.prepare("UPDATE runs SET state = 'waiting_approval', plan_revisions = 3 WHERE id = ?").run(id);
+    db.prepare("UPDATE runs SET state = 'waiting_approval' WHERE id = ?").run(id);
+    db.prepare("UPDATE run_plans SET revisions = 3 WHERE run_id = ?").run(id);
     const refused = await post(`/api/app/runs/${id}/change`, { note: "again" });
     assert.equal(refused.status, 409);
     assert.equal((await refused.json()).error.code, "TOO_MANY_CHANGES");

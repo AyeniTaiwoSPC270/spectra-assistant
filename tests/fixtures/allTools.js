@@ -33,6 +33,7 @@ import { createRoutineTools } from "../../lib/spectra/routines.js";
 import { createProactivityTools } from "../../lib/spectra/proactivity.js";
 import { createLessonTools } from "../../lib/spectra/lessons.js";
 import { createAgentTeamTools } from "../../lib/spectra/agentTeam.js";
+import { createPhoneBridge, createPhoneTools } from "../../lib/spectra/phoneBridge.js";
 import { createMailTools } from "../../lib/spectra/mail.js";
 import { createIntegrations } from "../../lib/spectra/integrations.js";
 import { createBetting } from "../../lib/spectra/betting.js";
@@ -133,6 +134,7 @@ export function buildAllTools(env = BASE_ENV) {
     ["proactivity.js", createProactivityTools({ db })],
     ["lessons.js", createLessonTools({ db })],
     ["agentTeam.js", createAgentTeamTools({ db })],
+    ["phoneBridge.js", createPhoneTools({ bridge: createPhoneBridge({ db, waitMs: 50 }) })],
     ["mail.js", createMailTools({ env: fullEnv, db })],
     ["integrations.js", createIntegrations({ env: fullEnv, db, shell })],
     ["betting.js", createBetting({ env: fullEnv, db })],

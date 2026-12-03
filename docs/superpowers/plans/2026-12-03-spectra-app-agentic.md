@@ -711,16 +711,19 @@ Expected: FAIL (missing exports).
 
 - [ ] **Step 3: The migration**
 
-`lib/spectra/migrations/033_plan_review.sql`:
+`lib/spectra/migrations/033_plan_review.sql` (**built as a side table, not as columns on `runs`**: the repo's rule is that a migration must never stop an older database opening, and `tests/spectra-db.test.js` opens a synthetic version-19 database that has no `runs` table, so an `ALTER TABLE runs` fails there; migration 027 took the same route):
 
 ```sql
--- A run can be asked to show its plan and wait for his go-ahead before doing any of it.
--- plan_feedback is what he asked to change; plan_revisions caps how often he can.
-ALTER TABLE runs ADD COLUMN plan_review INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE runs ADD COLUMN plan_approved_at INTEGER;
-ALTER TABLE runs ADD COLUMN plan_feedback TEXT;
-ALTER TABLE runs ADD COLUMN plan_revisions INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS run_plans (
+  run_id INTEGER PRIMARY KEY,
+  review INTEGER NOT NULL DEFAULT 1,
+  approved_at INTEGER,
+  feedback TEXT,
+  revisions INTEGER NOT NULL DEFAULT 0
+);
 ```
+
+A `run_plans` row exists only for a run that asked to be reviewed. `runs.js` has a private `planOf(db, id)` that reads it, and `getRun` and `listRuns` merge it into the run under the names the rest of the code uses (`plan_review`, `plan_approved_at`, `plan_feedback`, `plan_revisions`), so callers and tests read `run.plan_review` as if it were a column. Writes go to `run_plans` (`createRun` inserts the row, `approvePlan` sets `approved_at`, `changePlan` sets `feedback` and bumps `revisions`). Wherever the steps below say `runs.plan_review` and friends, read `run_plans`.
 
 - [ ] **Step 4: `runs.js`**
 
