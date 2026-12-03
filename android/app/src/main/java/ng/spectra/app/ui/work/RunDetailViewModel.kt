@@ -46,6 +46,8 @@ sealed interface RunDetailUi {
         val canChange: Boolean,
         val canPause: Boolean,
         val canResume: Boolean,
+        /** A task that failed or ran out of time can be picked up again from where it stopped. */
+        val canRetry: Boolean = false,
         val canStop: Boolean,
         /** "Change it" is open and taking a note. */
         val changing: Boolean,
@@ -129,6 +131,7 @@ class RunDetailViewModel(
             canPause = run.state == "running" || run.state == "queued",
             // A plan nobody approved cannot be resumed round the review; it needs a go-ahead.
             canResume = run.state == "paused" && !(run.planReview && !run.planApproved),
+            canRetry = run.state == "failed",
             canStop = run.state !in Finished,
             changing = state.changing && run.canChange,
             note = state.note,

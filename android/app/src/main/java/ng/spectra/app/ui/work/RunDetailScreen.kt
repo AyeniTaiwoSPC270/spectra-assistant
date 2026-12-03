@@ -185,6 +185,7 @@ private fun Controls(ui: RunDetailUi.Ready, actions: RunDetailActions) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (ui.canPause) SpectraButton("Pause", actions.onPause, Modifier.weight(1f), ButtonKind.Secondary, enabled = !ui.busy)
         if (ui.canResume) SpectraButton("Resume", actions.onResume, Modifier.weight(1f), enabled = !ui.busy)
+        if (ui.canRetry) SpectraButton("Try again", actions.onResume, Modifier.weight(1f), enabled = !ui.busy)
         if (ui.canStop) SpectraButton("Stop", actions.onAskStop, Modifier.weight(1f), ButtonKind.Secondary, enabled = !ui.busy)
     }
 }

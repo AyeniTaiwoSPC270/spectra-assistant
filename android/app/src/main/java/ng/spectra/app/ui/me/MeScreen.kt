@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ng.spectra.app.data.Power
+import ng.spectra.app.data.ThemeMode
 import ng.spectra.app.data.VoiceMode
 import ng.spectra.app.ui.characters.CharState
 import ng.spectra.app.ui.components.ButtonKind
@@ -34,6 +35,7 @@ import ng.spectra.app.ui.theme.Spectra
 data class MeActions(
     val onAvatar: () -> Unit = {},
     val onVoiceMode: (VoiceMode) -> Unit = {},
+    val onTheme: (ThemeMode) -> Unit = {},
     val onSpeakReplies: (Boolean) -> Unit = {},
     val onPlansFirst: (Boolean) -> Unit = {},
     val onListen: (Boolean) -> Unit = {},
@@ -67,6 +69,18 @@ fun MeScreen(state: MeViewModel.State, memoryLine: String, actions: MeActions, m
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = Space.gutter, end = Space.gutter, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                Section("Appearance") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ChoiceChip("Phone", state.theme == ThemeMode.System, { actions.onTheme(ThemeMode.System) })
+                        ChoiceChip("Light", state.theme == ThemeMode.Light, { actions.onTheme(ThemeMode.Light) })
+                        ChoiceChip("Dark", state.theme == ThemeMode.Dark, { actions.onTheme(ThemeMode.Dark) })
+                    }
+                    SText(
+                        if (state.theme == ThemeMode.System) "Following your phone's light or dark setting." else "Always ${state.theme.name.lowercase()}, whatever the phone does.",
+                        style = Spectra.type.bodySmall,
+                        color = Spectra.colors.inkSoft,
+                    )
+                }
                 VoiceSection(state, actions)
                 UpdatesSection(state, actions)
                 Section("Tasks") {

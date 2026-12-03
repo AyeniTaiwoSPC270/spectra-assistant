@@ -87,6 +87,7 @@ fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOp
         MeActions(
             onAvatar = onAvatar,
             onVoiceMode = vm::setVoiceMode,
+            onTheme = vm::setTheme,
             onSpeakReplies = vm::setSpeakReplies,
             onPlansFirst = vm::setPlansFirst,
             onListen = vm::setListen,

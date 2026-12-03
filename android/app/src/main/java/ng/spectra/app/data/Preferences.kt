@@ -1,8 +1,14 @@
 package ng.spectra.app.data
 
 import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 enum class VoiceMode { Tap, Live }
+
+/** Which colours the app wears: follow the phone, or always light, or always dark. */
+enum class ThemeMode { System, Light, Dark }
 
 /**
  * What she may reach on this phone. Every power starts OFF; the owner turns each on, and a power
@@ -30,11 +36,21 @@ interface Preferences {
     var listenForUpdates: Boolean // on by default: the foreground connection that lets her message first
     var lastNoticeId: Long // the newest notice this phone has dealt with
     var askedForNotifications: Boolean // the permission prompt is shown once, not at every start
+    var themeMode: ThemeMode // follows the phone by default
+    val themeFlow: StateFlow<ThemeMode> // so the screen changes the moment it is chosen
     fun powerOn(power: Power): Boolean
     fun setPower(power: Power, on: Boolean)
 }
 
 class InMemoryPreferences : Preferences {
+    private val theme = MutableStateFlow(ThemeMode.System)
+    override val themeFlow: StateFlow<ThemeMode> = theme.asStateFlow()
+    override var themeMode: ThemeMode
+        get() = theme.value
+        set(value) {
+            theme.value = value
+        }
+
     override var voiceMode = VoiceMode.Tap
     override var speakReplies = false
     override var plansFirst = true
@@ -50,6 +66,18 @@ class InMemoryPreferences : Preferences {
 
 class SharedPreferencesStore(context: Context) : Preferences {
     private val prefs = context.applicationContext.getSharedPreferences("spectra_prefs", Context.MODE_PRIVATE)
+
+    private val theme = MutableStateFlow(
+        prefs.getString(THEME, null)?.let { name -> ThemeMode.entries.firstOrNull { it.name == name } } ?: ThemeMode.System,
+    )
+    override val themeFlow: StateFlow<ThemeMode> = theme.asStateFlow()
+
+    override var themeMode: ThemeMode
+        get() = theme.value
+        set(value) {
+            prefs.edit().putString(THEME, value.name).apply()
+            theme.value = value
+        }
 
     override var voiceMode: VoiceMode
         get() = prefs.getString(VOICE_MODE, null)?.let { name -> VoiceMode.entries.firstOrNull { it.name == name } } ?: VoiceMode.Tap
@@ -83,6 +111,7 @@ class SharedPreferencesStore(context: Context) : Preferences {
 
     private companion object {
         const val VOICE_MODE = "voice_mode"
+        const val THEME = "theme_mode"
         const val SPEAK = "speak_replies"
         const val PLANS_FIRST = "plans_first"
         const val LISTEN = "listen"

@@ -72,6 +72,19 @@ class RunDetailViewModelTest {
     }
 
     @Test
+    fun aFailedTaskCanBeTriedAgainAndThatAsksTheServerToResumeIt() = runTest {
+        val gateway = FakeWorkGateway().apply { runScript = listOf(ApiResult.Ok(detail("failed")), ApiResult.Ok(detail("running"))) }
+        val vm = vm(gateway)
+        backgroundScope.launch { vm.ui.collect { } }
+        runCurrent()
+        assertTrue(ready(vm).canRetry)
+        assertFalse("a failed task has nothing to pause or stop", ready(vm).canStop)
+        vm.resume()
+        runCurrent()
+        assertEquals(listOf(7L), gateway.resumes)
+    }
+
+    @Test
     fun aRunningTaskCanBePausedAndAPausedOneResumedButAnUnapprovedPlanCannot() = runTest {
         val gateway = FakeWorkGateway().apply {
             runScript = listOf(ApiResult.Ok(detail("running")), ApiResult.Ok(detail("paused")), ApiResult.Ok(detail("paused", planReview = true)), ApiResult.Ok(detail("done", cost = null)))

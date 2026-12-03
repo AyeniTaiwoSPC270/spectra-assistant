@@ -11,6 +11,7 @@ import ng.spectra.app.data.InMemoryTokenStore
 import ng.spectra.app.data.Power
 import ng.spectra.app.data.Session
 import ng.spectra.app.data.SessionManager
+import ng.spectra.app.data.ThemeMode
 import ng.spectra.app.data.VoiceMode
 import ng.spectra.app.phone.PhoneActivityLog
 import org.junit.Assert.assertEquals
@@ -79,6 +80,18 @@ class MeViewModelTest {
         assertEquals(VoiceMode.Live, state.voiceMode)
         assertTrue(state.speakReplies)
         assertFalse(state.plansFirst)
+    }
+
+    @Test
+    fun theThemeFollowsThePhoneUntilChosenAndIsWrittenThrough() {
+        val r = rig()
+        assertEquals(ThemeMode.System, r.vm.state.value.theme)
+        r.vm.setTheme(ThemeMode.Light)
+        assertEquals(ThemeMode.Light, r.prefs.themeMode)
+        assertEquals(ThemeMode.Light, r.prefs.themeFlow.value)
+        assertEquals(ThemeMode.Light, r.vm.state.value.theme)
+        r.vm.setTheme(ThemeMode.System)
+        assertEquals(ThemeMode.System, r.prefs.themeFlow.value)
     }
 
     @Test

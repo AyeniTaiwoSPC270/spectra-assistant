@@ -613,3 +613,36 @@ test("what he is waiting on is never held for quiet hours, and plain progress st
   for (const event of ["approval_required", "failed", "finished", "budget"]) assert.equal(isUrgentRunEvent(event), true, event);
   for (const event of ["started", "progress", undefined]) assert.equal(isUrgentRunEvent(event), false, String(event));
 });
+
+test("the owner resuming a paused run whose time ran out gets one fresh window; other callers do not", async () => {
+  await withDb(async (db) => {
+    const T = Date.UTC(2026, 10, 24, 9, 0);
+    const created = createRun(db, { goal: "Compare three options", now: () => T });
+    db.prepare("UPDATE runs SET state = 'paused', deadline_at = ? WHERE id = ?").run(T - 1, created.id);
+
+    assert.equal(resumeRun(db, created.id, T + 5).code, "RUN_OUT_OF_TIME", "the strict rule stays for anything but the owner");
+    const resumed = resumeRun(db, created.id, T + 5, { owner: true });
+    assert.equal(resumed.ok, true);
+    assert.equal(resumed.deadline_at, T + 5 + 30 * 60_000);
+    const row = getRun(db, created.id);
+    assert.equal(row.state, "queued");
+    assert.equal(row.deadline_at, T + 5 + 30 * 60_000);
+  });
+});
+
+test("the owner can retry a failed run from where it stopped, and nothing else may", async () => {
+  await withDb(async (db) => {
+    const T = Date.UTC(2026, 10, 24, 9, 0);
+    const created = createRun(db, { goal: "Compare three options", now: () => T });
+    db.prepare("INSERT INTO run_steps(run_id, seq, title, instruction, status) VALUES (?, 1, 'Gather', 'x', 'done'), (?, 2, 'Compare', 'x', 'active'), (?, 3, 'Write', 'x', 'pending')").run(created.id, created.id, created.id);
+    db.prepare("UPDATE runs SET state = 'failed', failure_reason = 'MAX_MINUTES', finished_at = ?, deadline_at = ? WHERE id = ?").run(T, T - 1, created.id);
+
+    assert.equal(resumeRun(db, created.id, T + 5).code, "RUN_NOT_PAUSED", "only the owner may retry a failed run");
+    assert.equal(resumeRun(db, created.id, T + 5, { owner: true }).ok, true);
+
+    const row = db.prepare("SELECT state, failure_reason, finished_at FROM runs WHERE id = ?").get(created.id);
+    assert.deepEqual({ ...row }, { state: "queued", failure_reason: null, finished_at: null });
+    const steps = db.prepare("SELECT seq, status FROM run_steps WHERE run_id = ? ORDER BY seq").all(created.id).map((s) => `${s.seq}:${s.status}`);
+    assert.deepEqual(steps, ["1:done", "2:pending", "3:pending"], "finished work is kept and the interrupted step starts again");
+  });
+});

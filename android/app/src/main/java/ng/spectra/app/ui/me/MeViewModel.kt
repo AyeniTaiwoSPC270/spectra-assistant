@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.update
 import ng.spectra.app.data.Power
 import ng.spectra.app.data.Preferences
 import ng.spectra.app.data.SessionManager
+import ng.spectra.app.data.ThemeMode
 import ng.spectra.app.data.VoiceMode
 import ng.spectra.app.link.LinkSwitch
 import ng.spectra.app.phone.Permissions
@@ -39,6 +40,7 @@ class MeViewModel(
 
     data class State(
         val voiceMode: VoiceMode,
+        val theme: ThemeMode = ThemeMode.System,
         val speakReplies: Boolean,
         val plansFirst: Boolean,
         val listen: Boolean,
@@ -60,6 +62,7 @@ class MeViewModel(
         val session = sessions.session.value
         return State(
             voiceMode = prefs.voiceMode,
+            theme = prefs.themeMode,
             speakReplies = prefs.speakReplies,
             plansFirst = prefs.plansFirst,
             listen = prefs.listenForUpdates,
@@ -79,6 +82,11 @@ class MeViewModel(
     /** Reads everything again: after he comes back from a settings screen, or when the tab opens. */
     fun refresh() {
         mutable.value = read(mutable.value.confirmUnpair)
+    }
+
+    fun setTheme(mode: ThemeMode) {
+        prefs.themeMode = mode
+        refresh()
     }
 
     fun setVoiceMode(mode: VoiceMode) {
