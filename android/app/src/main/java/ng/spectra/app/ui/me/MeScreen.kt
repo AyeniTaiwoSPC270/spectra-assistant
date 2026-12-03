@@ -46,6 +46,7 @@ data class MeActions(
     val onOpenPhoneLog: () -> Unit = {},
     val onOpenMemory: () -> Unit = {},
     val onOpenBrief: () -> Unit = {},
+    val onOpenControl: () -> Unit = {},
     val onAskUnpair: () -> Unit = {},
     val onCancelUnpair: () -> Unit = {},
     val onConfirmUnpair: () -> Unit = {},
@@ -91,6 +92,10 @@ fun MeScreen(state: MeViewModel.State, memoryLine: String, actions: MeActions, m
                         actions.onPlansFirst,
                         description = "For tasks you start with New task. You can change it for one task there.",
                     )
+                }
+                Section("Control") {
+                    SText("Choose what she may do without asking, and start over if you want to.")
+                    TextAction("Rules and reset", actions.onOpenControl)
                 }
                 PowersSection(state, actions)
                 Section("Morning brief") {

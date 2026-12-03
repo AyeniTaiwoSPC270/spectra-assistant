@@ -22,4 +22,7 @@ interface UiGraph {
     val meFactory: ViewModelProvider.Factory
     val memoryFactory: ViewModelProvider.Factory
     val briefFactory: ViewModelProvider.Factory
+    val controlFactory: ViewModelProvider.Factory
+    val pauseFactory: ViewModelProvider.Factory
+    val activityFactory: ViewModelProvider.Factory
 }

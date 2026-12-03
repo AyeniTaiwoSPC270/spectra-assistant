@@ -19,12 +19,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import ng.spectra.app.ui.characters.CharState
 import ng.spectra.app.ui.characters.Spectre
+import ng.spectra.app.ui.control.PauseUi
 import ng.spectra.app.ui.components.ButtonKind
 import ng.spectra.app.ui.components.ChannelRow
 import ng.spectra.app.ui.components.ChannelRowModel
 import ng.spectra.app.ui.components.EmptyState
 import ng.spectra.app.ui.components.SText
+import ng.spectra.app.ui.components.CardColumn
 import ng.spectra.app.ui.components.SpectraButton
+import ng.spectra.app.ui.components.SpectraSwitch
 import ng.spectra.app.ui.components.SpectrumBar
 import ng.spectra.app.ui.components.TodayStrip
 import ng.spectra.app.ui.components.spectraCard
@@ -40,6 +43,8 @@ fun HomeScreen(
     onNewChannel: () -> Unit = {},
     onWork: () -> Unit = {},
     onNewTask: () -> Unit = {},
+    pause: PauseUi? = null,
+    onPause: (Boolean) -> Unit = {},
 ) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
@@ -58,14 +63,22 @@ fun HomeScreen(
                 modifier = Modifier.align(Alignment.Center),
                 state = CharState.Oops,
             ) { SpectraButton("Try again", onRetry) }
-            is HomeUi.Ready -> ReadyContent(ui, onOpen, onNewChannel, onWork, onNewTask)
+            is HomeUi.Ready -> ReadyContent(ui, onOpen, onNewChannel, onWork, onNewTask, pause, onPause)
         }
         SpectrumBar(Modifier.align(Alignment.TopCenter))
     }
 }
 
 @Composable
-private fun ReadyContent(ui: HomeUi.Ready, onOpen: (ChannelRowModel) -> Unit, onNewChannel: () -> Unit, onWork: () -> Unit, onNewTask: () -> Unit) {
+private fun ReadyContent(
+    ui: HomeUi.Ready,
+    onOpen: (ChannelRowModel) -> Unit,
+    onNewChannel: () -> Unit,
+    onWork: () -> Unit,
+    onNewTask: () -> Unit,
+    pause: PauseUi?,
+    onPause: (Boolean) -> Unit,
+) {
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, top = 24.dp, bottom = 24.dp),
@@ -73,6 +86,7 @@ private fun ReadyContent(ui: HomeUi.Ready, onOpen: (ChannelRowModel) -> Unit, on
     ) {
         item { Hero(ui) }
         item { TodayStrip(ui.needsYou, ui.running, ui.done) }
+        if (pause != null && pause.loaded) item(key = "pause") { PauseRow(pause, onPause) }
         item { SpectraButton("Everything she's doing", onWork, Modifier.fillMaxWidth(), ButtonKind.Secondary) }
         item { SText("CHANNELS", Modifier.padding(start = 4.dp, top = 4.dp), style = Spectra.type.label, color = Spectra.colors.inkSoft) }
         items(ui.channels, key = { it.id }) { row -> ChannelRow(row, onClick = { onOpen(row) }) }
@@ -83,6 +97,25 @@ private fun ReadyContent(ui: HomeUi.Ready, onOpen: (ChannelRowModel) -> Unit, on
             }
         }
         if (ui.offline) item { OfflineNote() }
+    }
+}
+
+/** One switch that stops everything she would start on her own. Anything waiting for a yes stays waiting. */
+@Composable
+private fun PauseRow(pause: PauseUi, onPause: (Boolean) -> Unit) {
+    CardColumn(spacing = 4.dp) {
+        SpectraSwitch(
+            "Pause her",
+            pause.paused,
+            onPause,
+            description = if (pause.paused) {
+                "She is paused. Nothing starts and nothing is sent on her own. Switch this off to bring her back."
+            } else {
+                "Stops tasks, routines and messages she would start on her own."
+            },
+            enabled = !pause.busy,
+        )
+        pause.error?.let { SText(it, style = Spectra.type.bodySmall, color = Spectra.colors.needs) }
     }
 }
 

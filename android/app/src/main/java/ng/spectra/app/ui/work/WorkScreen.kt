@@ -22,6 +22,7 @@ import ng.spectra.app.data.ApprovalDto
 import ng.spectra.app.data.TimelineEntryDto
 import ng.spectra.app.ui.characters.CharState
 import ng.spectra.app.ui.characters.Spectre
+import ng.spectra.app.ui.components.ChoiceChip
 import ng.spectra.app.ui.components.EmptyState
 import ng.spectra.app.ui.components.ScreenBar
 import ng.spectra.app.ui.components.SText
@@ -46,11 +47,30 @@ data class WorkActions(
 private val Clock = DateTimeFormatter.ofPattern("HH:mm")
 
 @Composable
-fun WorkScreen(ui: WorkUi, actions: WorkActions, modifier: Modifier = Modifier, zone: ZoneId = ZoneId.systemDefault()) {
+fun WorkScreen(
+    ui: WorkUi,
+    actions: WorkActions,
+    modifier: Modifier = Modifier,
+    zone: ZoneId = ZoneId.systemDefault(),
+    /** When given, the screen offers "Activity" beside "Tasks" and shows this in place of the tasks while it is chosen. */
+    showActivity: Boolean = false,
+    onShowActivity: ((Boolean) -> Unit)? = null,
+    activityContent: (@Composable () -> Unit)? = null,
+) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             ScreenBar("Everything", if ((ui as? WorkUi.Ready)?.needs?.isNotEmpty() == true) CharState.Needs else CharState.Working, actions.onBack)
+            if (onShowActivity != null && activityContent != null) {
+                Row(Modifier.padding(horizontal = Space.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ChoiceChip("Tasks", !showActivity, { onShowActivity(false) })
+                    ChoiceChip("Activity", showActivity, { onShowActivity(true) })
+                }
+            }
+            if (showActivity && activityContent != null) {
+                activityContent()
+                return@Column
+            }
             when (ui) {
                 WorkUi.Loading -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Spectre(CharState.Thinking, 96.dp)

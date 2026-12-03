@@ -36,6 +36,12 @@ import ng.spectra.app.ui.components.ChannelRowModel
 import ng.spectra.app.ui.components.EmptyState
 import ng.spectra.app.ui.components.Tab
 import ng.spectra.app.ui.components.TeammateModel
+import ng.spectra.app.ui.control.ActivityPanel
+import ng.spectra.app.ui.control.ActivityViewModel
+import ng.spectra.app.ui.control.ControlActions
+import ng.spectra.app.ui.control.ControlScreen
+import ng.spectra.app.ui.control.ControlViewModel
+import ng.spectra.app.ui.control.PauseViewModel
 import ng.spectra.app.ui.home.HomeScreen
 import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.ui.home.NewChannelDialog
@@ -131,8 +137,12 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     BackHandler { overlay = null }
                     ChatRoute(graph, current.target, onBack = { overlay = null }, onOpenRun = { overlay = Overlay.Run(it, back = current) })
                 }
+                Overlay.Control -> {
+                    BackHandler { overlay = null }
+                    ControlRoute(graph, onBack = { overlay = null })
+                }
                 // Each of these is filled in by its own task; until then the screen says so and Back works.
-                Overlay.Control, Overlay.Apps, Overlay.Library, Overlay.Feed, Overlay.Computer, Overlay.Routines, Overlay.Agent -> {
+                Overlay.Apps, Overlay.Library, Overlay.Feed, Overlay.Computer, Overlay.Routines, Overlay.Agent -> {
                     BackHandler { overlay = null }
                     ComingSoon(current)
                 }
@@ -150,6 +160,7 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                         onOpenMemory = { overlay = Overlay.Memory },
                         onOpenPhoneLog = { overlay = Overlay.PhoneLog },
                         onOpenBrief = { overlay = Overlay.Brief },
+                        onOpenControl = { overlay = Overlay.Control },
                     )
                     else -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { overlay = Overlay.Run(it) })
                 }
@@ -184,7 +195,20 @@ private fun HomeRoute(graph: UiGraph, onOpen: (ChannelRowModel) -> Unit, onWork:
             newTask.consumeStarted()
         }
     }
-    HomeScreen(ui, onRetry = vm::retry, onOpen = onOpen, onNewChannel = newChannel::open, onWork = onWork, onNewTask = newTask::open)
+    // The Pause switch: read when Home opens and after each change.
+    val pauseVm: PauseViewModel = viewModel(factory = graph.pauseFactory)
+    val pause by pauseVm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { pauseVm.load() }
+    HomeScreen(
+        ui,
+        onRetry = vm::retry,
+        onOpen = onOpen,
+        onNewChannel = newChannel::open,
+        onWork = onWork,
+        onNewTask = newTask::open,
+        pause = pause,
+        onPause = pauseVm::set,
+    )
     if (dialog.open) NewChannelDialog(dialog, newChannel::onName, newChannel::choose, newChannel::create, newChannel::dismiss)
     if (task.open) NewTaskDialog(task, newTask::onGoal, newTask::setPlansFirst, newTask::start, newTask::dismiss)
 }
@@ -235,7 +259,36 @@ private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, on
 private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> Unit) {
     val vm: WorkViewModel = viewModel(factory = graph.workFactory)
     val ui by vm.ui.collectAsStateWithLifecycle()
-    WorkScreen(ui, WorkActions(onBack, onOpenRun, vm::approve, vm::reject, vm::refresh, vm::dismissError))
+    val activityVm: ActivityViewModel = viewModel(factory = graph.activityFactory)
+    val activity by activityVm.ui.collectAsStateWithLifecycle()
+    var showActivity by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showActivity) { if (showActivity) activityVm.load() }
+    WorkScreen(
+        ui,
+        WorkActions(onBack, onOpenRun, vm::approve, vm::reject, vm::refresh, vm::dismissError),
+        showActivity = showActivity,
+        onShowActivity = { showActivity = it },
+        activityContent = { ActivityPanel(activity, onRetry = activityVm::load, onMore = activityVm::loadMore) },
+    )
+}
+
+@Composable
+private fun ControlRoute(graph: UiGraph, onBack: () -> Unit) {
+    val vm: ControlViewModel = viewModel(factory = graph.controlFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    ControlScreen(
+        ui,
+        ControlActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onMode = vm::setMode,
+            onAskReset = vm::askReset,
+            onCancelReset = vm::cancelReset,
+            onConfirmReset = vm::confirmReset,
+            onDismiss = vm::dismissMessage,
+        ),
+    )
 }
 
 @Composable

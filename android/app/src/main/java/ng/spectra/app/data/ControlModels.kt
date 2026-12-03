@@ -10,6 +10,8 @@ data class RuleDto(
     val mode: String,
     val locked: Boolean = false,
     val canFree: Boolean = true,
+    /** Nothing about this one can be changed (payment), so the app offers no choices for it. */
+    val fixed: Boolean = false,
     val note: String? = null,
 )
 

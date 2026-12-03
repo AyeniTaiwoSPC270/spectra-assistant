@@ -102,7 +102,8 @@ class MeScreenshotTest {
         compose.onNodeWithText("Read her replies aloud").assertIsOn()
         compose.onNodeWithText("Your contacts").performScrollTo().assertIsOff()
         compose.onNodeWithText("Your calendar").performScrollTo().assertIsOn()
-        compose.onNodeWithText("Read her replies aloud").performClick()
+        // The screen has grown, so the first switch has scrolled out of view by now.
+        compose.onNodeWithText("Read her replies aloud").performScrollTo().performClick()
         compose.onNodeWithText("Show me the plan before a task starts").performScrollTo().performClick()
         compose.onNodeWithText("Let her message me first").performScrollTo().performClick()
         compose.onNodeWithText("Your contacts").performScrollTo().performClick()
