@@ -6,7 +6,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.spectra.app.data.ChatRepository
 import ng.spectra.app.data.FakeGateway
 import ng.spectra.app.data.FakeBriefGateway
+import ng.spectra.app.data.FakeAgentGateway
 import ng.spectra.app.data.FakeControlGateway
+import ng.spectra.app.data.FakeFeedGateway
+import ng.spectra.app.data.FakeRoutinesGateway
 import ng.spectra.app.data.FakeMemoryGateway
 import ng.spectra.app.data.FakeTeamGateway
 import ng.spectra.app.data.FakeVoiceGateway
@@ -17,7 +20,11 @@ import ng.spectra.app.data.Preferences
 import ng.spectra.app.data.WorkRepository
 import ng.spectra.app.data.SessionManager
 import ng.spectra.app.data.SpokenAudio
+import ng.spectra.app.ui.agent.AgentViewModel
+import ng.spectra.app.ui.apps.AppsViewModel
 import ng.spectra.app.ui.chat.ChatViewModel
+import ng.spectra.app.ui.feed.FeedViewModel
+import ng.spectra.app.ui.routines.RoutinesViewModel
 import ng.spectra.app.ui.control.ActivityViewModel
 import ng.spectra.app.ui.control.ControlViewModel
 import ng.spectra.app.ui.control.PauseViewModel
@@ -57,6 +64,9 @@ class TestGraph(
     private val memory: FakeMemoryGateway = FakeMemoryGateway(),
     private val brief: FakeBriefGateway = FakeBriefGateway(),
     val control: FakeControlGateway = FakeControlGateway(),
+    val routines: FakeRoutinesGateway = FakeRoutinesGateway(),
+    val agent: FakeAgentGateway = FakeAgentGateway(),
+    val feed: FakeFeedGateway = FakeFeedGateway(),
     private val permissions: FakePermissions = FakePermissions(),
     val link: FakeLinkSwitch = FakeLinkSwitch(),
     val phoneLog: PhoneActivityLog = PhoneActivityLog(null),
@@ -77,6 +87,10 @@ class TestGraph(
     override val controlFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ControlViewModel(control, sessions) } }
     override val pauseFactory: ViewModelProvider.Factory = viewModelFactory { initializer { PauseViewModel(control, sessions) } }
     override val activityFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ActivityViewModel(control, sessions) } }
+    override val appsFactory: ViewModelProvider.Factory = viewModelFactory { initializer { AppsViewModel(control, sessions) } }
+    override val routinesFactory: ViewModelProvider.Factory = viewModelFactory { initializer { RoutinesViewModel(routines, sessions) } }
+    override val agentFactory: ViewModelProvider.Factory = viewModelFactory { initializer { AgentViewModel(agent, sessions) } }
+    override val feedFactory: ViewModelProvider.Factory = viewModelFactory { initializer { FeedViewModel(feed, sessions) } }
 
     override fun voiceFactory(channelId: String): ViewModelProvider.Factory = viewModelFactory {
         initializer { VoiceInputViewModel(prefs, FakeVoiceGateway(), sessions, FakeClipRecorder(), SilentSpeaker, liveFactory = { error("live voice is not used in this test") }) }

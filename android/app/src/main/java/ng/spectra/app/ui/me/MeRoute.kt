@@ -46,7 +46,7 @@ private fun memoryLine(ui: MemoryUi): String = when {
 
 /** The Me tab. It carries out what only an Activity can: asking for a permission, or sending him to a settings page. */
 @Composable
-fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOpenPhoneLog: () -> Unit, onOpenBrief: () -> Unit = {}, onOpenControl: () -> Unit = {}) {
+fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOpenPhoneLog: () -> Unit, onOpenBrief: () -> Unit = {}, onOpenControl: () -> Unit = {}, onOpenApps: () -> Unit = {}, onOpenAgent: () -> Unit = {}) {
     val vm: MeViewModel = viewModel(factory = graph.meFactory)
     val state by vm.state.collectAsStateWithLifecycle()
     val memory: MemoryViewModel = viewModel(factory = graph.memoryFactory)
@@ -101,6 +101,8 @@ fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOp
             onOpenMemory = onOpenMemory,
             onOpenBrief = onOpenBrief,
             onOpenControl = onOpenControl,
+            onOpenApps = onOpenApps,
+            onOpenAgent = onOpenAgent,
             onAskUnpair = vm::askUnpair,
             onCancelUnpair = vm::cancelUnpair,
             onConfirmUnpair = vm::confirmUnpair,

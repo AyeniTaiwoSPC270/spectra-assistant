@@ -47,6 +47,8 @@ data class MeActions(
     val onOpenMemory: () -> Unit = {},
     val onOpenBrief: () -> Unit = {},
     val onOpenControl: () -> Unit = {},
+    val onOpenApps: () -> Unit = {},
+    val onOpenAgent: () -> Unit = {},
     val onAskUnpair: () -> Unit = {},
     val onCancelUnpair: () -> Unit = {},
     val onConfirmUnpair: () -> Unit = {},
@@ -96,6 +98,11 @@ fun MeScreen(state: MeViewModel.State, memoryLine: String, actions: MeActions, m
                 Section("Control") {
                     SText("Choose what she may do without asking, and start over if you want to.")
                     TextAction("Rules and reset", actions.onOpenControl)
+                    TextAction("Connect apps", actions.onOpenApps)
+                }
+                Section("Her personality") {
+                    SText("How she is, and the standing instructions you have given her.")
+                    TextAction("Shape her personality", actions.onOpenAgent)
                 }
                 PowersSection(state, actions)
                 Section("Morning brief") {

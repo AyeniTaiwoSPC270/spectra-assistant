@@ -56,8 +56,8 @@ private fun encode(overlay: Overlay?): List<Any> = when (overlay) {
     null -> emptyList()
     is Overlay.Run -> when (val back = overlay.back) {
         is Overlay.Chat -> listOf("run", overlay.id, "chat") + back.target.fields()
-        Overlay.Work -> listOf("run", overlay.id, "work")
-        else -> listOf("run", overlay.id, "")
+        null, is Overlay.Run -> listOf("run", overlay.id, "")
+        else -> listOf("run", overlay.id, TAGS.entries.first { it.value == back }.key)
     }
     is Overlay.Chat -> listOf("chat") + overlay.target.fields()
     else -> listOf(TAGS.entries.first { it.value == overlay }.key)
@@ -69,10 +69,9 @@ private fun decode(saved: List<Any>): Overlay? {
         "chat" -> chatFrom(saved.drop(1))?.let { Overlay.Chat(it) }
         "run" -> {
             val id = saved.getOrNull(1) as? Long ?: return null
-            val back = when (saved.getOrNull(2) as? String) {
-                "work" -> Overlay.Work
+            val back = when (val tag = saved.getOrNull(2) as? String) {
                 "chat" -> chatFrom(saved.drop(3))?.let { Overlay.Chat(it) }
-                else -> null
+                else -> tag?.let { TAGS[it] }
             }
             Overlay.Run(id, back)
         }

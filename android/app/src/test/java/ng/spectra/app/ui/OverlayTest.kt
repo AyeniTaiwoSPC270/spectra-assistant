@@ -22,6 +22,7 @@ class OverlayTest {
             Overlay.Work, Overlay.Brief, Overlay.Memory, Overlay.PhoneLog, Overlay.Control, Overlay.Apps,
             Overlay.Library, Overlay.Feed, Overlay.Computer, Overlay.Routines, Overlay.Agent,
             Overlay.Run(42), Overlay.Run(42, Overlay.Work), Overlay.Run(9, Overlay.Chat(trip)),
+            Overlay.Run(5, Overlay.Feed), Overlay.Run(6, Overlay.Routines), Overlay.Run(7, Overlay.Library),
             Overlay.Chat(trip), Overlay.Chat(ChatTarget("7", "#plain", null)),
         )
         for (overlay in all) assertEquals(overlay.toString(), overlay, roundTrip(overlay))

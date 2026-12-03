@@ -36,12 +36,26 @@ import ng.spectra.app.ui.components.ChannelRowModel
 import ng.spectra.app.ui.components.EmptyState
 import ng.spectra.app.ui.components.Tab
 import ng.spectra.app.ui.components.TeammateModel
+import ng.spectra.app.ui.agent.AgentActions
+import ng.spectra.app.ui.agent.AgentScreen
+import ng.spectra.app.ui.agent.AgentViewModel
+import ng.spectra.app.ui.apps.AppsActions
+import ng.spectra.app.ui.apps.AppsScreen
+import ng.spectra.app.ui.apps.AppsViewModel
 import ng.spectra.app.ui.control.ActivityPanel
 import ng.spectra.app.ui.control.ActivityViewModel
 import ng.spectra.app.ui.control.ControlActions
 import ng.spectra.app.ui.control.ControlScreen
 import ng.spectra.app.ui.control.ControlViewModel
 import ng.spectra.app.ui.control.PauseViewModel
+import ng.spectra.app.ui.feed.FeedActions
+import ng.spectra.app.ui.feed.FeedScreen
+import ng.spectra.app.ui.feed.FeedUi
+import ng.spectra.app.ui.feed.FeedViewModel
+import ng.spectra.app.ui.routines.RoutinesActions
+import ng.spectra.app.ui.routines.RoutinesScreen
+import ng.spectra.app.ui.routines.RoutinesUi
+import ng.spectra.app.ui.routines.RoutinesViewModel
 import ng.spectra.app.ui.home.HomeScreen
 import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.ui.home.NewChannelDialog
@@ -141,8 +155,24 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     BackHandler { overlay = null }
                     ControlRoute(graph, onBack = { overlay = null })
                 }
+                Overlay.Apps -> {
+                    BackHandler { overlay = null }
+                    AppsRoute(graph, onBack = { overlay = null })
+                }
+                Overlay.Routines -> {
+                    BackHandler { overlay = null }
+                    RoutinesRoute(graph, onBack = { overlay = null }, onOpenRun = { overlay = Overlay.Run(it, back = Overlay.Routines) })
+                }
+                Overlay.Agent -> {
+                    BackHandler { overlay = null }
+                    AgentRoute(graph, onBack = { overlay = null }, onOpenMemory = { overlay = Overlay.Memory })
+                }
+                Overlay.Feed -> {
+                    BackHandler { overlay = null }
+                    FeedRoute(graph, onBack = { overlay = null }, onOpenRun = { overlay = Overlay.Run(it, back = Overlay.Feed) })
+                }
                 // Each of these is filled in by its own task; until then the screen says so and Back works.
-                Overlay.Apps, Overlay.Library, Overlay.Feed, Overlay.Computer, Overlay.Routines, Overlay.Agent -> {
+                Overlay.Library, Overlay.Computer -> {
                     BackHandler { overlay = null }
                     ComingSoon(current)
                 }
@@ -161,6 +191,8 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                         onOpenPhoneLog = { overlay = Overlay.PhoneLog },
                         onOpenBrief = { overlay = Overlay.Brief },
                         onOpenControl = { overlay = Overlay.Control },
+                        onOpenApps = { overlay = Overlay.Apps },
+                        onOpenAgent = { overlay = Overlay.Agent },
                     )
                     else -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { overlay = Overlay.Run(it) })
                 }
@@ -269,6 +301,111 @@ private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> U
         showActivity = showActivity,
         onShowActivity = { showActivity = it },
         activityContent = { ActivityPanel(activity, onRetry = activityVm::load, onMore = activityVm::loadMore) },
+    )
+}
+
+@Composable
+private fun AppsRoute(graph: UiGraph, onBack: () -> Unit) {
+    val vm: AppsViewModel = viewModel(factory = graph.appsFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    AppsScreen(
+        ui,
+        AppsActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onCeiling = vm::setCeiling,
+            onOpenToken = vm::openToken,
+            onToken = vm::onToken,
+            onCancelToken = vm::cancelToken,
+            onSaveToken = vm::saveToken,
+            onAskDisconnect = vm::askDisconnect,
+            onCancelDisconnect = vm::cancelDisconnect,
+            onConfirmDisconnect = vm::confirmDisconnect,
+            onDismiss = vm::dismissError,
+        ),
+    )
+}
+
+@Composable
+private fun RoutinesRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> Unit) {
+    val vm: RoutinesViewModel = viewModel(factory = graph.routinesFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    // A routine he just ran opens its task at once.
+    val ran = (ui as? RoutinesUi.Ready)?.ranRun
+    LaunchedEffect(ran) {
+        if (ran != null) {
+            onOpenRun(ran)
+            vm.consumeRan()
+        }
+    }
+    RoutinesScreen(
+        ui,
+        RoutinesActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onApprove = vm::approve,
+            onReject = vm::reject,
+            onEnable = vm::enable,
+            onDisable = vm::disable,
+            onRun = vm::run,
+            onToggleSteps = vm::toggleSteps,
+            onAskDelete = vm::askDelete,
+            onCancelDelete = vm::cancelDelete,
+            onConfirmDelete = vm::confirmDelete,
+            onDismiss = vm::dismissError,
+        ),
+    )
+}
+
+@Composable
+private fun AgentRoute(graph: UiGraph, onBack: () -> Unit, onOpenMemory: () -> Unit) {
+    val vm: AgentViewModel = viewModel(factory = graph.agentFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    AgentScreen(
+        ui,
+        AgentActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onPersona = vm::onPersona,
+            onSavePersona = vm::savePersona,
+            onInstruction = vm::onInstruction,
+            onAddInstruction = vm::addInstruction,
+            onDropInstruction = vm::dropInstruction,
+            onOpenMemory = onOpenMemory,
+            onDismiss = vm::dismissError,
+        ),
+    )
+}
+
+@Composable
+private fun FeedRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> Unit) {
+    val vm: FeedViewModel = viewModel(factory = graph.feedFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    // An idea he just started opens its plan at once, because he reviews it before anything runs.
+    val started = (ui as? FeedUi.Ready)?.startedRun
+    LaunchedEffect(started) {
+        if (started != null) {
+            onOpenRun(started)
+            vm.consumeStarted()
+        }
+    }
+    FeedScreen(
+        ui,
+        FeedActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onEnabled = vm::setEnabled,
+            onRefresh = vm::refresh,
+            onLike = { vm.vote(it, up = true) },
+            onDislike = { vm.vote(it, up = false) },
+            onDismissIdea = vm::dismiss,
+            onDoIt = vm::start,
+            onDismiss = vm::dismissMessage,
+        ),
     )
 }
 

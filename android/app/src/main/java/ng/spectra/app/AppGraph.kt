@@ -43,7 +43,11 @@ import ng.spectra.app.phone.RecentNotifications
 import ng.spectra.app.phone.TextHandler
 import ng.spectra.app.ui.ChatTarget
 import ng.spectra.app.ui.UiGraph
+import ng.spectra.app.ui.agent.AgentViewModel
+import ng.spectra.app.ui.apps.AppsViewModel
 import ng.spectra.app.ui.chat.ChatViewModel
+import ng.spectra.app.ui.feed.FeedViewModel
+import ng.spectra.app.ui.routines.RoutinesViewModel
 import ng.spectra.app.ui.control.ActivityViewModel
 import ng.spectra.app.ui.control.ControlViewModel
 import ng.spectra.app.ui.control.PauseViewModel
@@ -219,6 +223,22 @@ class AppGraph(context: Context) : UiGraph {
 
     override val activityFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { ActivityViewModel(api, sessions) }
+    }
+
+    override val appsFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { AppsViewModel(api, sessions) }
+    }
+
+    override val routinesFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { RoutinesViewModel(api, sessions) }
+    }
+
+    override val agentFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { AgentViewModel(api, sessions) }
+    }
+
+    override val feedFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { FeedViewModel(api, sessions) }
     }
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {
