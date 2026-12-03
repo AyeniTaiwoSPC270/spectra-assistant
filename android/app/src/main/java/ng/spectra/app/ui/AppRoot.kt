@@ -202,6 +202,10 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                         onOpen = { row -> if (row.id == "general") tab = Tab.Chat else overlay = Overlay.Chat(ChatTarget(row.id, row.name, row.teammate)) },
                         onWork = { overlay = Overlay.Work },
                         onOpenRun = { overlay = Overlay.Run(it) },
+                        onIdeas = { overlay = Overlay.Feed },
+                        onLibrary = { overlay = Overlay.Library },
+                        onRoutines = { overlay = Overlay.Routines },
+                        onComputer = { overlay = Overlay.Computer },
                     )
                     Tab.Team -> TeamRoute(graph, onAvatar = { tab = Tab.Chat })
                     Tab.Me -> MeRoute(
@@ -226,7 +230,16 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
 }
 
 @Composable
-private fun HomeRoute(graph: UiGraph, onOpen: (ChannelRowModel) -> Unit, onWork: () -> Unit, onOpenRun: (Long) -> Unit) {
+private fun HomeRoute(
+    graph: UiGraph,
+    onOpen: (ChannelRowModel) -> Unit,
+    onWork: () -> Unit,
+    onOpenRun: (Long) -> Unit,
+    onIdeas: () -> Unit,
+    onLibrary: () -> Unit,
+    onRoutines: () -> Unit,
+    onComputer: () -> Unit,
+) {
     val vm: HomeViewModel = viewModel(factory = graph.homeFactory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val newChannel: NewChannelViewModel = viewModel(factory = graph.newChannelFactory)
@@ -253,6 +266,10 @@ private fun HomeRoute(graph: UiGraph, onOpen: (ChannelRowModel) -> Unit, onWork:
         onNewTask = newTask::open,
         pause = pause,
         onPause = pauseVm::set,
+        onIdeas = onIdeas,
+        onLibrary = onLibrary,
+        onRoutines = onRoutines,
+        onComputer = onComputer,
     )
     if (dialog.open) NewChannelDialog(dialog, newChannel::onName, newChannel::choose, newChannel::create, newChannel::dismiss)
     if (task.open) NewTaskDialog(task, newTask::onGoal, newTask::setPlansFirst, newTask::start, newTask::dismiss)

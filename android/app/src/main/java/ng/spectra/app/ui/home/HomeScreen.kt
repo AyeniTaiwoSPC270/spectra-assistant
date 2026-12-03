@@ -45,6 +45,10 @@ fun HomeScreen(
     onNewTask: () -> Unit = {},
     pause: PauseUi? = null,
     onPause: (Boolean) -> Unit = {},
+    onIdeas: () -> Unit = {},
+    onLibrary: () -> Unit = {},
+    onRoutines: () -> Unit = {},
+    onComputer: () -> Unit = {},
 ) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
@@ -63,7 +67,7 @@ fun HomeScreen(
                 modifier = Modifier.align(Alignment.Center),
                 state = CharState.Oops,
             ) { SpectraButton("Try again", onRetry) }
-            is HomeUi.Ready -> ReadyContent(ui, onOpen, onNewChannel, onWork, onNewTask, pause, onPause)
+            is HomeUi.Ready -> ReadyContent(ui, onOpen, onNewChannel, onWork, onNewTask, pause, onPause, Shortcuts(onIdeas, onLibrary, onRoutines, onComputer))
         }
         SpectrumBar(Modifier.align(Alignment.TopCenter))
     }
@@ -78,6 +82,7 @@ private fun ReadyContent(
     onNewTask: () -> Unit,
     pause: PauseUi?,
     onPause: (Boolean) -> Unit,
+    shortcuts: Shortcuts,
 ) {
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
@@ -88,6 +93,18 @@ private fun ReadyContent(
         item { TodayStrip(ui.needsYou, ui.running, ui.done) }
         if (pause != null && pause.loaded) item(key = "pause") { PauseRow(pause, onPause) }
         item { SpectraButton("Everything she's doing", onWork, Modifier.fillMaxWidth(), ButtonKind.Secondary) }
+        item(key = "shortcuts") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SpectraButton("Ideas", shortcuts.ideas, Modifier.weight(1f), ButtonKind.Secondary)
+                    SpectraButton("Library", shortcuts.library, Modifier.weight(1f), ButtonKind.Secondary)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SpectraButton("Routines", shortcuts.routines, Modifier.weight(1f), ButtonKind.Secondary)
+                    SpectraButton("Computer", shortcuts.computer, Modifier.weight(1f), ButtonKind.Secondary)
+                }
+            }
+        }
         item { SText("CHANNELS", Modifier.padding(start = 4.dp, top = 4.dp), style = Spectra.type.label, color = Spectra.colors.inkSoft) }
         items(ui.channels, key = { it.id }) { row -> ChannelRow(row, onClick = { onOpen(row) }) }
         item {
@@ -99,6 +116,9 @@ private fun ReadyContent(
         if (ui.offline) item { OfflineNote() }
     }
 }
+
+/** The four places Home points to beside Everything: her ideas, what she keeps, her routines and her computer. */
+private class Shortcuts(val ideas: () -> Unit, val library: () -> Unit, val routines: () -> Unit, val computer: () -> Unit)
 
 /** One switch that stops everything she would start on her own. Anything waiting for a yes stays waiting. */
 @Composable
