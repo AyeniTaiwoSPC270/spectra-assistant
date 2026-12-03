@@ -256,10 +256,11 @@ test("the feed keeps only the newest 500 and nothing older than two weeks", asyn
     feed.add({ text: "old" });
     clock += 15 * 24 * 60 * 60 * 1000;
     for (let i = 0; i < 502; i += 1) feed.add({ text: `n${i}` });
-    const all = feed.since(0, 1000);
-    assert.equal(all.length, 500);
-    assert.equal(all.some((n) => n.text === "old"), false);
-    assert.equal(all.at(-1).text, "n501");
+    // since() pages at 200, so count and inspect the table itself.
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM app_notices").get().n, 500);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM app_notices WHERE text = 'old'").get().n, 0);
+    assert.equal(db.prepare("SELECT text FROM app_notices ORDER BY id DESC LIMIT 1").get().text, "n501");
+    assert.equal(feed.since(0, 1000).length, 200, "a page is never more than 200");
   });
 });
 
