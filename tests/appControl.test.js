@@ -19,6 +19,8 @@ test("the rules list shows every rule-able class and marks the locked ones", asy
     assert.equal(byId.shell_command.canFree, false);
     assert.equal(byId.payment.mode, "handoff");
     assert.equal(byId.payment.locked, true);
+    assert.equal(byId.payment.fixed, true, "nothing about payment can be changed");
+    assert.equal(byId.shell_command.fixed, false, "shell can still be made stricter");
     assert.equal(byId.read, undefined, "reading is not rule-able");
     assert.match(body.scope, /tasks and routines/);
   });

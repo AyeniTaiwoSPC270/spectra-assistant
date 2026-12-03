@@ -106,7 +106,7 @@ Home, chat and channels, Team, Work and run detail with plan review and approval
 All under `/api/app`, device-token authenticated; every write goes through `requireCsrf`; errors are `{ error: { code, message } }` as the existing routes do (`sendError`).
 
 ```
-GET  /rules   -> { classes: [{ id, label, mode: "free|ask|handoff", locked: bool, canFree: bool, note: string|null }],
+GET  /rules   -> { classes: [{ id, label, mode: "free|ask|handoff", locked: bool, canFree: bool, fixed: bool, note: string|null }],
                    scope: "Rules apply to tasks and routines. A plain chat message keeps its own approvals." }
 PUT  /rules/:class        body { mode } -> { id, mode }        (409 LOCKED_CLASS, 400 UNKNOWN_CLASS|INVALID_MODE)
 GET  /apps    -> { items: [{ id, label, connected: bool, via: "connection|env|mcp|builtin", ceiling: "read|draft|ask|act",
