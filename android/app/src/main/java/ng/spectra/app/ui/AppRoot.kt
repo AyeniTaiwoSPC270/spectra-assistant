@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +28,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ng.spectra.app.ui.chat.ChatScreen
+import ng.spectra.app.ui.chat.LocalFileSaver
+import ng.spectra.app.ui.chat.downloadSaver
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.components.BottomNav
 import ng.spectra.app.ui.components.ChannelRowModel
@@ -78,6 +82,9 @@ private val ChatTargetSaver = listSaver<ChatTarget?, Any>(
 @Composable
 fun AppRoot(graph: UiGraph, launch: LaunchRequest? = null, onLaunchHandled: () -> Unit = {}) {
     val session by graph.sessions.session.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val saver = remember(context, graph) { downloadSaver(context, graph.sessions) }
+    CompositionLocalProvider(LocalFileSaver provides saver) {
     Box(Modifier.fillMaxSize().background(Spectra.colors.ground)) {
         if (session == null) {
             val vm: PairViewModel = viewModel(factory = graph.pairFactory)
@@ -86,6 +93,7 @@ fun AppRoot(graph: UiGraph, launch: LaunchRequest? = null, onLaunchHandled: () -
         } else {
             MainShell(graph, launch, onLaunchHandled)
         }
+    }
     }
 }
 

@@ -30,6 +30,7 @@ All under `/api/app` and authenticated by the phone's device token:
 - Work: `GET notices` (a cursor, so a phone that was asleep catches up), `GET timeline`, `GET runs`, `GET runs/:id`, `GET approvals`, `POST runs` (start a task, optionally holding its plan for review), `POST runs/:id/go` and `POST runs/:id/change` (go ahead, or change the plan with a note). Pause, resume, stop and approve or reject use the existing run and approval routes.
 - Team and memory: `GET`, `POST`, `PATCH` and `DELETE team`; `GET memory` (each fact says whether he told her or she picked it up), `DELETE memory?source=auto` (forget what she picked up on her own); editing or forgetting one fact uses the existing `/api/memories` routes.
 - Voice: `POST voice/transcribe` (speech to text; needs the server's speech-to-text key, `GROQ_API_KEY`) and the existing `/api/voice` for her spoken replies (needs whatever that route needs). Without either, the app says so in plain words and everything else keeps working.
+- Files she makes: `GET files/:id` (a document, picture, screenshot or audio, kept for 14 days; always sent as an attachment). The chat carries each as a `[[file:...]]` line the phone shows as a card.
 - Share: `POST share` (text, links, pictures and files up to 15 MB; what is shared is handed to her as data to read, never as an order).
 - Phone powers: `GET phone/requests` and `POST phone/requests/:id/answer`.
 - Chat, channels and pairing as before, with a live `channel_message` event.
@@ -46,6 +47,7 @@ Everything the app asks for or exposes, with the reason. Nothing here is unused.
 | `POST_NOTIFICATIONS` | Lets her message you first. Asked once; without it she cannot tell you anything while the app is closed |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, the `LinkService` | A small connection kept open so notifications arrive while the app is closed. It always shows its own quiet notification with a Stop button, and Me has a switch for it |
 | `RECEIVE_BOOT_COMPLETED`, `BootReceiver` | Brings that connection back after a restart, only if it was on and the phone is still paired |
+| `WRITE_EXTERNAL_STORAGE` (Android 9 and older only) | Saving a file she made into Downloads. Newer Android needs no permission for this |
 | `RECORD_AUDIO` | The mic button. Tap to talk records one clip; live conversation listens. Neither ever runs while the screen is off or the app is in the background |
 | `READ_CALENDAR`, `READ_CONTACTS` | The calendar and contacts powers (read only). Each is off until you switch it on in Me and then grant it |
 | `SET_ALARM` | Lets the app open the clock app's alarm screen with a time filled in. Nothing is set until you tap save |

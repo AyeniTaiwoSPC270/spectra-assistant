@@ -35,19 +35,23 @@ import java.net.URL
 data class Picture(val title: String, val url: String)
 
 /** A reply's words, and the pictures that travelled with it as markdown image lines. */
-data class ReplyParts(val text: String, val pictures: List<Picture>)
+data class ReplyParts(val text: String, val pictures: List<Picture>, val files: List<AttachedFile> = emptyList())
 
 object ChatPictures {
     private val Line = Regex("^!\\[([^\\]]*)]\\((https?://[^\\s()]+)\\)\\s*$")
+    private val FileLine = Regex("^\\[\\[file:([0-9a-f]{32})\\|([^|\\[\\]\\n]+)\\|([^|\\[\\]\\n]+)\\|(\\d{1,10})]]\\s*$")
 
     fun split(text: String): ReplyParts {
         val pictures = mutableListOf<Picture>()
+        val files = mutableListOf<AttachedFile>()
         val kept = text.lines().filter { line ->
-            val found = Line.matchEntire(line.trim())
-            if (found != null) pictures += Picture(found.groupValues[1].ifBlank { "picture" }, found.groupValues[2])
-            found == null
+            val picture = Line.matchEntire(line.trim())
+            val file = FileLine.matchEntire(line.trim())
+            if (picture != null) pictures += Picture(picture.groupValues[1].ifBlank { "picture" }, picture.groupValues[2])
+            if (file != null) files += AttachedFile(file.groupValues[1], file.groupValues[2].trim(), file.groupValues[3].trim(), file.groupValues[4].toLong())
+            picture == null && file == null
         }
-        return ReplyParts(kept.joinToString("\n").trim(), pictures)
+        return ReplyParts(kept.joinToString("\n").trim(), pictures, files)
     }
 }
 
