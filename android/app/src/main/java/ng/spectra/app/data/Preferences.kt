@@ -29,6 +29,7 @@ interface Preferences {
     var plansFirst: Boolean // on by default: a new task shows its plan before it starts
     var listenForUpdates: Boolean // on by default: the foreground connection that lets her message first
     var lastNoticeId: Long // the newest notice this phone has dealt with
+    var askedForNotifications: Boolean // the permission prompt is shown once, not at every start
     fun powerOn(power: Power): Boolean
     fun setPower(power: Power, on: Boolean)
 }
@@ -39,6 +40,7 @@ class InMemoryPreferences : Preferences {
     override var plansFirst = true
     override var listenForUpdates = true
     override var lastNoticeId = 0L
+    override var askedForNotifications = false
     private val on = mutableSetOf<Power>()
     override fun powerOn(power: Power) = power in on
     override fun setPower(power: Power, on: Boolean) {
@@ -69,6 +71,10 @@ class SharedPreferencesStore(context: Context) : Preferences {
         get() = prefs.getLong(LAST_NOTICE, 0L)
         set(value) = prefs.edit().putLong(LAST_NOTICE, value).apply()
 
+    override var askedForNotifications: Boolean
+        get() = prefs.getBoolean(ASKED_NOTIFICATIONS, false)
+        set(value) = prefs.edit().putBoolean(ASKED_NOTIFICATIONS, value).apply()
+
     override fun powerOn(power: Power) = prefs.getBoolean("power_${power.key}", false)
 
     override fun setPower(power: Power, on: Boolean) {
@@ -81,5 +87,6 @@ class SharedPreferencesStore(context: Context) : Preferences {
         const val PLANS_FIRST = "plans_first"
         const val LISTEN = "listen"
         const val LAST_NOTICE = "last_notice"
+        const val ASKED_NOTIFICATIONS = "asked_notifications"
     }
 }

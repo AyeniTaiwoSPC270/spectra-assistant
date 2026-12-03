@@ -1,6 +1,9 @@
 package ng.spectra.app
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
@@ -15,6 +18,12 @@ import ng.spectra.app.data.SpectraApi
 import ng.spectra.app.data.SpectraGateway
 import ng.spectra.app.data.TokenStore
 import ng.spectra.app.data.WorkRepository
+import ng.spectra.app.link.LinkController
+import ng.spectra.app.link.LinkListener
+import ng.spectra.app.link.LinkService
+import ng.spectra.app.link.NoticeProcessor
+import ng.spectra.app.link.NotificationActionHandler
+import ng.spectra.app.link.Notifier
 import ng.spectra.app.ui.ChatTarget
 import ng.spectra.app.ui.UiGraph
 import ng.spectra.app.ui.chat.ChatViewModel
@@ -27,10 +36,12 @@ import ng.spectra.app.ui.work.RunDetailViewModel
 import ng.spectra.app.ui.work.WorkViewModel
 import okhttp3.OkHttpClient
 import java.util.Calendar
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
 /** Hand-wired dependencies; the app is small enough not to need a framework. */
 class AppGraph(context: Context) : UiGraph {
+    private val appContext = context.applicationContext
     private val store: TokenStore = EncryptedTokenStore(context)
     override val sessions = SessionManager(store)
 
@@ -74,6 +85,36 @@ class AppGraph(context: Context) : UiGraph {
     override val newTaskFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { NewTaskViewModel(api, sessions, prefs) }
     }
+
+    // --- the connection that lets her message first ---
+
+    val notifier = Notifier(appContext)
+    val noticeProcessor = NoticeProcessor(api, prefs, notifier)
+
+    /** Taps on a notification's buttons. An ambiguous approve or reject becomes a pointer, never a guess. */
+    val notificationActions = NotificationActionHandler(
+        sessions,
+        api,
+        cancel = { notifier.cancel(it) },
+        open = { _, notificationId -> notifier.showNeedsChoice(notificationId) },
+    )
+
+    /** Whoever wants to hear the live connection (the phone powers, the widget). Called off the main thread. */
+    val linkListeners = CopyOnWriteArrayList<LinkListener>()
+
+    val link = LinkController(
+        sessions,
+        prefs,
+        notificationsAllowed = { Build.VERSION.SDK_INT < 33 || appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED },
+        start = {
+            try {
+                appContext.startForegroundService(Intent(appContext, LinkService::class.java))
+            } catch (e: IllegalStateException) {
+                // Android will not let a service start from the background just now; the next time the app opens tries again.
+            }
+        },
+        stop = { appContext.stopService(Intent(appContext, LinkService::class.java)) },
+    )
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {
         initializer {

@@ -63,7 +63,7 @@ private val ChatTargetSaver = listSaver<ChatTarget?, Any>(
 
 /** Pair until there is a session, then the tabs. Removing the session (a revoked token) lands back on Pair. */
 @Composable
-fun AppRoot(graph: UiGraph) {
+fun AppRoot(graph: UiGraph, launch: LaunchRequest? = null, onLaunchHandled: () -> Unit = {}) {
     val session by graph.sessions.session.collectAsStateWithLifecycle()
     Box(Modifier.fillMaxSize().background(Spectra.colors.ground)) {
         if (session == null) {
@@ -71,7 +71,7 @@ fun AppRoot(graph: UiGraph) {
             val state by vm.state.collectAsStateWithLifecycle()
             PairScreen(state, vm::onAddress, vm::onCode, vm::submit)
         } else {
-            MainShell(graph)
+            MainShell(graph, launch, onLaunchHandled)
         }
     }
 }
@@ -81,11 +81,24 @@ fun AppRoot(graph: UiGraph) {
  * screen, and one task. Back peels them off in the opposite order; tapping a tab clears them all.
  */
 @Composable
-private fun MainShell(graph: UiGraph) {
+private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var open by rememberSaveable(stateSaver = ChatTargetSaver) { mutableStateOf<ChatTarget?>(null) }
     var workOpen by rememberSaveable { mutableStateOf(false) }
     var runId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // A way in from outside (a notification, the widget, the tile): peel everything off, then show what it asked for.
+    LaunchedEffect(launch) {
+        if (launch == null) return@LaunchedEffect
+        open = null
+        workOpen = false
+        runId = null
+        when (launch) {
+            LaunchRequest.Work -> workOpen = true
+            is LaunchRequest.Run -> runId = launch.id
+            LaunchRequest.Ask -> tab = Tab.Chat
+        }
+        onLaunchHandled()
+    }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val target = open

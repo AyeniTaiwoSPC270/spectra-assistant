@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plain white ghost: a notification icon is a silhouette, the system colours it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,2C8.1,2 5,5.1 5,9v11l2.3,-1.6 2.2,1.6 2.5,-1.6 2.5,1.6 2.2,-1.6L19,20V9c0,-3.9 -3.1,-7 -7,-7z" />
+</vector>
