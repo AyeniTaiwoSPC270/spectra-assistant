@@ -21,6 +21,7 @@ import ng.spectra.app.ui.characters.Spectre
 import ng.spectra.app.ui.components.ButtonKind
 import ng.spectra.app.ui.components.ChoiceChip
 import ng.spectra.app.ui.components.SText
+import ng.spectra.app.ui.components.Scrim
 import ng.spectra.app.ui.components.SpectraButton
 import ng.spectra.app.ui.components.SpectraTextField
 import ng.spectra.app.ui.components.spectraShadow
@@ -31,7 +32,7 @@ import ng.spectra.app.ui.theme.Spectra
 fun NewTaskDialog(state: NewTaskViewModel.State, onGoal: (String) -> Unit, onPlansFirst: (Boolean) -> Unit, onStart: () -> Unit, onDismiss: () -> Unit) {
     BackHandler(onBack = onDismiss)
     Box(
-        Modifier.fillMaxSize().background(Spectra.colors.ink.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        Modifier.fillMaxSize().background(Scrim).pointerInput(Unit) { detectTapGestures { onDismiss() } },
         contentAlignment = Alignment.Center,
     ) {
         NewTaskCard(state, onGoal, onPlansFirst, onStart, onDismiss, Modifier.padding(24.dp).imePadding().pointerInput(Unit) { detectTapGestures { } })

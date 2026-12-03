@@ -5,6 +5,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.spectra.app.data.ChatRepository
 import ng.spectra.app.data.FakeGateway
+import ng.spectra.app.data.FakeMemoryGateway
 import ng.spectra.app.data.FakeTeamGateway
 import ng.spectra.app.data.FakeVoiceGateway
 import ng.spectra.app.data.FakeWorkGateway
@@ -15,7 +16,12 @@ import ng.spectra.app.data.WorkRepository
 import ng.spectra.app.data.SessionManager
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.home.HomeViewModel
+import ng.spectra.app.phone.PhoneActivityLog
 import ng.spectra.app.ui.home.NewChannelViewModel
+import ng.spectra.app.ui.me.FakeLinkSwitch
+import ng.spectra.app.ui.me.FakePermissions
+import ng.spectra.app.ui.me.MeViewModel
+import ng.spectra.app.ui.me.MemoryViewModel
 import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.team.TeamViewModel
 import ng.spectra.app.ui.voice.VoiceInputViewModel
@@ -34,6 +40,10 @@ class TestGraph(
     private val team: FakeTeamGateway = FakeTeamGateway(),
     private val work: FakeWorkGateway = FakeWorkGateway(),
     private val prefs: Preferences = InMemoryPreferences(),
+    private val memory: FakeMemoryGateway = FakeMemoryGateway(),
+    private val permissions: FakePermissions = FakePermissions(),
+    val link: FakeLinkSwitch = FakeLinkSwitch(),
+    val phoneLog: PhoneActivityLog = PhoneActivityLog(null),
 ) : UiGraph {
     override val pairFactory: ViewModelProvider.Factory = viewModelFactory { initializer { PairViewModel(gateway, sessions, "Test phone") } }
     override val homeFactory: ViewModelProvider.Factory = viewModelFactory { initializer { HomeViewModel(HomeRepository(gateway), sessions) { 8 } } }
@@ -44,6 +54,9 @@ class TestGraph(
     override fun runDetailFactory(id: Long): ViewModelProvider.Factory =
         viewModelFactory { initializer { RunDetailViewModel(work, { session -> gateway.events(session) }, sessions, id) } }
     override val newTaskFactory: ViewModelProvider.Factory = viewModelFactory { initializer { NewTaskViewModel(work, sessions, prefs) } }
+
+    override val meFactory: ViewModelProvider.Factory = viewModelFactory { initializer { MeViewModel(prefs, sessions, permissions, phoneLog, link) { true } } }
+    override val memoryFactory: ViewModelProvider.Factory = viewModelFactory { initializer { MemoryViewModel(memory, sessions) } }
 
     override fun voiceFactory(channelId: String): ViewModelProvider.Factory = viewModelFactory {
         initializer { VoiceInputViewModel(prefs, FakeVoiceGateway(), sessions, FakeClipRecorder(), liveFactory = { error("live voice is not used in this test") }) }

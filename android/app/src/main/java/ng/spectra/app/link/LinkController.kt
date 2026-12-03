@@ -6,6 +6,9 @@ import ng.spectra.app.data.SessionManager
 /** Whatever starts or stops the foreground connection; the controller only decides. */
 interface LinkSwitch {
     fun apply(on: Boolean)
+
+    /** Ends a running connection without changing the owner's choice, for when this phone is unpaired. */
+    fun stopConnection()
 }
 
 /**
@@ -26,6 +29,8 @@ class LinkController(
     fun ensureRunning() {
         if (shouldRun()) start()
     }
+
+    override fun stopConnection() = stop()
 
     /** The owner's switch. */
     override fun apply(on: Boolean) {

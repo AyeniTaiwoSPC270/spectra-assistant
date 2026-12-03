@@ -23,6 +23,7 @@ import ng.spectra.app.ui.characters.CharState
 import ng.spectra.app.ui.characters.Spectre
 import ng.spectra.app.ui.components.ButtonKind
 import ng.spectra.app.ui.components.SText
+import ng.spectra.app.ui.components.Scrim
 import ng.spectra.app.ui.components.SpectraButton
 import ng.spectra.app.ui.components.SpectraTextField
 import ng.spectra.app.ui.components.pressable
@@ -43,7 +44,7 @@ fun NewChannelDialog(
     // surface, which Compose's test idling never settles with, and an overlay needs no second one.
     BackHandler(onBack = onDismiss)
     Box(
-        Modifier.fillMaxSize().background(Spectra.colors.ink.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { onDismiss() } },
+        Modifier.fillMaxSize().background(Scrim).pointerInput(Unit) { detectTapGestures { onDismiss() } },
         contentAlignment = Alignment.Center,
     ) {
         // Taps on the card itself must not fall through to the scrim and close it.

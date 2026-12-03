@@ -67,7 +67,7 @@ fun SpectraButton(
                 Modifier
                     .offset(y = drop)
                     .then(if (primary) Modifier else Modifier.spectraShadow(shape))
-                    .background(if (primary) c.primary else c.surface, shape)
+                    .background(if (primary) c.primary else if (LocalOnCard.current) c.ground else c.surface, shape)
                     .padding(horizontal = 22.dp, vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {

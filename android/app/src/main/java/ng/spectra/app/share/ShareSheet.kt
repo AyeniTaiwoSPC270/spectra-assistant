@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ng.spectra.app.ui.characters.CharState
@@ -22,6 +21,7 @@ import ng.spectra.app.ui.characters.Spectre
 import ng.spectra.app.ui.components.ButtonKind
 import ng.spectra.app.ui.components.ChoiceChip
 import ng.spectra.app.ui.components.SText
+import ng.spectra.app.ui.components.Scrim
 import ng.spectra.app.ui.components.SpectraButton
 import ng.spectra.app.ui.components.SpectraTextField
 import ng.spectra.app.ui.components.spectraShadow
@@ -38,7 +38,7 @@ fun ShareSheet(
     modifier: Modifier = Modifier,
 ) {
     val c = Spectra.colors
-    Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.BottomCenter) {
+    Box(modifier.fillMaxSize().background(Scrim), contentAlignment = Alignment.BottomCenter) {
         Column(
             Modifier.fillMaxWidth().spectraShadow(Spectra.shapes.sheet).background(c.ground, Spectra.shapes.sheet).navigationBarsPadding().padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),

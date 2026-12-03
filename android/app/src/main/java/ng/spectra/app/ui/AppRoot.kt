@@ -35,6 +35,9 @@ import ng.spectra.app.ui.home.HomeScreen
 import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.ui.home.NewChannelDialog
 import ng.spectra.app.ui.home.NewChannelViewModel
+import ng.spectra.app.ui.me.MeRoute
+import ng.spectra.app.ui.me.MemoryRoute
+import ng.spectra.app.ui.me.PhoneLogRoute
 import ng.spectra.app.ui.pair.PairScreen
 import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.team.TeamActions
@@ -96,12 +99,16 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
     var open by rememberSaveable(stateSaver = ChatTargetSaver) { mutableStateOf<ChatTarget?>(null) }
     var workOpen by rememberSaveable { mutableStateOf(false) }
     var runId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var memoryOpen by rememberSaveable { mutableStateOf(false) }
+    var phoneLogOpen by rememberSaveable { mutableStateOf(false) }
     // A way in from outside (a notification, the widget, the tile): peel everything off, then show what it asked for.
     LaunchedEffect(launch) {
         if (launch == null) return@LaunchedEffect
         open = null
         workOpen = false
         runId = null
+        memoryOpen = false
+        phoneLogOpen = false
         when (launch) {
             LaunchRequest.Work -> workOpen = true
             is LaunchRequest.Run -> runId = launch.id
@@ -125,6 +132,14 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     BackHandler { workOpen = false }
                     WorkRoute(graph, onBack = { workOpen = false }, onOpenRun = { runId = it })
                 }
+                memoryOpen -> {
+                    BackHandler { memoryOpen = false }
+                    MemoryRoute(graph, onBack = { memoryOpen = false })
+                }
+                phoneLogOpen -> {
+                    BackHandler { phoneLogOpen = false }
+                    PhoneLogRoute(graph, onBack = { phoneLogOpen = false })
+                }
                 target != null -> {
                     BackHandler { open = null }
                     ChatRoute(graph, target, onBack = { open = null }, onOpenRun = { runId = it })
@@ -136,6 +151,7 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     onOpenRun = { runId = it },
                 )
                 tab == Tab.Team -> TeamRoute(graph, onAvatar = { tab = Tab.Chat })
+                tab == Tab.Me -> MeRoute(graph, onAvatar = { tab = Tab.Chat }, onOpenMemory = { memoryOpen = true }, onOpenPhoneLog = { phoneLogOpen = true })
                 else -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { runId = it })
             }
         }
@@ -143,6 +159,8 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
             open = null
             workOpen = false
             runId = null
+            memoryOpen = false
+            phoneLogOpen = false
             tab = it
         })
     }

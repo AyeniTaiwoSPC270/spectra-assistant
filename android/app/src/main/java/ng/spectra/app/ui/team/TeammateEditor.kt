@@ -33,6 +33,7 @@ import ng.spectra.app.ui.characters.Spectre
 import ng.spectra.app.ui.components.ButtonKind
 import ng.spectra.app.ui.components.ChoiceChip
 import ng.spectra.app.ui.components.SText
+import ng.spectra.app.ui.components.Scrim
 import ng.spectra.app.ui.components.SpectraButton
 import ng.spectra.app.ui.components.SpectraTextField
 import ng.spectra.app.ui.components.pressable
@@ -49,7 +50,7 @@ private const val Looks = 5
 fun TeammateEditor(state: TeamUi.Ready, editor: Editor, actions: TeamActions) {
     BackHandler(onBack = actions.onDismiss)
     Box(
-        Modifier.fillMaxSize().background(Spectra.colors.ink.copy(alpha = 0.45f)).pointerInput(Unit) { detectTapGestures { actions.onDismiss() } },
+        Modifier.fillMaxSize().background(Scrim).pointerInput(Unit) { detectTapGestures { actions.onDismiss() } },
         contentAlignment = Alignment.Center,
     ) {
         // Taps on the card itself must not fall through to the scrim and close it.

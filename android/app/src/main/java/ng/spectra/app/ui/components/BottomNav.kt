@@ -28,12 +28,13 @@ import ng.spectra.app.ui.characters.Silhouettes
 import ng.spectra.app.ui.theme.Space
 import ng.spectra.app.ui.theme.Spectra
 
-enum class Tab(val label: String) { Home("Home"), Team("Team"), Chat("Chat") }
+enum class Tab(val label: String) { Home("Home"), Team("Team"), Chat("Chat"), Me("Me") }
 
 private object NavPaths {
     val home = Silhouettes.parse("M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z")
     val team = Silhouettes.parse("M2.5 20c.6-3.5 3-5 5.5-5s4.9 1.5 5.5 5M14 15.5c3 0 5.7 1.2 6.5 4.5")
     val chat = Silhouettes.parse("M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H10l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z")
+    val me = Silhouettes.parse("M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6")
 }
 
 @Composable
@@ -50,6 +51,10 @@ private fun NavIcon(tab: Tab, color: Color) {
                     drawPath(NavPaths.team, color, style = stroke)
                 }
                 Tab.Chat -> drawPath(NavPaths.chat, color, style = stroke)
+                Tab.Me -> {
+                    drawCircle(color, 4f, Offset(12f, 8f), style = stroke)
+                    drawPath(NavPaths.me, color, style = stroke)
+                }
             }
         }
     }

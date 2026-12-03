@@ -46,6 +46,8 @@ import ng.spectra.app.ui.UiGraph
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.ui.home.NewChannelViewModel
+import ng.spectra.app.ui.me.MeViewModel
+import ng.spectra.app.ui.me.MemoryViewModel
 import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.team.TeamViewModel
 import ng.spectra.app.ui.work.NewTaskViewModel
@@ -166,10 +168,13 @@ class AppGraph(context: Context) : UiGraph {
         linkListeners.add(PhoneLinkListener(phoneNode))
     }
 
+    private fun notificationsAllowed() =
+        Build.VERSION.SDK_INT < 33 || appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
     val link = LinkController(
         sessions,
         prefs,
-        notificationsAllowed = { Build.VERSION.SDK_INT < 33 || appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED },
+        notificationsAllowed = ::notificationsAllowed,
         start = {
             try {
                 appContext.startForegroundService(Intent(appContext, LinkService::class.java))
@@ -179,6 +184,14 @@ class AppGraph(context: Context) : UiGraph {
         },
         stop = { appContext.stopService(Intent(appContext, LinkService::class.java)) },
     )
+
+    override val meFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { MeViewModel(prefs, sessions, permissions, phoneLog, link, ::notificationsAllowed) }
+    }
+
+    override val memoryFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { MemoryViewModel(api, sessions) }
+    }
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {
         initializer {

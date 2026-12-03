@@ -11,6 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -106,5 +109,18 @@ class ComponentsScreenshotTest {
         compose.onNodeWithText("Home").assertIsSelected()
         compose.onNodeWithText("Chat").performClick()
         assertEquals(Tab.Chat, selected)
+    }
+
+    @Test
+    fun allFourTabsFitTheWidthEachIsATouchTargetAndMeCanBeSelected() {
+        var selected by mutableStateOf(Tab.Home)
+        themed(false) { BottomNav(selected, onSelect = { selected = it }) }
+        Tab.entries.forEach { tab ->
+            compose.onNodeWithText(tab.label).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        }
+        compose.onNodeWithText("Me").performClick()
+        assertEquals(Tab.Me, selected)
+        compose.onNodeWithText("Me").assertIsSelected()
+        compose.onNodeWithText("Home").assertIsNotSelected()
     }
 }

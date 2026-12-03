@@ -24,7 +24,7 @@ fun ChoiceChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: M
             .semantics { this.selected = selected }
             .pressable(onClick, Role.Button)
             .spectraShadow(Spectra.shapes.pill)
-            .background(if (selected) c.primary else c.surface, Spectra.shapes.pill)
+            .background(if (selected) c.primary else if (LocalOnCard.current) c.ground else c.surface, Spectra.shapes.pill)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) { SText(if (selected) "✓ $text" else text, style = Spectra.type.button, color = if (selected) c.onPrimary else c.ink) }

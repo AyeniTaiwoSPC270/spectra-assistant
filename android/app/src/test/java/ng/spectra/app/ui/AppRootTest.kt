@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import ng.spectra.app.data.ApiResult
 import ng.spectra.app.data.BadgeDto
@@ -219,6 +220,44 @@ class AppRootTest {
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("#jobs").assertIsDisplayed()
+    }
+
+    @Test
+    fun theMeTabShowsTheSettingsAndOpensWhatSheRemembersAndWhatSheAskedThePhone() {
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
+        compose.waitForIdle()
+        compose.onNodeWithText("Me").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("VOICE").assertIsDisplayed()
+        compose.onNodeWithText("Pixel").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("See what she remembers").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("THINGS YOU TOLD ME").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("VOICE").assertIsDisplayed()
+        compose.onNodeWithText("See what she asked your phone").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Nothing yet").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("VOICE").assertIsDisplayed()
+    }
+
+    @Test
+    fun unpairingFromTheMeTabAsksFirstAndThenSendsHimBackToPairing() {
+        val sessions = SessionManager(InMemoryTokenStore().also { it.save(session) })
+        start(sessions, FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
+        compose.waitForIdle()
+        compose.onNodeWithText("Me").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Unpair this phone").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals("asking changes nothing yet", session, sessions.session.value)
+        compose.onNodeWithText("Unpair").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertNull(sessions.session.value)
+        compose.onNodeWithText("Pair with Spectra").assertIsDisplayed()
     }
 
     @Test
