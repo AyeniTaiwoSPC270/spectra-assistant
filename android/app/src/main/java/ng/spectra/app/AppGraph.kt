@@ -249,6 +249,8 @@ class AppGraph(context: Context) : UiGraph {
         initializer { FeedViewModel(api, sessions) }
     }
 
+    override val files: ng.spectra.app.data.LibraryGateway get() = api
+
     override val libraryFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { LibraryViewModel(api, sessions) }
     }

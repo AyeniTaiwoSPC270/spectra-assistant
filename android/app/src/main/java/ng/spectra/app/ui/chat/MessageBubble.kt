@@ -1,6 +1,7 @@
 package ng.spectra.app.ui.chat
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import ng.spectra.app.data.ChatMessage
 import ng.spectra.app.data.RunCardDto
@@ -43,30 +45,43 @@ fun MessageBubble(
     runs: Map<Long, RunCardDto> = emptyMap(),
     onOpenRun: (Long) -> Unit = {},
     reveal: Boolean = false,
+    /** Holding a message opens its menu: share, copy, save. */
+    onLongPress: (() -> Unit)? = null,
 ) {
     val chip: (@Composable () -> Unit)? = message.runId?.let { id -> { RunChip(id, runs[id], onClick = { onOpenRun(id) }) } }
     when (message.role) {
-        Role.Me -> MyBubble(message, onRetry, modifier)
-        Role.Spectra -> TheirBubble(message.text, null, modifier, chip, reveal.takeIf { it }?.let { message.key }) { Spectre(CharState.Idle, 28.dp) }
-        Role.Teammate -> TheirBubble(message.text, message.author, modifier, chip, reveal.takeIf { it }?.let { message.key }) {
+        Role.Me -> MyBubble(message, onRetry, modifier, onLongPress)
+        Role.Spectra -> TheirBubble(message.text, null, modifier, chip, reveal.takeIf { it }?.let { message.key }, onLongPress) { Spectre(CharState.Idle, 28.dp) }
+        Role.Teammate -> TheirBubble(message.text, message.author, modifier, chip, reveal.takeIf { it }?.let { message.key }, onLongPress) {
             if (teammate != null) Blob(teammate.shape, teammate.hue, teammate.name, CharState.Idle, 28.dp) else Spectre(CharState.Idle, 28.dp)
         }
     }
 }
 
+/** Holding it asks for the menu. Nothing changes for a bubble that has no menu. */
+private fun Modifier.holdForMenu(onLongPress: (() -> Unit)?): Modifier =
+    if (onLongPress == null) this else pointerInput(Unit) { detectTapGestures(onLongPress = { onLongPress() }) }
+
 @Composable
-private fun MyBubble(message: ChatMessage, onRetry: () -> Unit, modifier: Modifier) {
+private fun MyBubble(message: ChatMessage, onRetry: () -> Unit, modifier: Modifier, onLongPress: (() -> Unit)?) {
     val c = Spectra.colors
+    // What he attached is a card, and the wrapper the server composed for her is not shown to him.
+    val shown = UserMessage.parse(message.text)
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        SText(
-            message.text,
-            Modifier
-                .widthIn(max = 300.dp)
-                .alpha(if (message.state == SendState.Sending) 0.6f else 1f)
-                .background(c.primary, MineShape)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            color = c.onPrimary,
-        )
+        if (shown.text.isNotEmpty() || shown.files.isEmpty()) {
+            SText(
+                shown.text,
+                Modifier
+                    .widthIn(max = 300.dp)
+                    .alpha(if (message.state == SendState.Sending) 0.6f else 1f)
+                    .background(c.primary, MineShape)
+                    .holdForMenu(onLongPress)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                color = c.onPrimary,
+            )
+        }
+        val save = LocalFileSaver.current
+        shown.files.forEach { ReplyFile(it, save, Modifier.holdForMenu(onLongPress)) }
         when (message.state) {
             SendState.Sending -> SText("SENDING", style = Spectra.type.label, color = c.inkSoft)
             // The words and a stuck face say it did not go; colour is never the only signal.
@@ -84,10 +99,18 @@ private fun MyBubble(message: ChatMessage, onRetry: () -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun TheirBubble(text: String, author: String?, modifier: Modifier, chip: (@Composable () -> Unit)?, revealKey: String?, avatar: @Composable () -> Unit) {
+private fun TheirBubble(
+    text: String,
+    author: String?,
+    modifier: Modifier,
+    chip: (@Composable () -> Unit)?,
+    revealKey: String?,
+    onLongPress: (() -> Unit)?,
+    avatar: @Composable () -> Unit,
+) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         avatar()
-        Column(Modifier.widthIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.widthIn(max = 280.dp).holdForMenu(onLongPress), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (author != null) SText(author.uppercase(), style = Spectra.type.label, color = Spectra.colors.inkSoft)
             val parts = ChatPictures.split(text)
             if (parts.text.isNotEmpty() || (parts.pictures.isEmpty() && parts.files.isEmpty())) TypedText(parts.text, revealKey, Modifier.spectraCard(TheirsShape).padding(horizontal = 14.dp, vertical = 10.dp))

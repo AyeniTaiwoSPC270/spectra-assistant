@@ -30,7 +30,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import android.net.Uri
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.core.content.FileProvider
+import ng.spectra.app.ui.chat.AndroidShareOut
 import ng.spectra.app.ui.chat.AttachActions
+import ng.spectra.app.ui.chat.LocalShareOut
 import ng.spectra.app.ui.chat.AttachViewModel
 import ng.spectra.app.ui.chat.ChatScreen
 import ng.spectra.app.ui.chat.LocalFileSaver
@@ -103,7 +105,8 @@ fun AppRoot(graph: UiGraph, launch: LaunchRequest? = null, onLaunchHandled: () -
     val session by graph.sessions.session.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val saver = remember(context, graph) { downloadSaver(context, graph.sessions) }
-    CompositionLocalProvider(LocalFileSaver provides saver) {
+    val shareOut = remember(context, graph) { AndroidShareOut(context, graph.sessions, graph.files) }
+    CompositionLocalProvider(LocalFileSaver provides saver, LocalShareOut provides shareOut) {
     Box(Modifier.fillMaxSize().background(Spectra.colors.ground)) {
         if (session == null) {
             val vm: PairViewModel = viewModel(factory = graph.pairFactory)
@@ -386,6 +389,7 @@ private fun LibraryRoute(graph: UiGraph, onBack: () -> Unit) {
     LaunchedEffect(Unit) { vm.load() }
     // Saving uses the same download the chat uses, with the same token and the same server only.
     val saver = LocalFileSaver.current
+    val out = LocalShareOut.current
     LibraryScreen(
         ui,
         LibraryActions(
@@ -395,6 +399,7 @@ private fun LibraryRoute(graph: UiGraph, onBack: () -> Unit) {
             onSelect = vm::select,
             onMore = vm::loadMore,
             onSave = { saver(it.asFile()) },
+            onShare = { out.shareFile(it.asFile()) },
             onAskDelete = vm::askDelete,
             onCancelDelete = vm::cancelDelete,
             onConfirmDelete = vm::confirmDelete,

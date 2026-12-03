@@ -10,6 +10,9 @@ import ng.spectra.app.data.SessionManager
  */
 interface UiGraph {
     val sessions: SessionManager
+
+    /** Where a file she made or he sent can be fetched from, for sharing it out. */
+    val files: ng.spectra.app.data.LibraryGateway
     val pairFactory: ViewModelProvider.Factory
     val homeFactory: ViewModelProvider.Factory
     val newChannelFactory: ViewModelProvider.Factory

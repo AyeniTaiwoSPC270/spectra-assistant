@@ -100,6 +100,7 @@ class TestGraph(
     override val agentFactory: ViewModelProvider.Factory = viewModelFactory { initializer { AgentViewModel(agent, sessions) } }
     override val feedFactory: ViewModelProvider.Factory = viewModelFactory { initializer { FeedViewModel(feed, sessions) } }
     override val libraryFactory: ViewModelProvider.Factory = viewModelFactory { initializer { LibraryViewModel(library, sessions) } }
+    override val files: ng.spectra.app.data.LibraryGateway get() = library
 
     override fun attachFactory(channelId: String): ViewModelProvider.Factory =
         viewModelFactory { initializer { AttachViewModel(reader, share, sessions, channelId, FakeClipRecorder()) } }

@@ -20,6 +20,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import ng.spectra.app.data.ChatMessage
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -70,6 +75,8 @@ fun ChatScreen(
     attach: AttachUi? = null,
     attachActions: AttachActions = AttachActions(),
 ) {
+    // The message being held, whose menu is open.
+    var menu by remember { mutableStateOf<ChatMessage?>(null) }
     Box(modifier.fillMaxSize().background(Spectra.colors.ground)) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         SpectrumBar()
@@ -90,7 +97,7 @@ fun ChatScreen(
                     // The list is reversed, so the first item sits at the bottom: what she is doing right now.
                     if (ui.waiting) item(key = "progress") { ProgressLine(ui.progress ?: "Thinking") }
                     items(ui.messages.asReversed(), key = { it.key }) { message ->
-                        MessageBubble(message, ui.teammate, onRetry = { onRetry(message.key) }, runs = runs, onOpenRun = onOpenRun, reveal = message.key == ui.reveal)
+                        MessageBubble(message, ui.teammate, onRetry = { onRetry(message.key) }, runs = runs, onOpenRun = onOpenRun, reveal = message.key == ui.reveal, onLongPress = { menu = message })
                     }
                 }
             }
@@ -99,6 +106,7 @@ fun ChatScreen(
     }
     voice?.live?.let { LiveVoiceOverlay(it, onStopLive, Modifier.statusBarsPadding()) }
     if (attach?.menuOpen == true) AttachMenu(attachActions)
+    menu?.let { held -> MessageMenu(menuContent(held), onDismiss = { menu = null }) }
     }
 }
 
