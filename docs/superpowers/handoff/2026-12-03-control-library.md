@@ -1,6 +1,6 @@
 # Handoff: control, library, ideas, computer, routines and her personality (2026-12-03)
 
-Branch `feat/app-control-library`, 22 commits ahead of `main` (`1dc286c`). **Nothing was merged, pushed, deployed or installed.** The plan and spec are one file: `docs/superpowers/plans/2026-12-03-spectra-app-control-library.md`.
+Branch `feat/app-control-library`, 23 commits ahead of `main` (`1dc286c`). **Nothing was merged, pushed, deployed or installed.** The plan and spec are one file: `docs/superpowers/plans/2026-12-03-spectra-app-control-library.md`.
 
 ## What you get
 
