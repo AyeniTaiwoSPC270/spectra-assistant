@@ -30,6 +30,8 @@ data class ChatMessage(
     val text: String,
     val ts: Long,
     val state: SendState = SendState.Sent,
+    /** The task this reply started, so the chat can show it as a live card. */
+    val runId: Long? = null,
 )
 
 data class ChatState(
@@ -233,6 +235,7 @@ class ChatChannel internal constructor(
         author = dto.agent,
         text = dto.text,
         ts = dto.ts,
+        runId = dto.runId,
     )
 
     private fun publish() {

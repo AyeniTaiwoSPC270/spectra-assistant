@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import ng.spectra.app.data.ApiResult
 import ng.spectra.app.data.BadgeDto
 import ng.spectra.app.data.ChannelDto
@@ -19,12 +20,20 @@ import ng.spectra.app.data.TodaySummary
 import ng.spectra.app.ui.characters.LocalCharacterClock
 import ng.spectra.app.ui.theme.SpectraTheme
 import androidx.compose.ui.test.onNodeWithContentDescription
+import ng.spectra.app.data.ApprovalDto
 import ng.spectra.app.data.FakeTeamGateway
+import ng.spectra.app.data.FakeWorkGateway
+import ng.spectra.app.data.RunCardDto
+import ng.spectra.app.data.RunDetailResponse
+import ng.spectra.app.data.RunDto
+import ng.spectra.app.data.StartRunResponse
+import ng.spectra.app.data.StepDto
 import ng.spectra.app.data.LookDto
 import ng.spectra.app.data.TeamResponse
 import ng.spectra.app.data.TeammateFullDto
 import ng.spectra.app.data.MessageDto
 import ng.spectra.app.data.TeammateDto
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -46,11 +55,11 @@ class AppRootTest {
         listOf(ChannelDto("general", "#general", null, "Say hello whenever you like.", BadgeDto("needs", "Needs you"), "needs")),
     )
 
-    private fun start(sessions: SessionManager, gateway: FakeGateway, team: FakeTeamGateway = FakeTeamGateway()) {
+    private fun start(sessions: SessionManager, gateway: FakeGateway, team: FakeTeamGateway = FakeTeamGateway(), work: FakeWorkGateway = FakeWorkGateway()) {
         compose.setContent {
             CompositionLocalProvider(LocalCharacterClock provides 640f) {
                 SpectraTheme(dark = false, bundledFonts = ShotSettings.BUNDLED_FONTS) {
-                    AppRoot(TestGraph(sessions, gateway, team))
+                    AppRoot(TestGraph(sessions, gateway, team, work))
                 }
             }
         }
@@ -110,6 +119,74 @@ class AppRootTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Save").assertDoesNotExist()
+    }
+
+    private fun detail(state: String, planReview: Boolean = false, canChange: Boolean = false) = RunDetailResponse(
+        RunDto(12, "Sort the invoices", state, "Two steps", planReview, false, 0, canChange, listOf(StepDto(1, "Gather", "pending"), StepDto(2, "File", "pending")), 0.0, 0.5, null, null, 1, 2),
+        emptyList(),
+        emptyList(),
+    )
+
+    @Test
+    fun theEverythingScreenShowsWhatNeedsHimAndBackReturnsToHome() {
+        val work = FakeWorkGateway().apply {
+            approvalsScript = listOf(ApiResult.Ok(listOf(ApprovalDto("action", 4, 9, "Send a message", "post_message to Ada: running late", "send_message"))))
+            runsScript = listOf(ApiResult.Ok(listOf(RunCardDto(9, "Research suppliers", "running", stepsDone = 1, stepsTotal = 3, current = "Compare"))))
+        }
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))), work = work)
+        compose.waitForIdle()
+        compose.onNodeWithText("Everything she's doing").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("NEEDS YOU").assertIsDisplayed()
+        compose.onNodeWithText("post_message to Ada: running late").assertIsDisplayed()
+        compose.onNodeWithText("Research suppliers").assertIsDisplayed()
+        compose.onNodeWithText("Approve").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("action" to true), work.decisions.map { it.first.kind to it.second })
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("#general").assertIsDisplayed()
+    }
+
+    @Test
+    fun startingATaskFromHomeOpensItsPlanAndGoingAheadAsksTheServer() {
+        val work = FakeWorkGateway().apply {
+            startResult = ApiResult.Ok(StartRunResponse(12))
+            runScript = listOf(ApiResult.Ok(detail("waiting_approval", planReview = true, canChange = true)))
+        }
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))), work = work)
+        compose.waitForIdle()
+        compose.onNodeWithText("New task").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("What should she get done?").performTextInput("Sort the invoices")
+        compose.onNodeWithText("Start").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("Sort the invoices" to true), work.started)
+        compose.onNodeWithText("THE PLAN, WAITING FOR YOU").assertIsDisplayed()
+        compose.onNodeWithText("Go ahead").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(12L), work.goAheads)
+    }
+
+    @Test
+    fun aChatReplyThatStartedATaskShowsItsChipAndTheChipOpensTheTask() {
+        val gateway = FakeGateway(homeScript = listOf(ApiResult.Ok(home)))
+        gateway.pages["general"] = mutableListOf(MessageDto(1, "assistant", null, "I have started that for you.", 1, runId = 12))
+        val work = FakeWorkGateway().apply {
+            runsScript = listOf(ApiResult.Ok(listOf(RunCardDto(12, "Sort the invoices", "running"))))
+            runScript = listOf(ApiResult.Ok(detail("running")))
+        }
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), gateway, work = work)
+        compose.waitForIdle()
+        compose.onNodeWithText("Chat").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Task #12 · Working").assertIsDisplayed()
+        compose.onNodeWithText("Task #12 · Working").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pause").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Message").assertIsDisplayed()
     }
 
     @Test

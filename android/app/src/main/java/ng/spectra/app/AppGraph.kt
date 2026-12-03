@@ -14,6 +14,7 @@ import ng.spectra.app.data.SharedPreferencesStore
 import ng.spectra.app.data.SpectraApi
 import ng.spectra.app.data.SpectraGateway
 import ng.spectra.app.data.TokenStore
+import ng.spectra.app.data.WorkRepository
 import ng.spectra.app.ui.ChatTarget
 import ng.spectra.app.ui.UiGraph
 import ng.spectra.app.ui.chat.ChatViewModel
@@ -21,6 +22,9 @@ import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.ui.home.NewChannelViewModel
 import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.team.TeamViewModel
+import ng.spectra.app.ui.work.NewTaskViewModel
+import ng.spectra.app.ui.work.RunDetailViewModel
+import ng.spectra.app.ui.work.WorkViewModel
 import okhttp3.OkHttpClient
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
@@ -55,6 +59,20 @@ class AppGraph(context: Context) : UiGraph {
     }
     override val teamFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { TeamViewModel(api, sessions) }
+    }
+
+    private val workRepository = WorkRepository(api, { session -> api.events(session) })
+
+    override val workFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { WorkViewModel(workRepository, api, sessions) }
+    }
+
+    override fun runDetailFactory(id: Long): ViewModelProvider.Factory = viewModelFactory {
+        initializer { RunDetailViewModel(api, { session -> api.events(session) }, sessions, id) }
+    }
+
+    override val newTaskFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { NewTaskViewModel(api, sessions, prefs) }
     }
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {

@@ -6,13 +6,20 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.spectra.app.data.ChatRepository
 import ng.spectra.app.data.FakeGateway
 import ng.spectra.app.data.FakeTeamGateway
+import ng.spectra.app.data.FakeWorkGateway
 import ng.spectra.app.data.HomeRepository
+import ng.spectra.app.data.InMemoryPreferences
+import ng.spectra.app.data.Preferences
+import ng.spectra.app.data.WorkRepository
 import ng.spectra.app.data.SessionManager
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.ui.home.NewChannelViewModel
 import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.team.TeamViewModel
+import ng.spectra.app.ui.work.NewTaskViewModel
+import ng.spectra.app.ui.work.RunDetailViewModel
+import ng.spectra.app.ui.work.WorkViewModel
 
 /**
  * The same wiring as the real graph, over fakes. Each later screen adds its own fake here with a
@@ -22,11 +29,18 @@ class TestGraph(
     override val sessions: SessionManager,
     private val gateway: FakeGateway = FakeGateway(),
     private val team: FakeTeamGateway = FakeTeamGateway(),
+    private val work: FakeWorkGateway = FakeWorkGateway(),
+    private val prefs: Preferences = InMemoryPreferences(),
 ) : UiGraph {
     override val pairFactory: ViewModelProvider.Factory = viewModelFactory { initializer { PairViewModel(gateway, sessions, "Test phone") } }
     override val homeFactory: ViewModelProvider.Factory = viewModelFactory { initializer { HomeViewModel(HomeRepository(gateway), sessions) { 8 } } }
     override val newChannelFactory: ViewModelProvider.Factory = viewModelFactory { initializer { NewChannelViewModel(gateway, sessions) } }
     override val teamFactory: ViewModelProvider.Factory = viewModelFactory { initializer { TeamViewModel(team, sessions) } }
+    private val workRepository = WorkRepository(work, { session -> gateway.events(session) })
+    override val workFactory: ViewModelProvider.Factory = viewModelFactory { initializer { WorkViewModel(workRepository, work, sessions) } }
+    override fun runDetailFactory(id: Long): ViewModelProvider.Factory =
+        viewModelFactory { initializer { RunDetailViewModel(work, { session -> gateway.events(session) }, sessions, id) } }
+    override val newTaskFactory: ViewModelProvider.Factory = viewModelFactory { initializer { NewTaskViewModel(work, sessions, prefs) } }
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {
         initializer { ChatViewModel(ChatRepository(gateway), sessions, target.channelId, target.title, target.teammate, target.channelId != "general") }

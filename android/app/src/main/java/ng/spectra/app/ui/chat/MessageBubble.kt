@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import ng.spectra.app.data.ChatMessage
+import ng.spectra.app.data.RunCardDto
 import ng.spectra.app.data.Role
 import ng.spectra.app.data.SendState
 import ng.spectra.app.ui.characters.Blob
@@ -22,6 +23,7 @@ import ng.spectra.app.ui.characters.CharState
 import ng.spectra.app.ui.characters.Spectre
 import ng.spectra.app.ui.components.SText
 import ng.spectra.app.ui.components.TeammateModel
+import ng.spectra.app.ui.work.RunChip
 import ng.spectra.app.ui.components.pressable
 import ng.spectra.app.ui.components.spectraCard
 import ng.spectra.app.ui.theme.Space
@@ -33,11 +35,19 @@ private val TheirsShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, b
 
 /** Spec section 7: his bubbles in the primary colour, hers on the surface beside a small Spectra, a teammate's beside their blob and name. */
 @Composable
-fun MessageBubble(message: ChatMessage, teammate: TeammateModel?, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+fun MessageBubble(
+    message: ChatMessage,
+    teammate: TeammateModel?,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    runs: Map<Long, RunCardDto> = emptyMap(),
+    onOpenRun: (Long) -> Unit = {},
+) {
+    val chip: (@Composable () -> Unit)? = message.runId?.let { id -> { RunChip(id, runs[id], onClick = { onOpenRun(id) }) } }
     when (message.role) {
         Role.Me -> MyBubble(message, onRetry, modifier)
-        Role.Spectra -> TheirBubble(message.text, null, modifier) { Spectre(CharState.Idle, 28.dp) }
-        Role.Teammate -> TheirBubble(message.text, message.author, modifier) {
+        Role.Spectra -> TheirBubble(message.text, null, modifier, chip) { Spectre(CharState.Idle, 28.dp) }
+        Role.Teammate -> TheirBubble(message.text, message.author, modifier, chip) {
             if (teammate != null) Blob(teammate.shape, teammate.hue, teammate.name, CharState.Idle, 28.dp) else Spectre(CharState.Idle, 28.dp)
         }
     }
@@ -73,12 +83,13 @@ private fun MyBubble(message: ChatMessage, onRetry: () -> Unit, modifier: Modifi
 }
 
 @Composable
-private fun TheirBubble(text: String, author: String?, modifier: Modifier, avatar: @Composable () -> Unit) {
+private fun TheirBubble(text: String, author: String?, modifier: Modifier, chip: (@Composable () -> Unit)?, avatar: @Composable () -> Unit) {
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         avatar()
         Column(Modifier.widthIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (author != null) SText(author.uppercase(), style = Spectra.type.label, color = Spectra.colors.inkSoft)
             SText(text, Modifier.spectraCard(TheirsShape).padding(horizontal = 14.dp, vertical = 10.dp))
+            chip?.invoke()
         }
     }
 }

@@ -15,4 +15,7 @@ interface UiGraph {
     val newChannelFactory: ViewModelProvider.Factory
     fun chatFactory(target: ChatTarget): ViewModelProvider.Factory
     val teamFactory: ViewModelProvider.Factory
+    val workFactory: ViewModelProvider.Factory
+    fun runDetailFactory(id: Long): ViewModelProvider.Factory
+    val newTaskFactory: ViewModelProvider.Factory
 }

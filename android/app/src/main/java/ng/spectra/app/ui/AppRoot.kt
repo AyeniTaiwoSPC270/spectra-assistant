@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import ng.spectra.app.ui.chat.ChatScreen
@@ -33,6 +32,15 @@ import ng.spectra.app.ui.team.TeamActions
 import ng.spectra.app.ui.team.TeamScreen
 import ng.spectra.app.ui.team.TeamViewModel
 import ng.spectra.app.ui.theme.Spectra
+import ng.spectra.app.ui.work.NewTaskDialog
+import ng.spectra.app.ui.work.NewTaskViewModel
+import ng.spectra.app.ui.work.RunDetailActions
+import ng.spectra.app.ui.work.RunDetailScreen
+import ng.spectra.app.ui.work.RunDetailViewModel
+import ng.spectra.app.ui.work.WorkActions
+import ng.spectra.app.ui.work.WorkScreen
+import ng.spectra.app.ui.work.WorkUi
+import ng.spectra.app.ui.work.WorkViewModel
 
 /** Which chat is open: #general (the Chat tab) or a topic channel pushed over Home. */
 data class ChatTarget(val channelId: String, val title: String, val teammate: TeammateModel?)
@@ -68,58 +76,120 @@ fun AppRoot(graph: UiGraph) {
     }
 }
 
+/**
+ * The tabs, with three things that can be pushed over them: a topic channel's chat, the Everything
+ * screen, and one task. Back peels them off in the opposite order; tapping a tab clears them all.
+ */
 @Composable
 private fun MainShell(graph: UiGraph) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var open by rememberSaveable(stateSaver = ChatTargetSaver) { mutableStateOf<ChatTarget?>(null) }
+    var workOpen by rememberSaveable { mutableStateOf(false) }
+    var runId by rememberSaveable { mutableStateOf<Long?>(null) }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             val target = open
+            val run = runId
             when {
+                run != null -> {
+                    BackHandler { runId = null }
+                    RunDetailRoute(graph, run, onBack = { runId = null }, onOpenWork = {
+                        runId = null
+                        workOpen = true
+                    })
+                }
+                workOpen -> {
+                    BackHandler { workOpen = false }
+                    WorkRoute(graph, onBack = { workOpen = false }, onOpenRun = { runId = it })
+                }
                 target != null -> {
                     BackHandler { open = null }
-                    ChatRoute(target, graph::chatFactory, onBack = { open = null })
+                    ChatRoute(graph, target, onBack = { open = null }, onOpenRun = { runId = it })
                 }
                 tab == Tab.Home -> HomeRoute(
-                    graph.homeFactory,
-                    graph.newChannelFactory,
+                    graph,
                     onOpen = { row -> if (row.id == "general") tab = Tab.Chat else open = ChatTarget(row.id, row.name, row.teammate) },
+                    onWork = { workOpen = true },
+                    onOpenRun = { runId = it },
                 )
-                tab == Tab.Team -> TeamRoute(graph.teamFactory, onAvatar = { tab = Tab.Chat })
-                else -> ChatRoute(GeneralChat, graph::chatFactory, onBack = {})
+                tab == Tab.Team -> TeamRoute(graph, onAvatar = { tab = Tab.Chat })
+                else -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { runId = it })
             }
         }
         BottomNav(tab, onSelect = {
             open = null
+            workOpen = false
+            runId = null
             tab = it
         })
     }
 }
 
 @Composable
-private fun HomeRoute(
-    homeFactory: ViewModelProvider.Factory,
-    newChannelFactory: ViewModelProvider.Factory,
-    onOpen: (ChannelRowModel) -> Unit,
-) {
-    val vm: HomeViewModel = viewModel(factory = homeFactory)
+private fun HomeRoute(graph: UiGraph, onOpen: (ChannelRowModel) -> Unit, onWork: () -> Unit, onOpenRun: (Long) -> Unit) {
+    val vm: HomeViewModel = viewModel(factory = graph.homeFactory)
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val newChannel: NewChannelViewModel = viewModel(factory = newChannelFactory)
+    val newChannel: NewChannelViewModel = viewModel(factory = graph.newChannelFactory)
     val dialog by newChannel.state.collectAsStateWithLifecycle()
-    HomeScreen(ui, onRetry = vm::retry, onOpen = onOpen, onNewChannel = newChannel::open)
+    val newTask: NewTaskViewModel = viewModel(factory = graph.newTaskFactory)
+    val task by newTask.state.collectAsStateWithLifecycle()
+    // A task he just started opens at once, on its plan if it is waiting for his go-ahead.
+    LaunchedEffect(task.started) {
+        task.started?.let {
+            onOpenRun(it)
+            newTask.consumeStarted()
+        }
+    }
+    HomeScreen(ui, onRetry = vm::retry, onOpen = onOpen, onNewChannel = newChannel::open, onWork = onWork, onNewTask = newTask::open)
     if (dialog.open) NewChannelDialog(dialog, newChannel::onName, newChannel::choose, newChannel::create, newChannel::dismiss)
+    if (task.open) NewTaskDialog(task, newTask::onGoal, newTask::setPlansFirst, newTask::start, newTask::dismiss)
 }
 
 @Composable
-private fun ChatRoute(target: ChatTarget, chatFactory: (ChatTarget) -> ViewModelProvider.Factory, onBack: () -> Unit) {
-    val vm: ChatViewModel = viewModel(key = "chat:${target.channelId}", factory = chatFactory(target))
+private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, onOpenRun: (Long) -> Unit) {
+    val vm: ChatViewModel = viewModel(key = "chat:${target.channelId}", factory = graph.chatFactory(target))
     val ui by vm.ui.collectAsStateWithLifecycle()
-    ChatScreen(ui, onText = vm::onText, onSend = vm::send, onStop = vm::stop, onRetry = vm::retry, onBack = onBack)
+    // The state of each task a reply started, so its chip is not just a number.
+    val work: WorkViewModel = viewModel(factory = graph.workFactory)
+    val workUi by work.ui.collectAsStateWithLifecycle()
+    val runs = (workUi as? WorkUi.Ready)?.all.orEmpty()
+    ChatScreen(ui, onText = vm::onText, onSend = vm::send, onStop = vm::stop, onRetry = vm::retry, onBack = onBack, runs = runs, onOpenRun = onOpenRun)
 }
 
 @Composable
-private fun TeamRoute(factory: ViewModelProvider.Factory, onAvatar: () -> Unit) {
-    val vm: TeamViewModel = viewModel(factory = factory)
+private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> Unit) {
+    val vm: WorkViewModel = viewModel(factory = graph.workFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    WorkScreen(ui, WorkActions(onBack, onOpenRun, vm::approve, vm::reject, vm::refresh, vm::dismissError))
+}
+
+@Composable
+private fun RunDetailRoute(graph: UiGraph, id: Long, onBack: () -> Unit, onOpenWork: () -> Unit) {
+    val vm: RunDetailViewModel = viewModel(key = "run:$id", factory = graph.runDetailFactory(id))
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    RunDetailScreen(
+        ui,
+        RunDetailActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onGoAhead = vm::goAhead,
+            onOpenChange = vm::openChange,
+            onCloseChange = vm::closeChange,
+            onNote = vm::onNote,
+            onChange = vm::change,
+            onPause = vm::pause,
+            onResume = vm::resume,
+            onAskStop = vm::askStop,
+            onCancelStop = vm::cancelStop,
+            onConfirmStop = vm::confirmStop,
+            onOpenWork = onOpenWork,
+        ),
+    )
+}
+
+@Composable
+private fun TeamRoute(graph: UiGraph, onAvatar: () -> Unit) {
+    val vm: TeamViewModel = viewModel(factory = graph.teamFactory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     // Opening the tab looks at the team again, so a teammate made in chat is there when he arrives.
     LaunchedEffect(Unit) { vm.load() }

@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ng.spectra.app.data.FailureKind
+import ng.spectra.app.data.RunCardDto
 import ng.spectra.app.ui.Lines
 import ng.spectra.app.ui.characters.CharState
 import ng.spectra.app.ui.characters.Silhouettes
@@ -58,6 +59,8 @@ fun ChatScreen(
     onRetry: (String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    runs: Map<Long, RunCardDto> = emptyMap(),
+    onOpenRun: (Long) -> Unit = {},
 ) {
     Column(modifier.fillMaxSize().background(Spectra.colors.ground).statusBarsPadding().imePadding()) {
         SpectrumBar()
@@ -76,7 +79,7 @@ fun ChatScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(ui.messages.asReversed(), key = { it.key }) { message ->
-                        MessageBubble(message, ui.teammate, onRetry = { onRetry(message.key) })
+                        MessageBubble(message, ui.teammate, onRetry = { onRetry(message.key) }, runs = runs, onOpenRun = onOpenRun)
                     }
                 }
             }

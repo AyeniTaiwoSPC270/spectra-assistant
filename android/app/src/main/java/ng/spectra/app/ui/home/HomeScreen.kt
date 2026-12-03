@@ -38,6 +38,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onOpen: (ChannelRowModel) -> Unit = {},
     onNewChannel: () -> Unit = {},
+    onWork: () -> Unit = {},
+    onNewTask: () -> Unit = {},
 ) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
@@ -56,14 +58,14 @@ fun HomeScreen(
                 modifier = Modifier.align(Alignment.Center),
                 state = CharState.Oops,
             ) { SpectraButton("Try again", onRetry) }
-            is HomeUi.Ready -> ReadyContent(ui, onOpen, onNewChannel)
+            is HomeUi.Ready -> ReadyContent(ui, onOpen, onNewChannel, onWork, onNewTask)
         }
         SpectrumBar(Modifier.align(Alignment.TopCenter))
     }
 }
 
 @Composable
-private fun ReadyContent(ui: HomeUi.Ready, onOpen: (ChannelRowModel) -> Unit, onNewChannel: () -> Unit) {
+private fun ReadyContent(ui: HomeUi.Ready, onOpen: (ChannelRowModel) -> Unit, onNewChannel: () -> Unit, onWork: () -> Unit, onNewTask: () -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize().statusBarsPadding(),
         contentPadding = PaddingValues(start = Space.gutter, end = Space.gutter, top = 24.dp, bottom = 24.dp),
@@ -71,9 +73,15 @@ private fun ReadyContent(ui: HomeUi.Ready, onOpen: (ChannelRowModel) -> Unit, on
     ) {
         item { Hero(ui) }
         item { TodayStrip(ui.needsYou, ui.running, ui.done) }
+        item { SpectraButton("Everything she's doing", onWork, Modifier.fillMaxWidth(), ButtonKind.Secondary) }
         item { SText("CHANNELS", Modifier.padding(start = 4.dp, top = 4.dp), style = Spectra.type.label, color = Spectra.colors.inkSoft) }
         items(ui.channels, key = { it.id }) { row -> ChannelRow(row, onClick = { onOpen(row) }) }
-        item { SpectraButton("New channel", onNewChannel, Modifier.fillMaxWidth(), ButtonKind.Secondary) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SpectraButton("New channel", onNewChannel, Modifier.weight(1f), ButtonKind.Secondary)
+                SpectraButton("New task", onNewTask, Modifier.weight(1f))
+            }
+        }
         if (ui.offline) item { OfflineNote() }
     }
 }
