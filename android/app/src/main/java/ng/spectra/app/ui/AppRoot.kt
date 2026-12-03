@@ -205,6 +205,8 @@ private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, on
     LaunchedEffect(voice) {
         voice.transcripts.collect { words -> vm.onText(if (latest.composer.isBlank()) words else latest.composer.trimEnd() + " " + words) }
     }
+    // A reply that arrives while this chat is open is read aloud when the owner has switched that on.
+    LaunchedEffect(ui.messages, ui.loading) { voice.onMessages(ui.messages, loaded = !ui.loading) }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { voice.leave() }
     DisposableEffect(voice) { onDispose { voice.leave() } }
     ChatScreen(

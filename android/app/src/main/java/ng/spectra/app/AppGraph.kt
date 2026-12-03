@@ -123,6 +123,7 @@ class AppGraph(context: Context) : UiGraph {
                 api,
                 sessions,
                 TapRecorder(appContext),
+                MediaSpeaker(appContext),
                 liveFactory = { scope ->
                     VoiceSession(scope, LiveSource(), api, GatewayChatPort(api, { sessions.session.value }), MediaSpeaker(appContext), { sessions.session.value }, channelId)
                 },

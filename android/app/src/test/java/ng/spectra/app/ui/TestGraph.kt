@@ -14,6 +14,7 @@ import ng.spectra.app.data.InMemoryPreferences
 import ng.spectra.app.data.Preferences
 import ng.spectra.app.data.WorkRepository
 import ng.spectra.app.data.SessionManager
+import ng.spectra.app.data.SpokenAudio
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.phone.PhoneActivityLog
@@ -29,6 +30,13 @@ import ng.spectra.app.ui.work.NewTaskViewModel
 import ng.spectra.app.ui.work.RunDetailViewModel
 import ng.spectra.app.ui.work.WorkViewModel
 import ng.spectra.app.voice.FakeClipRecorder
+import ng.spectra.app.voice.Speaker
+
+/** A speaker that plays nothing, for tests that do not look at reading aloud. */
+private object SilentSpeaker : Speaker {
+    override suspend fun speak(audio: SpokenAudio) = Unit
+    override fun stop() = Unit
+}
 
 /**
  * The same wiring as the real graph, over fakes. Each later screen adds its own fake here with a
@@ -59,7 +67,7 @@ class TestGraph(
     override val memoryFactory: ViewModelProvider.Factory = viewModelFactory { initializer { MemoryViewModel(memory, sessions) } }
 
     override fun voiceFactory(channelId: String): ViewModelProvider.Factory = viewModelFactory {
-        initializer { VoiceInputViewModel(prefs, FakeVoiceGateway(), sessions, FakeClipRecorder(), liveFactory = { error("live voice is not used in this test") }) }
+        initializer { VoiceInputViewModel(prefs, FakeVoiceGateway(), sessions, FakeClipRecorder(), SilentSpeaker, liveFactory = { error("live voice is not used in this test") }) }
     }
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {

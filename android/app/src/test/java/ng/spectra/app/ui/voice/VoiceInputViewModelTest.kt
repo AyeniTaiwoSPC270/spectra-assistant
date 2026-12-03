@@ -10,6 +10,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import ng.spectra.app.MainDispatcherRule
 import ng.spectra.app.data.ApiResult
+import ng.spectra.app.data.SendState
+import ng.spectra.app.data.Role
+import ng.spectra.app.data.ChatMessage
 import ng.spectra.app.data.FailureKind
 import ng.spectra.app.data.FakeVoiceGateway
 import ng.spectra.app.data.InMemoryPreferences
@@ -66,7 +69,8 @@ class VoiceInputViewModelTest {
         recorder: FakeClipRecorder = FakeClipRecorder(),
         sessions: SessionManager = sessions(),
         liveStarted: MutableList<VoiceSession> = mutableListOf(),
-    ) = VoiceInputViewModel(prefs, gateway, sessions, recorder) { scope: CoroutineScope ->
+        speaker: Speaker = NoSpeaker,
+    ) = VoiceInputViewModel(prefs, gateway, sessions, recorder, speaker) { scope: CoroutineScope ->
         VoiceSession(scope, QuietSource(), gateway, NoChat, NoSpeaker, { sessions.session.value }, "general").also { liveStarted += it }
     }
 
@@ -186,5 +190,136 @@ class VoiceInputViewModelTest {
         prefs.voiceMode = VoiceMode.Live
         vm.refreshMode()
         assertEquals(VoiceMode.Live, vm.state.value.mode)
+    }
+
+    // ---- reading her replies aloud ----
+
+    private class RecordingSpeaker : Speaker {
+        val spoken = mutableListOf<Int>()
+        var stops = 0
+        override suspend fun speak(audio: SpokenAudio) {
+            spoken += audio.bytes.size
+        }
+
+        override fun stop() {
+            stops += 1
+        }
+    }
+
+    private fun reply(key: String, text: String, role: Role = Role.Spectra, state: SendState = SendState.Sent) = ChatMessage(key, null, role, null, text, 1, state)
+
+    private class Reading(val vm: VoiceInputViewModel, val gateway: FakeVoiceGateway, val speaker: RecordingSpeaker, val prefs: InMemoryPreferences, val sessions: SessionManager)
+
+    private fun reading(on: Boolean = true, mode: VoiceMode = VoiceMode.Tap, store: InMemoryTokenStore = InMemoryTokenStore()): Reading {
+        val prefs = InMemoryPreferences().apply {
+            speakReplies = on
+            voiceMode = mode
+        }
+        val gateway = FakeVoiceGateway()
+        val speaker = RecordingSpeaker()
+        val sessions = sessions(store)
+        return Reading(vm(prefs = prefs, gateway = gateway, sessions = sessions, speaker = speaker), gateway, speaker, prefs, sessions)
+    }
+
+    private val welcome = reply("a", "Welcome back.")
+
+    @Test
+    fun aReplyThatArrivesWhileTheChatIsOpenIsReadAloudAsPlainWords() = runTest {
+        val r = reading()
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        r.vm.onMessages(listOf(welcome, reply("m", "Hi", Role.Me), reply("b", "It is **done**. See https://example.com/x")), loaded = true)
+        assertEquals(listOf("It is done. See a link"), r.gateway.said)
+        assertEquals(1, r.speaker.spoken.size)
+    }
+
+    @Test
+    fun whatWasAlreadyThereWhenTheChatOpenedIsNeverRead() = runTest {
+        val r = reading()
+        r.vm.onMessages(listOf(welcome), loaded = false)
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        assertTrue(r.gateway.said.isEmpty())
+    }
+
+    @Test
+    fun withTheSwitchOffNothingIsReadAndTurningItOnReadsOnlyWhatComesNext() = runTest {
+        val r = reading(on = false)
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        r.vm.onMessages(listOf(welcome, reply("b", "Missed while off.")), loaded = true)
+        assertTrue(r.gateway.said.isEmpty())
+        r.prefs.speakReplies = true
+        r.vm.onMessages(listOf(welcome, reply("b", "Missed while off.")), loaded = true)
+        assertTrue("what was missed is not read later", r.gateway.said.isEmpty())
+        r.vm.onMessages(listOf(welcome, reply("b", "Missed while off."), reply("c", "Now on.")), loaded = true)
+        assertEquals(listOf("Now on."), r.gateway.said)
+    }
+
+    @Test
+    fun hisOwnMessagesAndRepliesStillSendingAreNeverRead() = runTest {
+        val r = reading()
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        r.vm.onMessages(listOf(welcome, reply("m", "Remind me at nine", Role.Me), reply("s", "Typing...", state = SendState.Sending)), loaded = true)
+        assertTrue(r.gateway.said.isEmpty())
+    }
+
+    @Test
+    fun ofABurstOfRepliesOnlyTheNewestIsRead() = runTest {
+        val r = reading()
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        r.vm.onMessages(listOf(welcome, reply("b", "Scout's report.", Role.Teammate), reply("c", "And my summary.")), loaded = true)
+        assertEquals(listOf("And my summary."), r.gateway.said)
+    }
+
+    @Test
+    fun aLiveConversationReadsItsOwnRepliesSoNothingExtraIsRead() = runTest {
+        val r = reading(mode = VoiceMode.Live)
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        r.vm.onMic()
+        runCurrent()
+        assertEquals(VoiceState.Listening, r.vm.state.value.live)
+        r.vm.onMessages(listOf(welcome, reply("b", "Spoken by the live session.")), loaded = true)
+        assertTrue(r.gateway.said.isEmpty())
+        r.vm.stopLive()
+        r.vm.onMessages(listOf(welcome, reply("b", "Spoken by the live session.")), loaded = true)
+        assertTrue("and it is not read once live has stopped either", r.gateway.said.isEmpty())
+    }
+
+    @Test
+    fun tappingTheMicStopsHerFirst() = runTest {
+        val r = reading()
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        r.vm.onMessages(listOf(welcome, reply("b", "A long answer.")), loaded = true)
+        val before = r.speaker.stops
+        r.vm.onMic()
+        assertTrue(r.speaker.stops > before)
+    }
+
+    @Test
+    fun leavingStopsReadingAndNothingThatCameWhileAwayIsReadOnReturn() = runTest {
+        val r = reading()
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        val before = r.speaker.stops
+        r.vm.leave()
+        assertTrue(r.speaker.stops > before)
+        // Back on the screen: the reply that came while it was away is part of the new baseline.
+        val whileAway = reply("b", "Came while you were away.")
+        r.vm.onMessages(listOf(welcome, whileAway), loaded = true)
+        assertTrue(r.gateway.said.isEmpty())
+        r.vm.onMessages(listOf(welcome, whileAway, reply("c", "Arrives now.")), loaded = true)
+        assertEquals(listOf("Arrives now."), r.gateway.said)
+    }
+
+    @Test
+    fun aVoiceThatCannotSpeakSaysSoAndARevokedTokenSignsOut() = runTest {
+        val r = reading()
+        r.gateway.sayResult = ApiResult.Failed(FailureKind.Server, "Spoken replies are not set up on the server.")
+        r.vm.onMessages(listOf(welcome), loaded = true)
+        r.vm.onMessages(listOf(welcome, reply("b", "Hello.")), loaded = true)
+        assertEquals("Spoken replies are not set up on the server.", r.vm.state.value.message)
+        assertTrue(r.speaker.spoken.isEmpty())
+
+        r.gateway.sayResult = ApiResult.Failed(FailureKind.Unauthorized, "no")
+        r.vm.onMessages(listOf(welcome, reply("b", "Hello."), reply("c", "Hello again.")), loaded = true)
+        assertNull(r.sessions.session.value)
     }
 }

@@ -102,7 +102,12 @@ private fun VoiceSection(state: MeViewModel.State, actions: MeActions) {
             color = c.inkSoft,
         )
         SText("Live only listens while the screen is open.", style = Spectra.type.bodySmall, color = c.inkSoft)
-        SpectraSwitch("Read her replies aloud", state.speakReplies, actions.onSpeakReplies)
+        SpectraSwitch(
+            "Read her replies aloud",
+            state.speakReplies,
+            actions.onSpeakReplies,
+            description = "A reply that arrives while a chat is open is spoken. Live conversation always speaks.",
+        )
     }
 }
 
