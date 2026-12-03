@@ -38,6 +38,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Hands the camera one cache file to write a picture into, and hands another app one file she is sharing out. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- "Share to Spectra" from any app: text, links, pictures and files. -->
         <activity
             android:name=".share.ShareActivity"

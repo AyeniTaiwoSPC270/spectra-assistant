@@ -45,6 +45,8 @@ import ng.spectra.app.ui.ChatTarget
 import ng.spectra.app.ui.UiGraph
 import ng.spectra.app.ui.agent.AgentViewModel
 import ng.spectra.app.ui.apps.AppsViewModel
+import ng.spectra.app.data.AndroidAttachmentReader
+import ng.spectra.app.ui.chat.AttachViewModel
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.feed.FeedViewModel
 import ng.spectra.app.ui.library.LibraryViewModel
@@ -122,6 +124,11 @@ class AppGraph(context: Context) : UiGraph {
 
     override val newTaskFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { NewTaskViewModel(api, sessions, prefs) }
+    }
+
+    /** Something attached to a message in one chat: a picture, a file or a voice note. */
+    override fun attachFactory(channelId: String): ViewModelProvider.Factory = viewModelFactory {
+        initializer { AttachViewModel(AndroidAttachmentReader(appContext), api, sessions, channelId, TapRecorder(appContext)) }
     }
 
     /** The mic button in one chat: tap to dictate, or live conversation in that channel. */

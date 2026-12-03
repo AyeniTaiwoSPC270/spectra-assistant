@@ -7,7 +7,9 @@ import ng.spectra.app.data.ChatRepository
 import ng.spectra.app.data.FakeGateway
 import ng.spectra.app.data.FakeBriefGateway
 import ng.spectra.app.data.FakeAgentGateway
+import ng.spectra.app.data.FakeAttachmentReader
 import ng.spectra.app.data.FakeControlGateway
+import ng.spectra.app.data.FakeShareGateway
 import ng.spectra.app.data.FakeFeedGateway
 import ng.spectra.app.data.FakeLibraryGateway
 import ng.spectra.app.data.FakeRoutinesGateway
@@ -23,6 +25,7 @@ import ng.spectra.app.data.SessionManager
 import ng.spectra.app.data.SpokenAudio
 import ng.spectra.app.ui.agent.AgentViewModel
 import ng.spectra.app.ui.apps.AppsViewModel
+import ng.spectra.app.ui.chat.AttachViewModel
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.feed.FeedViewModel
 import ng.spectra.app.ui.library.LibraryViewModel
@@ -70,6 +73,8 @@ class TestGraph(
     val agent: FakeAgentGateway = FakeAgentGateway(),
     val feed: FakeFeedGateway = FakeFeedGateway(),
     val library: FakeLibraryGateway = FakeLibraryGateway(),
+    val share: FakeShareGateway = FakeShareGateway(),
+    val reader: FakeAttachmentReader = FakeAttachmentReader(),
     private val permissions: FakePermissions = FakePermissions(),
     val link: FakeLinkSwitch = FakeLinkSwitch(),
     val phoneLog: PhoneActivityLog = PhoneActivityLog(null),
@@ -95,6 +100,9 @@ class TestGraph(
     override val agentFactory: ViewModelProvider.Factory = viewModelFactory { initializer { AgentViewModel(agent, sessions) } }
     override val feedFactory: ViewModelProvider.Factory = viewModelFactory { initializer { FeedViewModel(feed, sessions) } }
     override val libraryFactory: ViewModelProvider.Factory = viewModelFactory { initializer { LibraryViewModel(library, sessions) } }
+
+    override fun attachFactory(channelId: String): ViewModelProvider.Factory =
+        viewModelFactory { initializer { AttachViewModel(reader, share, sessions, channelId, FakeClipRecorder()) } }
 
     override fun voiceFactory(channelId: String): ViewModelProvider.Factory = viewModelFactory {
         initializer { VoiceInputViewModel(prefs, FakeVoiceGateway(), sessions, FakeClipRecorder(), SilentSpeaker, liveFactory = { error("live voice is not used in this test") }) }

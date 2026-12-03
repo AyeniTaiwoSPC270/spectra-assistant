@@ -67,6 +67,8 @@ fun ChatScreen(
     voice: VoiceInputViewModel.State? = null,
     onMic: () -> Unit = {},
     onStopLive: () -> Unit = {},
+    attach: AttachUi? = null,
+    attachActions: AttachActions = AttachActions(),
 ) {
     Box(modifier.fillMaxSize().background(Spectra.colors.ground)) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
@@ -93,9 +95,10 @@ fun ChatScreen(
                 }
             }
         }
-        Composer(ui, onText, onSend, onStop, voice, onMic)
+        Composer(ui, onText, onSend, onStop, voice, onMic, attach, attachActions)
     }
     voice?.live?.let { LiveVoiceOverlay(it, onStopLive, Modifier.statusBarsPadding()) }
+    if (attach?.menuOpen == true) AttachMenu(attachActions)
     }
 }
 
@@ -131,10 +134,20 @@ private fun BackChevron() {
 private val CHEVRON = Silhouettes.parse("M15 5L8 12L15 19")
 
 @Composable
-private fun Composer(ui: ChatUi, onText: (String) -> Unit, onSend: () -> Unit, onStop: () -> Unit, voice: VoiceInputViewModel.State?, onMic: () -> Unit) {
+private fun Composer(
+    ui: ChatUi,
+    onText: (String) -> Unit,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    voice: VoiceInputViewModel.State?,
+    onMic: () -> Unit,
+    attach: AttachUi?,
+    attachActions: AttachActions,
+) {
     val c = Spectra.colors
     Column(Modifier.fillMaxWidth().background(c.ground)) {
     voice?.message?.let { SText(it, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = Spectra.type.bodySmall, color = c.inkSoft) }
+    attach?.let { AttachBar(it, attachActions, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) }
     Row(
         // The bar is the ground colour so the surface-coloured field and Stop button stand out from it.
         Modifier.fillMaxWidth().background(c.ground).navigationBarsPadding().padding(12.dp),
@@ -161,7 +174,9 @@ private fun Composer(ui: ChatUi, onText: (String) -> Unit, onSend: () -> Unit, o
         )
         voice?.let { SpectraButton(micLabel(it), onMic, kind = ButtonKind.Secondary, enabled = !it.transcribing) }
         if (ui.waiting) SpectraButton("Stop", onStop, kind = ButtonKind.Secondary)
-        SpectraButton("Send", onSend, enabled = ui.canSend)
+        // A picture or file can go with no words at all; a voice note being recorded cannot go yet.
+        val canSend = (ui.canSend || attach?.attachment != null) && attach?.sending != true && attach?.recording != true
+        SpectraButton("Send", onSend, enabled = canSend)
     }
     }
 }

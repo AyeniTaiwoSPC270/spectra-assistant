@@ -27,6 +27,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import android.net.Uri
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.core.content.FileProvider
+import ng.spectra.app.ui.chat.AttachActions
+import ng.spectra.app.ui.chat.AttachViewModel
 import ng.spectra.app.ui.chat.ChatScreen
 import ng.spectra.app.ui.chat.LocalFileSaver
 import ng.spectra.app.ui.chat.downloadSaver
@@ -73,7 +78,9 @@ import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.team.TeamActions
 import ng.spectra.app.ui.team.TeamScreen
 import ng.spectra.app.ui.team.TeamViewModel
+import ng.spectra.app.data.AttachmentTypes
 import ng.spectra.app.ui.theme.Spectra
+import java.io.File
 import ng.spectra.app.ui.voice.VoiceInputViewModel
 import ng.spectra.app.ui.work.NewTaskDialog
 import ng.spectra.app.ui.work.NewTaskViewModel
@@ -266,6 +273,21 @@ private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, on
     val voiceState by voice.state.collectAsStateWithLifecycle()
     val latest by rememberUpdatedState(ui)
     val context = LocalContext.current
+    // Something attached to a message: a picture, a file or a voice note.
+    val attachVm: AttachViewModel = viewModel(key = "attach:${target.channelId}", factory = graph.attachFactory(target.channelId))
+    val attach by attachVm.ui.collectAsStateWithLifecycle()
+    val photo = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { attachVm.pick(it.toString()) } }
+    val document = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { attachVm.pick(it.toString()) } }
+    var cameraFile by remember { mutableStateOf<File?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        val file = cameraFile
+        if (taken && file != null) attachVm.pick(Uri.fromFile(file).toString())
+    }
+    val voiceNotePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) attachVm.startVoice() else attachVm.notice("I need the microphone to record a voice note.")
+    }
+    // A message sent with something attached clears the box, as a plain one does.
+    LaunchedEffect(attach.sent) { if (attach.sent > 0) vm.onText("") }
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) voice.onMic() else voice.denied()
     }
@@ -274,12 +296,20 @@ private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, on
     }
     // A reply that arrives while this chat is open is read aloud when the owner has switched that on.
     LaunchedEffect(ui.messages, ui.loading) { voice.onMessages(ui.messages, loaded = !ui.loading) }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { voice.leave() }
-    DisposableEffect(voice) { onDispose { voice.leave() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        voice.leave()
+        attachVm.leave()
+    }
+    DisposableEffect(voice, attachVm) {
+        onDispose {
+            voice.leave()
+            attachVm.leave()
+        }
+    }
     ChatScreen(
         ui,
         onText = vm::onText,
-        onSend = vm::send,
+        onSend = { if (attach.attachment != null) attachVm.send(latest.composer) else vm.send() },
         onStop = vm::stop,
         onRetry = vm::retry,
         onBack = onBack,
@@ -288,10 +318,47 @@ private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, on
         voice = voiceState,
         onMic = {
             val allowed = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            // One microphone, one thing at a time: a voice note being recorded comes first.
+            if (attach.recording) return@ChatScreen
             // Stopping what is already running never needs the permission asked again.
             if (allowed || voiceState.recording || voiceState.live != null) voice.onMic() else microphone.launch(Manifest.permission.RECORD_AUDIO)
         },
         onStopLive = voice::stopLive,
+        attach = attach,
+        attachActions = AttachActions(
+            onOpenMenu = attachVm::openMenu,
+            onCloseMenu = attachVm::closeMenu,
+            onPhoto = {
+                attachVm.closeMenu()
+                photo.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onCamera = {
+                attachVm.closeMenu()
+                // One picture at a time, in the cache, with the last one cleared first.
+                val folder = File(context.cacheDir, "shared").also { it.mkdirs() }
+                folder.listFiles()?.forEach { it.delete() }
+                val file = File(folder, "camera-${System.currentTimeMillis()}.jpg")
+                cameraFile = file
+                camera.launch(FileProvider.getUriForFile(context, "${context.packageName}.files", file))
+            },
+            onFile = {
+                attachVm.closeMenu()
+                document.launch(AttachmentTypes.pickable)
+            },
+            onVoice = {
+                if (voiceState.recording || voiceState.live != null) {
+                    attachVm.notice("Finish what you are saying first.")
+                } else if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    attachVm.startVoice()
+                } else {
+                    attachVm.closeMenu()
+                    voiceNotePermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            onStopVoice = attachVm::stopVoice,
+            onClear = attachVm::clear,
+            onDismissError = attachVm::dismissError,
+        ),
     )
 }
 

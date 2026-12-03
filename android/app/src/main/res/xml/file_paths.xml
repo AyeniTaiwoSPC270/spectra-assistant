@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- One picture at a time from the camera, and a file made ready to share out. Cleared on each use. -->
+    <cache-path name="shared" path="shared/" />
+</paths>
