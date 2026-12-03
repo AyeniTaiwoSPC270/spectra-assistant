@@ -565,6 +565,9 @@ function fakeProvider(scripts) {
   };
 }
 
+// The runner asks for the verdict with task "plan" too, so planner calls are told apart by their prompt.
+const planCalls = (provider) => provider.calls.filter((call) => String(call.messages?.[0]?.content).startsWith("You are planning"));
+
 const planText = (count = 2) =>
   JSON.stringify({ summary: "Small steps", steps: Array.from({ length: count }, (_, i) => ({ title: `Step ${i + 1}`, instruction: `Do part ${i + 1}` })) });
 
@@ -587,7 +590,7 @@ test("a plan-review run plans, then holds for a go-ahead without starting", asyn
     assert.equal(run.plan_review, 1);
     assert.equal(run.steps.length, 2);
     assert.ok(run.steps.every((step) => step.status === "pending"));
-    assert.equal(provider.calls.filter((call) => call.task === "plan").length, 1);
+    assert.equal(planCalls(provider).length, 1);
     assert.ok(notices.some((n) => n.meta.event === "approval_required" && n.meta.kind === "plan" && n.meta.runId === created.id));
     assert.equal(notices.some((n) => /^Starting/.test(n.text)), false, "a plan waiting for a yes has not started");
   });
@@ -608,7 +611,7 @@ test("going ahead runs the plan it showed, without planning again", async () => 
     assert.equal(getRun(db, created.id).state, "queued");
     assert.equal(await manager.runOnce(created.id), true);
     assert.equal(getRun(db, created.id).state, "done");
-    assert.equal(provider.calls.filter((call) => call.task === "plan").length, 1);
+    assert.equal(planCalls(provider).length, 1);
   });
 });
 
@@ -639,7 +642,7 @@ test("changing the plan sends the note to the planner and holds the new plan too
     assert.equal(run.state, "waiting_approval");
     assert.equal(run.steps.length, 1);
     assert.equal(run.plan_revisions, 1);
-    const second = provider.calls.filter((call) => call.task === "plan")[1];
+    const second = planCalls(provider)[1];
     assert.match(second.messages[1].content, /Skip the second step/);
   });
 });
