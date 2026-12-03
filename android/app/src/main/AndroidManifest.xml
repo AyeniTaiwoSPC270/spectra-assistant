@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <!-- Bring that connection back after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Phone powers, each off until the owner switches it on: read the calendar and contacts, and put an alarm screen in front of him. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- Hear him when he taps the mic or turns on live conversation. Never in the background. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
@@ -32,6 +36,31 @@
             </intent-filter>
         </activity>
 
+        <!-- "Share to Spectra" from any app: text, links, pictures and files. -->
+        <activity
+            android:name=".share.ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Spectra"
+            android:theme="@style/Theme.Spectra.Share"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/json" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".link.LinkService"
             android:exported="false"
@@ -39,6 +68,17 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps the owner's own agent connection open so it can message them first" />
+        </service>
+
+        <!-- Feeds the in-memory list of recent notifications once he gives it notification access in settings. -->
+        <service
+            android:name=".phone.SpectraNotificationListener"
+            android:exported="true"
+            android:label="Spectra"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
         </service>
 
         <receiver

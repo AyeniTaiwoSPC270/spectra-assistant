@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.spectra.app.data.ChatRepository
 import ng.spectra.app.data.EncryptedTokenStore
 import ng.spectra.app.data.HomeRepository
+import ng.spectra.app.data.Power
 import ng.spectra.app.data.Preferences
 import ng.spectra.app.data.SessionManager
 import ng.spectra.app.data.SharedPreferencesStore
@@ -24,6 +25,22 @@ import ng.spectra.app.link.LinkService
 import ng.spectra.app.link.NoticeProcessor
 import ng.spectra.app.link.NotificationActionHandler
 import ng.spectra.app.link.Notifier
+import ng.spectra.app.phone.AlarmHandler
+import ng.spectra.app.phone.AndroidPermissions
+import ng.spectra.app.phone.AndroidScreenOpener
+import ng.spectra.app.phone.CalendarContentRows
+import ng.spectra.app.phone.CalendarHandler
+import ng.spectra.app.phone.ContactsContentRows
+import ng.spectra.app.phone.ContactsHandler
+import ng.spectra.app.phone.ForegroundTracker
+import ng.spectra.app.phone.NotificationsHandler
+import ng.spectra.app.phone.Permissions
+import ng.spectra.app.phone.PhoneActivityLog
+import ng.spectra.app.phone.PhoneLinkListener
+import ng.spectra.app.phone.PhoneNode
+import ng.spectra.app.phone.PowerGate
+import ng.spectra.app.phone.RecentNotifications
+import ng.spectra.app.phone.TextHandler
 import ng.spectra.app.ui.ChatTarget
 import ng.spectra.app.ui.UiGraph
 import ng.spectra.app.ui.chat.ChatViewModel
@@ -41,6 +58,7 @@ import ng.spectra.app.voice.MediaSpeaker
 import ng.spectra.app.voice.TapRecorder
 import ng.spectra.app.voice.VoiceSession
 import okhttp3.OkHttpClient
+import java.time.ZoneId
 import java.util.Calendar
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -122,6 +140,31 @@ class AppGraph(context: Context) : UiGraph {
 
     /** Whoever wants to hear the live connection (the phone powers, the widget). Called off the main thread. */
     val linkListeners = CopyOnWriteArrayList<LinkListener>()
+
+    // --- what she can reach on this phone ---
+
+    val permissions: Permissions = AndroidPermissions(appContext)
+    val phoneLog = PhoneActivityLog(appContext.getSharedPreferences("spectra_phone_log", Context.MODE_PRIVATE))
+    val recentNotifications = RecentNotifications()
+    val foreground = ForegroundTracker()
+    private val screens = AndroidScreenOpener(appContext, { foreground.isForeground }, notifier)
+    val powerGate = PowerGate(prefs, permissions)
+    val phoneNode = PhoneNode(
+        api,
+        powerGate,
+        mapOf(
+            Power.Calendar to CalendarHandler(CalendarContentRows(appContext), ZoneId.systemDefault(), System::currentTimeMillis),
+            Power.Contacts to ContactsHandler(ContactsContentRows(appContext)),
+            Power.Notifications to NotificationsHandler(recentNotifications),
+            Power.Alarms to AlarmHandler(screens),
+            Power.Texts to TextHandler(screens),
+        ),
+        phoneLog,
+    )
+
+    init {
+        linkListeners.add(PhoneLinkListener(phoneNode))
+    }
 
     val link = LinkController(
         sessions,

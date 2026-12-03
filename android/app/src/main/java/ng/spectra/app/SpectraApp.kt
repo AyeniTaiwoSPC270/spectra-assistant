@@ -9,5 +9,6 @@ class SpectraApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        registerActivityLifecycleCallbacks(graph.foreground)
     }
 }

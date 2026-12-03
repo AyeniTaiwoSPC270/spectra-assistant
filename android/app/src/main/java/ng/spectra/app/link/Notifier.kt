@@ -35,6 +35,24 @@ class Notifier(private val context: Context) : NoticeSink {
 
     fun cancel(notificationId: Int) = manager.cancel(notificationId)
 
+    /** A screen she wants in front of him (an alarm, a text) that Android will not let a background service open: tapping this opens it. */
+    fun offer(title: String, text: String, intent: Intent) {
+        ensureChannels()
+        val id = OFFER_BASE + (offers++ % 100)
+        manager.notify(
+            id,
+            Notification.Builder(context, NotifyChannel.Needs.id)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setContentIntent(PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
+                .setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion(NotifyChannel.Needs))
+                .build(),
+        )
+    }
+
     /** An approve or reject that was ambiguous replaces the notification with a plain pointer, rather than guessing. */
     fun showNeedsChoice(notificationId: Int) {
         ensureChannels()
@@ -112,8 +130,11 @@ class Notifier(private val context: Context) : NoticeSink {
     private fun openIntent(requestCode: Int, request: LaunchRequest): PendingIntent =
         PendingIntent.getActivity(context, requestCode, LaunchRequest.intentFor(context, request), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+    private var offers = 0
+
     companion object {
         const val LINK_CHANNEL = "link"
         const val LINK_NOTIFICATION_ID = 1
+        private const val OFFER_BASE = 900_000
     }
 }
