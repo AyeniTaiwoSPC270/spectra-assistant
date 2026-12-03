@@ -18,9 +18,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
@@ -33,6 +33,7 @@ import ng.spectra.app.ui.chat.downloadSaver
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.components.BottomNav
 import ng.spectra.app.ui.components.ChannelRowModel
+import ng.spectra.app.ui.components.EmptyState
 import ng.spectra.app.ui.components.Tab
 import ng.spectra.app.ui.components.TeammateModel
 import ng.spectra.app.ui.home.HomeScreen
@@ -65,20 +66,6 @@ data class ChatTarget(val channelId: String, val title: String, val teammate: Te
 
 val GeneralChat = ChatTarget("general", "#general", null)
 
-private val ChatTargetSaver = listSaver<ChatTarget?, Any>(
-    save = { target ->
-        if (target == null) emptyList() else listOf(target.channelId, target.title, target.teammate?.name ?: "", target.teammate?.shape ?: 0, target.teammate?.hue ?: 0)
-    },
-    restore = { saved ->
-        if (saved.isEmpty()) null
-        else ChatTarget(
-            saved[0] as String,
-            saved[1] as String,
-            (saved[2] as String).takeIf { it.isNotEmpty() }?.let { TeammateModel(it, saved[3] as Int, saved[4] as Int) },
-        )
-    },
-)
-
 /** Pair until there is a session, then the tabs. Removing the session (a revoked token) lands back on Pair. */
 @Composable
 fun AppRoot(graph: UiGraph, launch: LaunchRequest? = null, onLaunchHandled: () -> Unit = {}) {
@@ -99,86 +86,86 @@ fun AppRoot(graph: UiGraph, launch: LaunchRequest? = null, onLaunchHandled: () -
 }
 
 /**
- * The tabs, with three things that can be pushed over them: a topic channel's chat, the Everything
- * screen, and one task. Back peels them off in the opposite order; tapping a tab clears them all.
+ * The tabs, with one screen that can be pushed over them (see [Overlay]). Back peels it off; tapping a
+ * tab clears it. A task opened from Everything or from a chat goes back to that screen.
  */
 @Composable
 private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-    var open by rememberSaveable(stateSaver = ChatTargetSaver) { mutableStateOf<ChatTarget?>(null) }
-    var workOpen by rememberSaveable { mutableStateOf(false) }
-    var runId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var memoryOpen by rememberSaveable { mutableStateOf(false) }
-    var phoneLogOpen by rememberSaveable { mutableStateOf(false) }
-    var briefOpen by rememberSaveable { mutableStateOf(false) }
-    // A way in from outside (a notification, the widget, the tile): peel everything off, then show what it asked for.
+    var overlay by rememberSaveable(stateSaver = OverlaySaver) { mutableStateOf<Overlay?>(null) }
+    // A way in from outside (a notification, the widget, the tile): peel the overlay off, then show what it asked for.
     LaunchedEffect(launch) {
         if (launch == null) return@LaunchedEffect
-        open = null
-        workOpen = false
-        runId = null
-        memoryOpen = false
-        phoneLogOpen = false
-        briefOpen = false
+        overlay = null
         when (launch) {
-            LaunchRequest.Work -> workOpen = true
-            is LaunchRequest.Run -> runId = launch.id
+            LaunchRequest.Work -> overlay = Overlay.Work
+            is LaunchRequest.Run -> overlay = Overlay.Run(launch.id)
             LaunchRequest.Ask -> tab = Tab.Chat
         }
         onLaunchHandled()
     }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            val target = open
-            val run = runId
-            when {
-                run != null -> {
-                    BackHandler { runId = null }
-                    RunDetailRoute(graph, run, onBack = { runId = null }, onOpenWork = {
-                        runId = null
-                        workOpen = true
-                    })
+            when (val current = overlay) {
+                is Overlay.Run -> {
+                    BackHandler { overlay = current.back }
+                    RunDetailRoute(graph, current.id, onBack = { overlay = current.back }, onOpenWork = { overlay = Overlay.Work })
                 }
-                workOpen -> {
-                    BackHandler { workOpen = false }
-                    WorkRoute(graph, onBack = { workOpen = false }, onOpenRun = { runId = it })
+                Overlay.Work -> {
+                    BackHandler { overlay = null }
+                    WorkRoute(graph, onBack = { overlay = null }, onOpenRun = { overlay = Overlay.Run(it, back = Overlay.Work) })
                 }
-                briefOpen -> {
-                    BackHandler { briefOpen = false }
-                    BriefRoute(graph, onBack = { briefOpen = false })
+                Overlay.Brief -> {
+                    BackHandler { overlay = null }
+                    BriefRoute(graph, onBack = { overlay = null })
                 }
-                memoryOpen -> {
-                    BackHandler { memoryOpen = false }
-                    MemoryRoute(graph, onBack = { memoryOpen = false })
+                Overlay.Memory -> {
+                    BackHandler { overlay = null }
+                    MemoryRoute(graph, onBack = { overlay = null })
                 }
-                phoneLogOpen -> {
-                    BackHandler { phoneLogOpen = false }
-                    PhoneLogRoute(graph, onBack = { phoneLogOpen = false })
+                Overlay.PhoneLog -> {
+                    BackHandler { overlay = null }
+                    PhoneLogRoute(graph, onBack = { overlay = null })
                 }
-                target != null -> {
-                    BackHandler { open = null }
-                    ChatRoute(graph, target, onBack = { open = null }, onOpenRun = { runId = it })
+                is Overlay.Chat -> {
+                    BackHandler { overlay = null }
+                    ChatRoute(graph, current.target, onBack = { overlay = null }, onOpenRun = { overlay = Overlay.Run(it, back = current) })
                 }
-                tab == Tab.Home -> HomeRoute(
-                    graph,
-                    onOpen = { row -> if (row.id == "general") tab = Tab.Chat else open = ChatTarget(row.id, row.name, row.teammate) },
-                    onWork = { workOpen = true },
-                    onOpenRun = { runId = it },
-                )
-                tab == Tab.Team -> TeamRoute(graph, onAvatar = { tab = Tab.Chat })
-                tab == Tab.Me -> MeRoute(graph, onAvatar = { tab = Tab.Chat }, onOpenMemory = { memoryOpen = true }, onOpenPhoneLog = { phoneLogOpen = true }, onOpenBrief = { briefOpen = true })
-                else -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { runId = it })
+                // Each of these is filled in by its own task; until then the screen says so and Back works.
+                Overlay.Control, Overlay.Apps, Overlay.Library, Overlay.Feed, Overlay.Computer, Overlay.Routines, Overlay.Agent -> {
+                    BackHandler { overlay = null }
+                    ComingSoon(current)
+                }
+                null -> when (tab) {
+                    Tab.Home -> HomeRoute(
+                        graph,
+                        onOpen = { row -> if (row.id == "general") tab = Tab.Chat else overlay = Overlay.Chat(ChatTarget(row.id, row.name, row.teammate)) },
+                        onWork = { overlay = Overlay.Work },
+                        onOpenRun = { overlay = Overlay.Run(it) },
+                    )
+                    Tab.Team -> TeamRoute(graph, onAvatar = { tab = Tab.Chat })
+                    Tab.Me -> MeRoute(
+                        graph,
+                        onAvatar = { tab = Tab.Chat },
+                        onOpenMemory = { overlay = Overlay.Memory },
+                        onOpenPhoneLog = { overlay = Overlay.PhoneLog },
+                        onOpenBrief = { overlay = Overlay.Brief },
+                    )
+                    else -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { overlay = Overlay.Run(it) })
+                }
             }
         }
         BottomNav(tab, onSelect = {
-            open = null
-            workOpen = false
-            runId = null
-            memoryOpen = false
-            phoneLogOpen = false
-            briefOpen = false
+            overlay = null
             tab = it
         })
+    }
+}
+
+@Composable
+private fun ComingSoon(overlay: Overlay) {
+    Box(Modifier.fillMaxSize().background(Spectra.colors.ground), contentAlignment = Alignment.Center) {
+        EmptyState("Soon", "This part of the app is on its way (${overlay::class.simpleName}).")
     }
 }
 
