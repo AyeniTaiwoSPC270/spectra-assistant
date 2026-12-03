@@ -21,4 +21,5 @@ interface UiGraph {
     fun voiceFactory(channelId: String): ViewModelProvider.Factory
     val meFactory: ViewModelProvider.Factory
     val memoryFactory: ViewModelProvider.Factory
+    val briefFactory: ViewModelProvider.Factory
 }

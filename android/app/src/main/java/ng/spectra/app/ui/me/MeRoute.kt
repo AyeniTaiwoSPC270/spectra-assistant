@@ -46,7 +46,7 @@ private fun memoryLine(ui: MemoryUi): String = when {
 
 /** The Me tab. It carries out what only an Activity can: asking for a permission, or sending him to a settings page. */
 @Composable
-fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOpenPhoneLog: () -> Unit) {
+fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOpenPhoneLog: () -> Unit, onOpenBrief: () -> Unit = {}) {
     val vm: MeViewModel = viewModel(factory = graph.meFactory)
     val state by vm.state.collectAsStateWithLifecycle()
     val memory: MemoryViewModel = viewModel(factory = graph.memoryFactory)
@@ -99,6 +99,7 @@ fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOp
             onFix = vm::fix,
             onOpenPhoneLog = onOpenPhoneLog,
             onOpenMemory = onOpenMemory,
+            onOpenBrief = onOpenBrief,
             onAskUnpair = vm::askUnpair,
             onCancelUnpair = vm::cancelUnpair,
             onConfirmUnpair = vm::confirmUnpair,
@@ -126,6 +127,14 @@ fun MemoryRoute(graph: UiGraph, onBack: () -> Unit) {
             onCancel = vm::cancel,
         ),
     )
+}
+
+@Composable
+fun BriefRoute(graph: UiGraph, onBack: () -> Unit) {
+    val vm: BriefViewModel = viewModel(factory = graph.briefFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    BriefScreen(ui, BriefActions(onBack = onBack, onRetry = vm::retry, onMute = vm::mute, onUnmute = vm::unmute))
 }
 
 @Composable

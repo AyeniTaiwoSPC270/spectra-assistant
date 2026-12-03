@@ -45,6 +45,7 @@ data class MeActions(
     val onFix: (Power) -> Unit = {},
     val onOpenPhoneLog: () -> Unit = {},
     val onOpenMemory: () -> Unit = {},
+    val onOpenBrief: () -> Unit = {},
     val onAskUnpair: () -> Unit = {},
     val onCancelUnpair: () -> Unit = {},
     val onConfirmUnpair: () -> Unit = {},
@@ -92,6 +93,10 @@ fun MeScreen(state: MeViewModel.State, memoryLine: String, actions: MeActions, m
                     )
                 }
                 PowersSection(state, actions)
+                Section("Morning brief") {
+                    SText("At 7:30 each morning: what ran overnight, what is on today, your inbox and what is waiting on you. Read only.")
+                    TextAction("See today's brief and mute things", actions.onOpenBrief)
+                }
                 Section("Memory") {
                     SText(memoryLine)
                     TextAction("See what she remembers", actions.onOpenMemory)

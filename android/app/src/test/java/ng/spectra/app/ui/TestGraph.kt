@@ -5,6 +5,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.spectra.app.data.ChatRepository
 import ng.spectra.app.data.FakeGateway
+import ng.spectra.app.data.FakeBriefGateway
 import ng.spectra.app.data.FakeMemoryGateway
 import ng.spectra.app.data.FakeTeamGateway
 import ng.spectra.app.data.FakeVoiceGateway
@@ -19,6 +20,7 @@ import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.phone.PhoneActivityLog
 import ng.spectra.app.ui.home.NewChannelViewModel
+import ng.spectra.app.ui.me.BriefViewModel
 import ng.spectra.app.ui.me.FakeLinkSwitch
 import ng.spectra.app.ui.me.FakePermissions
 import ng.spectra.app.ui.me.MeViewModel
@@ -49,6 +51,7 @@ class TestGraph(
     private val work: FakeWorkGateway = FakeWorkGateway(),
     private val prefs: Preferences = InMemoryPreferences(),
     private val memory: FakeMemoryGateway = FakeMemoryGateway(),
+    private val brief: FakeBriefGateway = FakeBriefGateway(),
     private val permissions: FakePermissions = FakePermissions(),
     val link: FakeLinkSwitch = FakeLinkSwitch(),
     val phoneLog: PhoneActivityLog = PhoneActivityLog(null),
@@ -65,6 +68,7 @@ class TestGraph(
 
     override val meFactory: ViewModelProvider.Factory = viewModelFactory { initializer { MeViewModel(prefs, sessions, permissions, phoneLog, link) { true } } }
     override val memoryFactory: ViewModelProvider.Factory = viewModelFactory { initializer { MemoryViewModel(memory, sessions) } }
+    override val briefFactory: ViewModelProvider.Factory = viewModelFactory { initializer { BriefViewModel(brief, sessions) } }
 
     override fun voiceFactory(channelId: String): ViewModelProvider.Factory = viewModelFactory {
         initializer { VoiceInputViewModel(prefs, FakeVoiceGateway(), sessions, FakeClipRecorder(), SilentSpeaker, liveFactory = { error("live voice is not used in this test") }) }

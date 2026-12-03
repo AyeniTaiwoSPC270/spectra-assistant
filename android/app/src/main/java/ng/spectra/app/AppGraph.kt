@@ -46,6 +46,7 @@ import ng.spectra.app.ui.UiGraph
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.home.HomeViewModel
 import ng.spectra.app.ui.home.NewChannelViewModel
+import ng.spectra.app.ui.me.BriefViewModel
 import ng.spectra.app.ui.me.MeViewModel
 import ng.spectra.app.ui.me.MemoryViewModel
 import ng.spectra.app.ui.pair.PairViewModel
@@ -199,6 +200,10 @@ class AppGraph(context: Context) : UiGraph {
 
     override val memoryFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { MemoryViewModel(api, sessions) }
+    }
+
+    override val briefFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { BriefViewModel(api, sessions) }
     }
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {

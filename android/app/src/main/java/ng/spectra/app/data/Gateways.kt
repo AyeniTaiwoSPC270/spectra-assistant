@@ -43,6 +43,13 @@ interface MemoryGateway {
     suspend fun forgetLesson(session: Session, id: Long): ApiResult<Unit>
 }
 
+interface BriefGateway {
+    suspend fun brief(session: Session): ApiResult<BriefDto>
+
+    /** Mute or bring back a source ("from:ada@x.com", "event:standup", "task:12"). */
+    suspend fun setMuted(session: Session, key: String, mute: Boolean): ApiResult<Unit>
+}
+
 class SpokenAudio(val bytes: ByteArray, val extension: String)
 
 interface VoiceGateway {

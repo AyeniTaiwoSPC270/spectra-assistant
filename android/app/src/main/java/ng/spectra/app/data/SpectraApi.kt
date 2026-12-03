@@ -51,7 +51,7 @@ interface SpectraGateway {
 class SpectraApi(
     private val http: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
-) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, VoiceGateway, ShareGateway, PhoneGateway {
+) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, BriefGateway, VoiceGateway, ShareGateway, PhoneGateway {
     /** The live stream never times out on reads; the server sends a keep-alive every 25 seconds. */
     private val streamClient = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
 
@@ -193,6 +193,13 @@ class SpectraApi(
         }
 
     override suspend fun forgetLesson(session: Session, id: Long): ApiResult<Unit> = unit(session, "DELETE", "/api/app/memory/lessons/$id")
+
+    // --- the morning brief ---
+
+    override suspend fun brief(session: Session): ApiResult<BriefDto> = read(session, "/api/app/brief", BriefDto.serializer())
+
+    override suspend fun setMuted(session: Session, key: String, mute: Boolean): ApiResult<Unit> =
+        unit(session, "POST", "/api/app/brief/${if (mute) "mute" else "unmute"}", writer.encodeToString(MuteRequest.serializer(), MuteRequest(key)))
 
     // --- voice ---
 
