@@ -27,6 +27,8 @@ fun SpectraTextField(
     placeholder: String = "",
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     enabled: Boolean = true,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
 ) {
     val c = Spectra.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -35,7 +37,8 @@ fun SpectraTextField(
             value = value,
             onValueChange = onValueChange,
             enabled = enabled,
-            singleLine = true,
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else minLines,
             keyboardOptions = keyboardOptions,
             textStyle = Spectra.type.body.copy(color = c.ink),
             cursorBrush = SolidColor(c.primary),

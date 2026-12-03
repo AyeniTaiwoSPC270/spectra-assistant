@@ -5,15 +5,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
 import ng.spectra.app.data.ApiResult
 import ng.spectra.app.data.BadgeDto
 import ng.spectra.app.data.ChannelDto
 import ng.spectra.app.data.FailureKind
 import ng.spectra.app.data.FakeGateway
-import ng.spectra.app.data.HomeRepository
 import ng.spectra.app.data.HomeResponse
 import ng.spectra.app.data.InMemoryTokenStore
 import ng.spectra.app.data.Session
@@ -21,16 +17,14 @@ import ng.spectra.app.data.SessionManager
 import ng.spectra.app.data.SpectraSummary
 import ng.spectra.app.data.TodaySummary
 import ng.spectra.app.ui.characters.LocalCharacterClock
-import ng.spectra.app.ui.home.HomeViewModel
-import ng.spectra.app.ui.pair.PairViewModel
 import ng.spectra.app.ui.theme.SpectraTheme
 import androidx.compose.ui.test.onNodeWithContentDescription
-import ng.spectra.app.data.ChatRepository
+import ng.spectra.app.data.FakeTeamGateway
 import ng.spectra.app.data.LookDto
+import ng.spectra.app.data.TeamResponse
+import ng.spectra.app.data.TeammateFullDto
 import ng.spectra.app.data.MessageDto
 import ng.spectra.app.data.TeammateDto
-import ng.spectra.app.ui.chat.ChatViewModel
-import ng.spectra.app.ui.home.NewChannelViewModel
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -52,17 +46,11 @@ class AppRootTest {
         listOf(ChannelDto("general", "#general", null, "Say hello whenever you like.", BadgeDto("needs", "Needs you"), "needs")),
     )
 
-    private fun start(sessions: SessionManager, gateway: FakeGateway) {
-        val pairFactory: ViewModelProvider.Factory = viewModelFactory { initializer { PairViewModel(gateway, sessions, "Test phone") } }
-        val homeFactory: ViewModelProvider.Factory = viewModelFactory { initializer { HomeViewModel(HomeRepository(gateway), sessions) { 8 } } }
-        val newChannelFactory: ViewModelProvider.Factory = viewModelFactory { initializer { NewChannelViewModel(gateway, sessions) } }
-        val chatFactory: (ChatTarget) -> ViewModelProvider.Factory = { target ->
-            viewModelFactory { initializer { ChatViewModel(ChatRepository(gateway), sessions, target.channelId, target.title, target.teammate, target.channelId != "general") } }
-        }
+    private fun start(sessions: SessionManager, gateway: FakeGateway, team: FakeTeamGateway = FakeTeamGateway()) {
         compose.setContent {
             CompositionLocalProvider(LocalCharacterClock provides 640f) {
                 SpectraTheme(dark = false, bundledFonts = ShotSettings.BUNDLED_FONTS) {
-                    AppRoot(sessions, pairFactory, homeFactory, newChannelFactory, chatFactory)
+                    AppRoot(TestGraph(sessions, gateway, team))
                 }
             }
         }
@@ -83,11 +71,12 @@ class AppRootTest {
     }
 
     @Test
-    fun theTeamTabSaysItIsComingAndTheChatTabIsGeneral() {
+    fun theTeamTabIsEmptyAtFirstAndTheChatTabIsGeneral() {
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
         compose.onNodeWithText("Team").performClick()
-        compose.onNodeWithText("The team room is still being painted.").assertIsDisplayed()
+        compose.waitForIdle()
+        compose.onNodeWithText("Just me for now").assertIsDisplayed()
         compose.onNodeWithText("Chat").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Message").assertIsDisplayed()
@@ -95,6 +84,32 @@ class AppRootTest {
         compose.onNodeWithText("Home").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("#general").assertIsDisplayed()
+    }
+
+    @Test
+    fun theTeamTabListsTeammatesAndTappingOneOpensItsEditor() {
+        val team = FakeTeamGateway(
+            ApiResult.Ok(
+                TeamResponse(
+                    listOf(TeammateFullDto("analyst", "Compares supplier prices.", listOf("web"), LookDto(3, 1), 1, "Found three suppliers")),
+                    8,
+                    listOf("web", "files"),
+                ),
+            ),
+        )
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))), team)
+        compose.waitForIdle()
+        compose.onNodeWithText("Team").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("analyst").assertIsDisplayed()
+        compose.onNodeWithText("Last job: Found three suppliers").assertIsDisplayed()
+        compose.onNodeWithText("analyst").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Save").assertIsDisplayed()
+        compose.onNodeWithText("Let analyst go").assertExists()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Save").assertDoesNotExist()
     }
 
     @Test

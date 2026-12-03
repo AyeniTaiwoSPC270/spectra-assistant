@@ -1,0 +1,18 @@
+package ng.spectra.app.ui
+
+import androidx.lifecycle.ViewModelProvider
+import ng.spectra.app.data.SessionManager
+
+/**
+ * Everything the screens need from the outside, in one place. [ng.spectra.app.AppGraph] is the real
+ * one; tests build a small one over fakes. A new screen adds a member here instead of widening
+ * [AppRoot]'s signature.
+ */
+interface UiGraph {
+    val sessions: SessionManager
+    val pairFactory: ViewModelProvider.Factory
+    val homeFactory: ViewModelProvider.Factory
+    val newChannelFactory: ViewModelProvider.Factory
+    fun chatFactory(target: ChatTarget): ViewModelProvider.Factory
+    val teamFactory: ViewModelProvider.Factory
+}
