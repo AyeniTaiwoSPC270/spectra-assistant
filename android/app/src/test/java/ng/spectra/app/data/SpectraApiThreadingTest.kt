@@ -49,6 +49,21 @@ class SpectraApiThreadingTest {
         assertTrue("the body was read on $readOn", readOn.none { it.startsWith("fake-main") })
     }
 
+    // The new reads: whether the answer parses is beside the point here, only where the body is read.
+    @Test
+    fun theTimelineIsReadOffTheCallersThread() {
+        val readOn = run { api, base -> api.timeline(session(base)) }
+        assertTrue("the body was never read", readOn.isNotEmpty())
+        assertTrue("the body was read on $readOn", readOn.none { it.startsWith("fake-main") })
+    }
+
+    @Test
+    fun noticesAreReadOffTheCallersThread() {
+        val readOn = run { api, base -> api.notices(session(base), 0) }
+        assertTrue("the body was never read", readOn.isNotEmpty())
+        assertTrue("the body was read on $readOn", readOn.none { it.startsWith("fake-main") })
+    }
+
     @Test
     fun pairingIsReadOffTheCallersThreadToo() {
         val readOn = run { api, base -> api.pair(base, "AAAA-BBBB", "Pixel") }

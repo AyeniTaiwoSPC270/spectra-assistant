@@ -1696,8 +1696,8 @@ interface VoiceGateway {
 }
 
 interface ShareGateway {
-    suspend fun shareText(session: Session, channel: String, text: String?, url: String?, title: String?): ApiResult<Unit>
-    suspend fun shareFile(session: Session, channel: String, name: String, mime: String, bytes: ByteArray): ApiResult<Unit>
+    suspend fun shareText(session: Session, channel: String, text: String?, url: String?, title: String?, note: String?): ApiResult<Unit>
+    suspend fun shareFile(session: Session, channel: String, name: String, mime: String, bytes: ByteArray, note: String?): ApiResult<Unit>
 }
 
 interface PhoneGateway {
@@ -1758,7 +1758,7 @@ Models (kotlinx.serialization; field names match the server shapes in Task S3, S
 @Serializable data class PhoneRequestDto(val id: Long, val capability: String, val args: JsonObject = JsonObject(emptyMap()), val createdAt: Long = 0)
 @Serializable data class PhoneRequestsResponse(val items: List<PhoneRequestDto> = emptyList())
 @Serializable data class PhoneAnswer(val status: String, val result: JsonElement? = null)
-@Serializable data class ShareTextRequest(val channel: String, val text: String? = null, val url: String? = null, val title: String? = null)
+@Serializable data class ShareTextRequest(val channel: String, val text: String? = null, val url: String? = null, val title: String? = null, val note: String? = null)
 ```
 
 In `Models.kt` change `MessageDto` to `data class MessageDto(val id: Long, val role: String, val agent: String? = null, val text: String, val ts: Long, val runId: Long? = null)`.

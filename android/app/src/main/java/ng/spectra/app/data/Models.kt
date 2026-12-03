@@ -51,7 +51,7 @@ data class BadgeDto(val kind: String, val text: String)
 data class ServerEvent(val type: String, val data: String)
 
 @Serializable
-data class MessageDto(val id: Long, val role: String, val agent: String? = null, val text: String, val ts: Long)
+data class MessageDto(val id: Long, val role: String, val agent: String? = null, val text: String, val ts: Long, val runId: Long? = null)
 
 @Serializable
 data class MessagesResponse(val items: List<MessageDto>, val hasMore: Boolean = false)
