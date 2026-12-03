@@ -78,7 +78,7 @@ Home, chat and channels, Team, Work and run detail with plan review and approval
 
 ### Agent: name, persona, memory (S10)
 
-- Her name is Spectra and stays fixed in code (`IDENTITY_LAYER` is not owner-editable). The Agent screen edits what the owner can: the **persona file** (8000 characters, each save audited with sizes only), **what she calls you** (the nickname row), and the **standing instructions** (list, add, remove through `instructions.js`). It links to Memory. Making and changing teammates stays on the Team tab.
+- Her name is Spectra and stays fixed in code (`IDENTITY_LAYER` is not owner-editable). The Agent screen edits what the owner can: the **persona file** (8000 characters, each save audited with sizes only) and the **standing instructions** (list, add, remove through `instructions.js`). It shows **what she calls you** read-only: `identity.js` says the nickname is hers to choose and a change must come from her agreeing, so the app has no way to write it (decided while building S10). It links to Memory. Making and changing teammates stays on the Team tab.
 
 ### Navigation (B0)
 
@@ -140,7 +140,6 @@ POST /routines/:id/approve | reject | enable | disable | run   -> { ok: true, ..
 DELETE /routines/:id -> { ok: true }
 GET  /agent -> { persona: { text, chars, max }, nickname: string|null, instructions: [{ id, text }] }
 PUT  /agent/persona       body { text } -> { chars }
-PUT  /agent/nickname      body { nickname } -> { nickname }
 POST /agent/instructions  body { text } -> { id }
 DELETE /agent/instructions/:id -> { ok: true }
 GET  /home    (existing) gains `paused: bool`
@@ -504,7 +503,7 @@ CREATE INDEX IF NOT EXISTS idx_feed_status ON feed_items(status, id);
 - [ ] **Step 4: Run** `node --test tests/appRoutines.test.js tests/routines.test.js` → PASS; lint.
 - [ ] **Step 5: Commit** `feat(api): routines as the phone shows them, with approve, pause, run and delete`.
 
-### Task S10: Agent: persona, nickname, instructions
+### Task S10: Agent: persona, standing instructions (the nickname is shown, not written)
 
 **Files:**
 - Create: `lib/spectra/api/appAgent.js`, `tests/appAgent.test.js`
@@ -710,7 +709,7 @@ interface AgentGateway {
 - [ ] **Step 1: Failing tests:** pending routines show "Waiting for you" with Approve and Reject; an active one shows Pause and Run now; a disabled one shows Turn on; `run(id)` on success sets `ranRun`; delete asks first; steps expand to show instructions; the trigger label and "ran N times, N worked" render; approve calls `routineAction(id, "approve")` and re-reads.
 - [ ] **Step 2: Run to fail, implement, run to pass, commit** `feat(android): Routines: saved methods you can approve, pause, run and delete`.
 
-### Task B10: Agent: her personality, what she calls you, standing instructions
+### Task B10: Agent: her personality and standing instructions (what she calls you is shown, not edited)
 
 **Files:**
 - Create: `ui/agent/AgentViewModel.kt`, `AgentScreen.kt`; tests `AgentViewModelTest.kt`, `AgentScreenTest.kt`
