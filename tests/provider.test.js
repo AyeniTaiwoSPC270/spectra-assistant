@@ -10,6 +10,7 @@ import {
   createProvider,
   NoModelConfiguredError,
   ProviderRequestError,
+  requestFreemodelCompletion,
   requestGroqCompletion,
   requestOpenRouterCompletion,
 } from "../lib/spectra/providers/index.js";
@@ -785,4 +786,43 @@ test("a Groq route whose tools alone exceed its ceiling gives up instead of free
   assert.equal(run.status, 0, run.stderr);
   // Over the ceiling even with everything cut away: the route is skipped, not retried forever.
   assert.equal(run.stdout.trim(), "null");
+});
+
+test("a route that names freemodel goes to freemodel, with the prefix removed from the model name", async () => {
+  const asked = [];
+  const provider = createProvider({
+    env: { SPECTRA_ROUTE_CHAT: "freemodel:gpt-6-luna" },
+    requestCompletion: async () => assert.fail("OpenRouter must not be used for a freemodel route"),
+    freemodelCompletion: async (request) => {
+      asked.push(request.model);
+      return { text: "Gateway answer.", toolCalls: [], model: request.model, usage: null };
+    },
+  });
+  const answer = await provider.generate({ task: "chat", messages: [{ role: "user", content: "hi" }] });
+  assert.equal(answer.text, "Gateway answer.");
+  assert.deepEqual(asked, ["gpt-6-luna"]);
+});
+
+test("freemodel is called at its OpenAI-compatible endpoint with the configured key", async () => {
+  let seen = null;
+  const result = await requestFreemodelCompletion({
+    model: "gpt-6-luna",
+    messages: [{ role: "user", content: "hello" }],
+    env: { FREEMODEL_API_KEY: "fm_test", FREEMODEL_BASE_URL: "https://freemodel.test/v1/" },
+    fetchImpl: async (url, init) => {
+      seen = { url, headers: init.headers, body: JSON.parse(init.body) };
+      return new Response(
+        JSON.stringify({
+          model: "gpt-6-luna",
+          choices: [{ message: { role: "assistant", content: "Hi there." } }],
+          usage: { total_tokens: 4 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    },
+  });
+  assert.equal(seen.url, "https://freemodel.test/v1/chat/completions");
+  assert.equal(seen.headers.Authorization, "Bearer fm_test");
+  assert.equal(seen.body.model, "gpt-6-luna");
+  assert.equal(result.text, "Hi there.");
 });
