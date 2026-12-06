@@ -56,7 +56,7 @@ test("a query ranks overlap above recency and returns nothing below the floor", 
     tick(86_400_000);
     memory.add({ repo: "/r", text: "the cli entry point is bin/spectra-code.js" });
     const found = memory.list({ repo: "/r", query: "where do auth tokens refresh" });
-    assert.equal(found[0].text, "auth tokens refresh are in lib/auth.js".replace(" are", ""));
+    assert.equal(found[0].text, "auth tokens refresh in lib/auth.js");
     assert.deepEqual(memory.list({ repo: "/r", query: "kubernetes" }), []);
     assert.equal(memory.list({ repo: "/r" })[0].text.includes("cli entry point"), true, "no query means newest first");
   } finally {
