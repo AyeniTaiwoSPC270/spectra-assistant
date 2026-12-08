@@ -141,7 +141,8 @@ test("she is only addressed when named, mentioned or replied to", () => {
   assert.equal(addressedToHer(sock, wrapper({ mentionedJid: ["29584456204522@lid"] }, "look")), true);
   assert.equal(addressedToHer(sock, wrapper({ participant: "2349135302482@s.whatsapp.net" }, "look")), true);
   assert.equal(addressedToHer(sock, wrapper({}, "Spectra, what do you think")), true);
-  assert.equal(addressedToHer(sock, wrapper({}, "ask Specstar")), true);
+  // Specstar is the owner's own handle, not her name: people talking about him do not call her.
+  assert.equal(addressedToHer(sock, wrapper({}, "ask Specstar")), false);
   assert.equal(addressedToHer(sock, wrapper({ mentionedJid: ["2349999999999@s.whatsapp.net"] }, "hey you")), false);
   assert.equal(addressedToHer(sock, wrapper({}, "just talking amongst ourselves")), false);
 });
