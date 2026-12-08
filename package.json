@@ -19,6 +19,7 @@
   "author": "Specs",
   "type": "module",
   "main": "index.js",
+  "bin": { "spectra-code": "bin/spectra-code.js" },
   "scripts": {
     "start": "pm2 start . --attach --name mellow -- --color",
     "stop": "pm2 stop mellow",

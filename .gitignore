@@ -19,7 +19,8 @@ data/statuses/
 data/backups/
 *.mp4
 *pvv.js
-bin/
+bin/*
+!/bin/spectra-code.js
 cookies.txt
 store.db
 store.db-wal
