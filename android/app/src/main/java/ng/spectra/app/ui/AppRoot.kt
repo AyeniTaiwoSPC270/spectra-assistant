@@ -49,6 +49,12 @@ import ng.spectra.app.ui.agent.AgentViewModel
 import ng.spectra.app.ui.apps.AppsActions
 import ng.spectra.app.ui.apps.AppsScreen
 import ng.spectra.app.ui.apps.AppsViewModel
+import ng.spectra.app.ui.code.CodeListActions
+import ng.spectra.app.ui.code.CodeListScreen
+import ng.spectra.app.ui.code.CodeListViewModel
+import ng.spectra.app.ui.code.CodeSessionActions
+import ng.spectra.app.ui.code.CodeSessionScreen
+import ng.spectra.app.ui.code.CodeSessionViewModel
 import ng.spectra.app.ui.computer.ComputerActions
 import ng.spectra.app.ui.computer.ComputerScreen
 import ng.spectra.app.ui.computer.ComputerViewModel
@@ -196,6 +202,14 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     BackHandler { overlay = null }
                     ComputerRoute(graph, onBack = { overlay = null }, onOpenRoutines = { overlay = Overlay.Routines })
                 }
+                Overlay.Code -> {
+                    BackHandler { overlay = null }
+                    CodeRoute(graph, onBack = { overlay = null }, onOpenSession = { overlay = Overlay.CodeSession(it) })
+                }
+                is Overlay.CodeSession -> {
+                    BackHandler { overlay = Overlay.Code }
+                    CodeSessionRoute(graph, current.id, onBack = { overlay = Overlay.Code })
+                }
                 null -> when (tab) {
                     Tab.Home -> HomeRoute(
                         graph,
@@ -206,6 +220,7 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                         onLibrary = { overlay = Overlay.Library },
                         onRoutines = { overlay = Overlay.Routines },
                         onComputer = { overlay = Overlay.Computer },
+                        onCode = { overlay = Overlay.Code },
                     )
                     Tab.Team -> TeamRoute(graph, onAvatar = { tab = Tab.Chat })
                     Tab.Me -> MeRoute(
@@ -239,6 +254,7 @@ private fun HomeRoute(
     onLibrary: () -> Unit,
     onRoutines: () -> Unit,
     onComputer: () -> Unit,
+    onCode: () -> Unit,
 ) {
     val vm: HomeViewModel = viewModel(factory = graph.homeFactory)
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -270,6 +286,7 @@ private fun HomeRoute(
         onLibrary = onLibrary,
         onRoutines = onRoutines,
         onComputer = onComputer,
+        onCode = onCode,
     )
     if (dialog.open) NewChannelDialog(dialog, newChannel::onName, newChannel::choose, newChannel::create, newChannel::dismiss)
     if (task.open) NewTaskDialog(task, newTask::onGoal, newTask::setPlansFirst, newTask::start, newTask::dismiss)
@@ -391,6 +408,62 @@ private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> U
         showActivity = showActivity,
         onShowActivity = { showActivity = it },
         activityContent = { ActivityPanel(activity, onRetry = activityVm::load, onMore = activityVm::loadMore) },
+    )
+}
+
+@Composable
+private fun CodeRoute(graph: UiGraph, onBack: () -> Unit, onOpenSession: (Long) -> Unit) {
+    val vm: CodeListViewModel = viewModel(factory = graph.codeFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    // A session he just started opens at once.
+    val started = (ui as? ng.spectra.app.ui.code.CodeListUi.Ready)?.started
+    LaunchedEffect(started) {
+        if (started != null) {
+            vm.consumeStarted()
+            onOpenSession(started)
+        }
+    }
+    CodeListScreen(
+        ui,
+        CodeListActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onOpenSession = onOpenSession,
+            onNew = vm::openSheet,
+            onGoal = vm::onGoal,
+            onMode = vm::setMode,
+            onStart = vm::start,
+            onDismissSheet = vm::dismissSheet,
+            onDismissError = vm::dismissError,
+        ),
+    )
+}
+
+@Composable
+private fun CodeSessionRoute(graph: UiGraph, id: Long, onBack: () -> Unit) {
+    val vm: CodeSessionViewModel = viewModel(key = "code:$id", factory = graph.codeSessionFactory(id))
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(id) { vm.load() }
+    // Reading the session happens only while this screen is showing, and stops the moment it is not.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { vm.startWatching() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.stopWatching() }
+    DisposableEffect(vm) {
+        vm.startWatching()
+        onDispose { vm.stopWatching() }
+    }
+    CodeSessionScreen(
+        ui,
+        CodeSessionActions(
+            onBack = onBack,
+            onRetry = vm::retry,
+            onStop = vm::stop,
+            onMode = vm::cycleMode,
+            onDecide = vm::decide,
+            onDiff = vm::openDiff,
+            onCloseDiff = vm::closeDiff,
+            onDismissError = vm::dismissError,
+        ),
     )
 }
 

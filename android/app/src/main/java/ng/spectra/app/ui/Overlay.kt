@@ -20,6 +20,8 @@ sealed interface Overlay {
     data object Library : Overlay
     data object Feed : Overlay
     data object Computer : Overlay
+    data object Code : Overlay
+    data class CodeSession(val id: Long) : Overlay
     data object Routines : Overlay
     data object Agent : Overlay
     data class Chat(val target: ChatTarget) : Overlay
@@ -35,6 +37,7 @@ private val TAGS = mapOf<String, Overlay>(
     "library" to Overlay.Library,
     "feed" to Overlay.Feed,
     "computer" to Overlay.Computer,
+    "code" to Overlay.Code,
     "routines" to Overlay.Routines,
     "agent" to Overlay.Agent,
 )
@@ -60,6 +63,7 @@ private fun encode(overlay: Overlay?): List<Any> = when (overlay) {
         else -> listOf("run", overlay.id, TAGS.entries.first { it.value == back }.key)
     }
     is Overlay.Chat -> listOf("chat") + overlay.target.fields()
+    is Overlay.CodeSession -> listOf("codesession", overlay.id)
     else -> listOf(TAGS.entries.first { it.value == overlay }.key)
 }
 
@@ -67,6 +71,7 @@ private fun decode(saved: List<Any>): Overlay? {
     val tag = saved.firstOrNull() as? String ?: return null
     return when (tag) {
         "chat" -> chatFrom(saved.drop(1))?.let { Overlay.Chat(it) }
+        "codesession" -> (saved.getOrNull(1) as? Long)?.let { Overlay.CodeSession(it) }
         "run" -> {
             val id = saved.getOrNull(1) as? Long ?: return null
             val back = when (val tag = saved.getOrNull(2) as? String) {

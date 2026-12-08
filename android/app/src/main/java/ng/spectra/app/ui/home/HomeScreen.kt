@@ -49,6 +49,7 @@ fun HomeScreen(
     onLibrary: () -> Unit = {},
     onRoutines: () -> Unit = {},
     onComputer: () -> Unit = {},
+    onCode: () -> Unit = {},
 ) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
@@ -67,7 +68,7 @@ fun HomeScreen(
                 modifier = Modifier.align(Alignment.Center),
                 state = CharState.Oops,
             ) { SpectraButton("Try again", onRetry) }
-            is HomeUi.Ready -> ReadyContent(ui, onOpen, onNewChannel, onWork, onNewTask, pause, onPause, Shortcuts(onIdeas, onLibrary, onRoutines, onComputer))
+            is HomeUi.Ready -> ReadyContent(ui, onOpen, onNewChannel, onWork, onNewTask, pause, onPause, Shortcuts(onIdeas, onLibrary, onRoutines, onComputer, onCode))
         }
         SpectrumBar(Modifier.align(Alignment.TopCenter))
     }
@@ -102,6 +103,7 @@ private fun ReadyContent(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SpectraButton("Routines", shortcuts.routines, Modifier.weight(1f), ButtonKind.Secondary)
                     SpectraButton("Computer", shortcuts.computer, Modifier.weight(1f), ButtonKind.Secondary)
+                    SpectraButton("Code", shortcuts.code, Modifier.weight(1f), ButtonKind.Secondary)
                 }
             }
         }
@@ -117,8 +119,8 @@ private fun ReadyContent(
     }
 }
 
-/** The four places Home points to beside Everything: her ideas, what she keeps, her routines and her computer. */
-private class Shortcuts(val ideas: () -> Unit, val library: () -> Unit, val routines: () -> Unit, val computer: () -> Unit)
+/** The places Home points to beside Everything: her ideas, what she keeps, her routines, her computer and her coding sessions. */
+private class Shortcuts(val ideas: () -> Unit, val library: () -> Unit, val routines: () -> Unit, val computer: () -> Unit, val code: () -> Unit)
 
 /** One switch that stops everything she would start on her own. Anything waiting for a yes stays waiting. */
 @Composable

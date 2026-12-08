@@ -8,6 +8,7 @@ import ng.spectra.app.data.FakeGateway
 import ng.spectra.app.data.FakeBriefGateway
 import ng.spectra.app.data.FakeAgentGateway
 import ng.spectra.app.data.FakeAttachmentReader
+import ng.spectra.app.data.FakeCodeGateway
 import ng.spectra.app.data.FakeComputerGateway
 import ng.spectra.app.data.FakeControlGateway
 import ng.spectra.app.data.FakeShareGateway
@@ -29,6 +30,8 @@ import ng.spectra.app.ui.apps.AppsViewModel
 import ng.spectra.app.ui.chat.AttachViewModel
 import ng.spectra.app.ui.chat.ChatViewModel
 import ng.spectra.app.ui.feed.FeedViewModel
+import ng.spectra.app.ui.code.CodeListViewModel
+import ng.spectra.app.ui.code.CodeSessionViewModel
 import ng.spectra.app.ui.computer.ComputerViewModel
 import ng.spectra.app.ui.library.LibraryViewModel
 import ng.spectra.app.ui.routines.RoutinesViewModel
@@ -76,6 +79,7 @@ class TestGraph(
     val feed: FakeFeedGateway = FakeFeedGateway(),
     val library: FakeLibraryGateway = FakeLibraryGateway(),
     val computer: FakeComputerGateway = FakeComputerGateway(),
+    val code: FakeCodeGateway = FakeCodeGateway(),
     val share: FakeShareGateway = FakeShareGateway(),
     val reader: FakeAttachmentReader = FakeAttachmentReader(),
     private val permissions: FakePermissions = FakePermissions(),
@@ -105,6 +109,9 @@ class TestGraph(
     override val libraryFactory: ViewModelProvider.Factory = viewModelFactory { initializer { LibraryViewModel(library, sessions) } }
     override val files: ng.spectra.app.data.LibraryGateway get() = library
     override val computerFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ComputerViewModel(computer, sessions) } }
+    override val codeFactory: ViewModelProvider.Factory = viewModelFactory { initializer { CodeListViewModel(code, sessions) } }
+    override fun codeSessionFactory(id: Long): ViewModelProvider.Factory =
+        viewModelFactory { initializer { CodeSessionViewModel(id, code, sessions) } }
 
     override fun attachFactory(channelId: String): ViewModelProvider.Factory =
         viewModelFactory { initializer { AttachViewModel(reader, share, sessions, channelId, FakeClipRecorder()) } }

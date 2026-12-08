@@ -53,7 +53,7 @@ class SpectraApi(
     private val http: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, BriefGateway, VoiceGateway, ShareGateway, PhoneGateway,
-    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway {
+    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway {
     /** The live stream never times out on reads; the server sends a keep-alive every 25 seconds. */
     private val streamClient = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
 
@@ -247,6 +247,31 @@ class SpectraApi(
             "/api/app/phone/requests/$id/answer",
             writer.encodeToString(PhoneAnswer.serializer(), PhoneAnswer(if (answered) "answered" else "denied", if (answered) result else null)),
         )
+
+    // --- coding sessions ---
+
+    override suspend fun codeRepos(session: Session): ApiResult<List<RepoDto>> =
+        read(session, "/api/code/repos", ReposResponse.serializer()).map { it.items }
+
+    override suspend fun codeSessions(session: Session): ApiResult<List<CodeSessionDto>> =
+        read(session, "/api/code/sessions", CodeSessionsResponse.serializer()).map { it.items }
+
+    override suspend fun startCode(session: Session, repo: String, goal: String, mode: String): ApiResult<CodeStarted> =
+        write(session, "POST", "/api/code/sessions", writer.encodeToString(CodeStartWrite.serializer(), CodeStartWrite(repo, goal, mode)), CodeStarted.serializer())
+
+    override suspend fun codeSession(session: Session, id: Long): ApiResult<CodeSessionDetail> =
+        read(session, "/api/code/sessions/$id", CodeSessionDetail.serializer())
+
+    override suspend fun codeDiff(session: Session, id: Long): ApiResult<CodeDiffDto> =
+        read(session, "/api/code/sessions/$id/diff", CodeDiffDto.serializer())
+
+    override suspend fun stopCode(session: Session, id: Long): ApiResult<Unit> = unit(session, "POST", "/api/code/sessions/$id/stop", "{}")
+
+    override suspend fun setCodeMode(session: Session, id: Long, mode: String): ApiResult<Unit> =
+        unit(session, "POST", "/api/code/sessions/$id/mode", writer.encodeToString(CodeModeWrite.serializer(), CodeModeWrite(mode)))
+
+    override suspend fun decideCode(session: Session, approvalId: Long, allow: Boolean): ApiResult<Unit> =
+        unit(session, "POST", "/api/code/approvals/$approvalId", writer.encodeToString(CodeAllowWrite.serializer(), CodeAllowWrite(allow)))
 
     // --- control: rules, apps, pause, reset, activity ---
 

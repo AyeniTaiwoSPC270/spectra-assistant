@@ -45,7 +45,58 @@ A session that changed files and did not get a passing test or build afterwards 
 as unverified. That marker is not decorative: it is the difference between "I changed it"
 and "I changed it and the tests still pass".
 
+## Where sessions run
+
+With the server running (`pm2 spectra`), coding sessions run **on the server**, in a folder under
+`SPECTRA_WORKSPACE`. The chat, the app and a laptop are all clients of the same loop, so a session
+started from one can be watched, answered and stopped from any of the others. At most two sessions
+run at once, and one per repository. If the server restarts, a session that was mid-turn is closed as
+`failed` rather than left holding the repository.
+
+## From chat
+
+`/code` works on WhatsApp, Telegram and the web chat, owner only, with no model involved.
+
+| Command | Does |
+| --- | --- |
+| `/code` | The active session, its mode, its last three events and anything waiting on you |
+| `/code <what to do>` | Starts a session in the remembered repository, in `manual` mode |
+| `/code use <repo>` | Remembers a repository (a folder name under the workspace) |
+| `/code sessions` | The five most recent |
+| `/code diff` | The change against `HEAD`: files, lines added and removed, then the first 60 lines |
+| `/code mode <mode>` | Applies from the next turn; refused while a turn is running |
+| `/code stop` | Cancels the current turn |
+| `/code approve <id>` / `/code reject <id>` | Answers an approval |
+
+## From the app
+
+Home has a **Code** button. It lists the repositories it finds under the workspace (branch, and whether
+there are uncommitted changes) and recent sessions. Starting one asks for a goal and a mode. A session
+screen shows its status, a mode chip (tap to cycle `Ask first`, `Edits allowed`, `Plan only`, `Auto`),
+a Stop button, the checklist, what it did, a diff view and an approval card with Allow and Deny. The
+app never offers `bypassPermissions`, and cannot start a session outside the workspace.
+
+`Done, unverified` is shown in the attention colour with those words. It means files changed and no
+passing test or build followed. It is never worded as success.
+
+## From a laptop
+
+```
+node bin/spectra-code.js demo --server https://host --token <paired token> --print "fix the add test"
+```
+
+`SPECTRA_CODE_SERVER` and `SPECTRA_CODE_TOKEN` work instead of the flags. The argument is the
+repository's folder name on the server. In this mode the CLI opens no database and needs no model
+route of its own: it starts the session, prints events as they happen, asks `[y/N]` for each approval
+and reports how the session ended. Without `--server` it runs locally exactly as before.
+
+## Approvals
+
+An approval is a row in `code_approvals`, so it survives a process restart and can be answered from
+another device. It is answered from chat, the app or the CLI, and if nobody answers within 30 minutes it
+is refused and the loop is told so. A deny rule in `.spectra/code.json` is checked before an approval is
+ever offered, so no answer can override one.
+
 ## Not yet
 
-Diffs and approvals in the app, chat `/code` commands, repo memory, checkpoints and undo,
-worktrees, hooks, skills, LSP. Each arrives in its own phase; the spec lists them.
+Repo memory, checkpoints and undo, worktrees, hooks, skills, LSP. Each arrives in its own phase; the spec lists them.

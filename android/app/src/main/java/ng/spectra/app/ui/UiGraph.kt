@@ -35,4 +35,6 @@ interface UiGraph {
     val feedFactory: ViewModelProvider.Factory
     val libraryFactory: ViewModelProvider.Factory
     val computerFactory: ViewModelProvider.Factory
+    val codeFactory: ViewModelProvider.Factory
+    fun codeSessionFactory(id: Long): ViewModelProvider.Factory
 }
