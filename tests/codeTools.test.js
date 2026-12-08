@@ -16,7 +16,7 @@ function repo(files = {}) {
 test("the file tools are declared for the model", () => {
   assert.deepEqual(
     codingToolDefinitions.map((tool) => tool.function.name).sort(),
-    ["apply_patch", "edit_file", "glob", "grep", "read_file", "todo_write", "write_file"],
+    ["apply_patch", "edit_file", "glob", "grep", "read_file", "remember", "todo_write", "write_file"],
   );
   for (const tool of codingToolDefinitions) {
     assert.equal(tool.type, "function");

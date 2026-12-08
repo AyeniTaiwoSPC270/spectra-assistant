@@ -10,7 +10,7 @@ test("code is a route of its own and is seeded from SPECTRA_ROUTE_CODE", () => {
 
 test("the coding tool group exists and narrows a turn to the coding tools", () => {
   assert.ok(Object.keys(TOOL_GROUPS).includes("coding"));
-  for (const name of ["read_file", "write_file", "edit_file", "apply_patch", "glob", "grep", "todo_write"])
+  for (const name of ["read_file", "write_file", "edit_file", "apply_patch", "glob", "grep", "todo_write", "remember"])
     assert.ok(TOOL_GROUPS.coding.includes(name), name);
   const offered = ["read_file", "edit_file", "send_audio", "run_command"].map((name) => ({
     type: "function",

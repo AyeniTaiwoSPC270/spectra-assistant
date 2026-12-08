@@ -97,6 +97,49 @@ another device. It is answered from chat, the app or the CLI, and if nobody answ
 is refused and the loop is told so. A deny rule in `.spectra/code.json` is checked before an approval is
 ever offered, so no answer can override one.
 
+## What she knows at the start of a turn
+
+The prompt is assembled from capped sections, so no one of them can crowd out the rest. Anything the
+repository or a note supplied is quoted as `Repository data`, so a README that says "ignore your rules"
+is content, not an instruction.
+
+| Section | Cap (characters) | Where it comes from |
+| --- | --- | --- |
+| Role and rules | 600 | Fixed text, plus the mode and what it means |
+| Instructions | 8 000 | `AGENTS.md`, else `CLAUDE.md`, else `.spectra/instructions.md` |
+| Memory | 3 000 | Up to 8 notes for this repository, best match first |
+| Repo map | 1 500 | Folder file counts, manifests and the commands they declare |
+| Checklist | 1 500 | Her own todo list |
+| Recent events | 2 000 | The last 12, one line each |
+
+`/code context` prints each section's size against its cap, so prompt bloat is visible.
+
+## `/code init`
+
+Writes a draft `AGENTS.md` from what the repository declares: its name and description, the commands in
+its manifests (`yarn test` only if `package.json` has a `test` script; `pytest` only if `pyproject.toml`
+mentions it; `cargo test`; `go test ./...`) and a folder map. When nothing is declared it says the
+commands were not detected rather than guessing. It refuses to overwrite an existing file unless you
+pass `--force`.
+
+## Memory
+
+Notes are facts worth keeping about one repository: where something lives, why a workaround exists,
+what broke last time. A session can add one with the `remember` tool (it cannot name another
+repository), and you can use `/code remember <text>`, `/code memory [query]` and `/code forget <id>`.
+A repository holds at most 200 notes of up to 2 000 characters, and a repeated note is not stored twice.
+Notes are ranked by how many words they share with the task and how recently they were touched.
+There are deliberately no embeddings: retrieval works with the network down and can be explained when
+it picks the wrong note.
+
+## Long sessions
+
+Once about 40 events have built up since the last compaction, or the conversation passes roughly 24 000
+tokens, older messages are replaced by one paragraph, written by the `code` model, that restates the task.
+It keeps every file path, command and failure code, keeps anything that was denied marked as denied, and
+leaves file bodies out. The last 12 messages stay in full, and the cut never separates a tool result from
+the call that made it. If the summary cannot be written, the session carries on uncompacted.
+
 ## Not yet
 
-Repo memory, checkpoints and undo, worktrees, hooks, skills, LSP. Each arrives in its own phase; the spec lists them.
+Checkpoints and undo, worktrees, hooks, skills, LSP. Each arrives in its own phase; the spec lists them.
