@@ -2,8 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { MODES, decide, globMatch, isMode, readRules } from "../lib/spectra/coding/permissions.js";
 
-const call = { tool: "edit_file", relative: "src/a.js" };
-
 test("globMatch keeps * inside a segment and lets ** cross one", () => {
   assert.equal(globMatch("src/*.js", "src/a.js"), true);
   assert.equal(globMatch("src/*.js", "src/deep/a.js"), false);

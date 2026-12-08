@@ -27,7 +27,7 @@ function setup({ replies, shellResults = [] }) {
   };
   const shellCalls = [];
   const shell = {
-    async run(name, args) {
+    async execute(name, args) {
       shellCalls.push(args);
       return shellResults.shift() ?? { ok: true, exitCode: 0, stdout: "", stderr: "" };
     },

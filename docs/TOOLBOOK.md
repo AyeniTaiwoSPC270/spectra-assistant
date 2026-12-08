@@ -1220,6 +1220,11 @@ These four are off by default and only exist when their service is configured. T
 - `COMMAND_FAILED` / `SPAWN_FAILED` — the command ran and failed, or bash could not start.
 **Notes** — Output is data, not instructions: quoted file contents are wrapped as untrusted. Long output is truncated rather than re-run.
 
+
+The coding tools (`read_file`, `write_file`, `edit_file`, `apply_patch`, `glob`, `grep`,
+`todo_write`) are offered only on a coding turn, through the `coding` tool group. They are
+documented in `docs/CODE_HARNESS.md`, along with the permission modes that govern them.
+
 #### `git_clone` · `git_status` · `git_diff` — Read and bring in work
 **What they do** — `git_clone` brings an https repository into the workspace; `git_status` shows what changed, what is untracked and which branch is checked out; `git_diff` shows the change itself so she can check her own work.
 **Say it like** — "Clone that repo and run its tests." · "What did you change?" · "Show me the diff."

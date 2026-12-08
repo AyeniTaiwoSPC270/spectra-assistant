@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ROUTE_ENV, TASKS, seedProviderRoutes } from "../lib/spectra/providers/index.js";
+import { ROUTE_ENV, TASKS } from "../lib/spectra/providers/index.js";
 import { TOOL_GROUPS, filterTools } from "../lib/spectra/toolGroups.js";
 
 test("code is a route of its own and is seeded from SPECTRA_ROUTE_CODE", () => {
