@@ -93,9 +93,9 @@ test("hooks stay off until the owner says so, and the env switch also turns them
   const ctx = setup();
   try {
     assert.match(await ctx.run(["hooks"]), /off for demo/);
-    assert.match(await ctx.run(["hooks", "on"]), /are on/);
+    assert.match(await ctx.run(["hooks", "on"]), /Hooks are on/);
     assert.match(await ctx.run(["hooks"]), /on for demo/);
-    assert.match(await ctx.run(["hooks", "off"]), /are off/);
+    assert.match(await ctx.run(["hooks", "off"]), /Hooks are off/);
     assert.match(await ctx.run(["hooks"]), /off for demo/);
     assert.match(await ctx.run(["hooks"], { SPECTRA_CODE_HOOKS: "1" }), /on for demo/);
   } finally {

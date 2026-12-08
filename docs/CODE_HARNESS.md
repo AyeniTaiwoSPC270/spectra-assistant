@@ -183,6 +183,68 @@ into the checked-out branch, but only if that checkout is clean. A conflict is a
 the unit's worktree is kept, and the units after it stay queued. `/code jobs` lists the units and their states.
 If the server restarts mid-batch, the unit that was running is marked failed and the rest cancelled.
 
+## Extensions
+
+A repository can teach the harness through files under `.spectra/`. Nothing here is global, and nothing is
+installed from elsewhere.
+
+```
+.spectra/
+  code.json                    permissions, hooks, MCP read-only marks
+  skills/<name>/SKILL.md       knowledge, loaded on demand
+  commands/<name>.md           a prompt you run as /code <name>
+  agents/<name>.md             a specialist with its own tool list
+```
+
+Files use a small frontmatter block (`name`, `description`, and `tools` or `model` for agents). A file with no
+name or an invalid one is skipped with a warning; it never disables the rest. Names are lowercase letters,
+digits and dashes, and a name is checked before any path is built from it.
+
+### Hooks
+
+A hook is a shell command run at an event: `preTool`, `preCommand` (both can block), `postEdit` and `onStop`.
+
+```json
+{ "hooks": {
+  "postEdit":   [{ "command": "npx prettier --write ${FILES}", "timeoutSeconds": 60 }],
+  "preCommand": [{ "command": "yarn lint", "blocking": true }] } }
+```
+
+- Only `${FILES}`, `${TOOL}` and `${SESSION}` are filled in, each shell-quoted. Any other `${NAME}` becomes an empty
+  string, so a template cannot read `config.env` or the environment.
+- A **blocking** hook that exits non-zero, times out, or cannot run stops the action (it fails closed) with its
+  output as the reason (`HOOK_BLOCKED`). A non-blocking hook only adds its output, capped at 2 000 characters.
+- A hook can say no. It can never say yes: it cannot allow what the mode denies, change the mode or change the tool list.
+- If `postEdit` rewrote a file, the next edit to it is refused as `STALE_READ` until it is read again.
+- A hook the shell would never run (`rm -rf /`) is refused. Every run is audited (`code_hook_ran`, `code_hook_blocked`).
+- **Hooks are off until you turn them on**, per repository, with `/code hooks on` (or `SPECTRA_CODE_HOOKS=1`). A
+  repository's own config cannot switch them on, because a cloned repository could otherwise run a command on you
+  just by shipping one. A session in a repository with hooks that are off says so once in its log.
+
+### Skills and commands
+
+A **skill** is instructions. The model sees only names and one-line descriptions; it loads the text with `use_skill`,
+which returns it wrapped as repository data and capped at 8 000 characters. `/code skill <name>` queues one for your
+next goal instead. A **command** is a prompt you run with `/code <name> [details]`, with `$ARGUMENTS` replaced
+by exactly what you typed. A repository can add commands but never shadow a built-in such as `stop` or `undo`, and
+`/code commands` lists them. If a name is both a skill and a command, the command wins.
+
+### Subagents
+
+An agent file lists the tools it may have. `delegate_coding_agent` (or `/code agent <name> <goal>`) makes a worktree,
+runs a normal session there with exactly those tools, and returns a short summary: what it said, how many files
+changed, whether it was verified. It runs under the parent's mode, so it cannot be looser than the session that asked.
+Without a `tools:` line an agent can only read. It can never be given the delegation tool: depth is one. Its cost is
+recorded in `code_jobs`, and if it fails its worktree is kept.
+
+### MCP
+
+The MCP servers Spectra already has can be offered to a coding turn as `<server>__<tool>`. They are **off** until you
+run `/code mcp on` for the repository (or set `SPECTRA_CODE_MCP=1`), because they are your servers, not the repository's.
+In `manual` and `acceptEdits` they ask first. In `plan` they are denied unless `code.json` lists the server under
+`mcp.readOnly`. A configured server that gave no tools is reported once per session rather than silently skipped.
+The repository's `mcp.enabled` flag is ignored.
+
 ## Not yet
 
-Hooks, skills, subagents, LSP and notebooks. Each arrives in its own phase; the spec lists them.
+LSP and notebooks, and installing extensions from elsewhere. Each arrives in its own phase or not at all; the spec lists them.
