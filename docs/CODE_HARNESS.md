@@ -125,7 +125,7 @@ pass `--force`.
 ## Memory
 
 Notes are facts worth keeping about one repository: where something lives, why a workaround exists,
-what broke last time. A session can add one with the `remember` tool (it cannot name another
+what broke last time. A session can add one with the `remember_note` tool (it cannot name another
 repository), and you can use `/code remember <text>`, `/code memory [query]` and `/code forget <id>`.
 A repository holds at most 200 notes of up to 2 000 characters, and a repeated note is not stored twice.
 Notes are ranked by how many words they share with the task and how recently they were touched.

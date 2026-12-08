@@ -10,7 +10,7 @@ test("code is a route of its own and is seeded from SPECTRA_ROUTE_CODE", () => {
 
 test("the coding tool group exists and narrows a turn to the coding tools", () => {
   assert.ok(Object.keys(TOOL_GROUPS).includes("coding"));
-  for (const name of ["read_file", "write_file", "edit_file", "apply_patch", "glob", "grep", "todo_write", "remember"])
+  for (const name of ["read_file", "write_file", "edit_file", "apply_patch", "glob", "grep", "todo_write", "remember_note"])
     assert.ok(TOOL_GROUPS.coding.includes(name), name);
   const offered = ["read_file", "edit_file", "send_audio", "run_command"].map((name) => ({
     type: "function",
@@ -23,4 +23,13 @@ test("the coding tool group exists and narrows a turn to the coding tools", () =
 test("run_command keeps its shell group, so adding coding never remaps it", () => {
   assert.ok(TOOL_GROUPS.shell.includes("run_command"));
   assert.equal(TOOL_GROUPS.coding.includes("run_command"), false);
+});
+
+test("no coding tool shares a name with a tool in another group", () => {
+  // Groups are looked up by tool name, so a shared name would silently move the other group's tool.
+  for (const [group, names] of Object.entries(TOOL_GROUPS)) {
+    if (group === "coding") continue;
+    const shared = names.filter((name) => TOOL_GROUPS.coding.includes(name));
+    assert.deepEqual(shared, [], `${group} shares ${shared.join(", ")} with coding`);
+  }
 });

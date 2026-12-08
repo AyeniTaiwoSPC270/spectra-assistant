@@ -89,19 +89,19 @@ test("context prints one line per section with its size and cap", async () => {
   }
 });
 
-test("the remember tool writes to the session's own repo, ignores any repo argument, and never asks", () => {
+test("the remember_note tool writes to the session's own repo, ignores any repo argument, and never asks", () => {
   const ctx = setup();
   try {
     const memory = createCodeMemory({ db: ctx.db });
     const tools = createCodingTools({ root: ctx.root, memory });
-    assert.equal(tools.run("remember", { text: "the entry point is bin/x.js", repo: "/somewhere/else" }).ok, true);
+    assert.equal(tools.run("remember_note", { text: "the entry point is bin/x.js", repo: "/somewhere/else" }).ok, true);
     assert.equal(memory.list({ repo: ctx.root }).length, 1);
     assert.equal(memory.list({ repo: "/somewhere/else" }).length, 0);
-    assert.equal(tools.run("remember", { text: "the entry point is BIN/x.js" }).duplicate, true);
-    assert.equal(tools.run("remember", { text: "" }).code, "EMPTY_NOTE");
-    assert.equal(tools.run("remember", { text: 5 }).code, "BAD_ARGS");
-    assert.equal(createCodingTools({ root: ctx.root }).run("remember", { text: "x" }).code, "NO_MEMORY");
-    for (const mode of ["manual", "acceptEdits", "plan", "dontAsk"]) assert.equal(decide({ mode, tool: "remember" }), "run", mode);
+    assert.equal(tools.run("remember_note", { text: "the entry point is BIN/x.js" }).duplicate, true);
+    assert.equal(tools.run("remember_note", { text: "" }).code, "EMPTY_NOTE");
+    assert.equal(tools.run("remember_note", { text: 5 }).code, "BAD_ARGS");
+    assert.equal(createCodingTools({ root: ctx.root }).run("remember_note", { text: "x" }).code, "NO_MEMORY");
+    for (const mode of ["manual", "acceptEdits", "plan", "dontAsk"]) assert.equal(decide({ mode, tool: "remember_note" }), "run", mode);
   } finally {
     done(ctx);
   }
