@@ -75,7 +75,7 @@ test("hooks do nothing until they are switched on, and declared() still says the
   });
   assert.equal(hooks.declared(), true);
   assert.equal(hooks.enabled(), false);
-  assert.deepEqual(await hooks.beforeCommand({ sessionId: 1 }), { blocked: false, output: "" });
+  assert.deepEqual(await hooks.beforeCommand({ sessionId: 1 }), { blocked: false, ran: false, output: "" });
   assert.equal(ran, 0, "an unswitched hook never runs, even a blocking one");
   assert.equal(createCodeHooks({ rules: {}, runHook: async () => ({ ok: true }) }).declared(), false);
 });
