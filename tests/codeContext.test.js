@@ -49,7 +49,7 @@ test("every section is cut at its own cap with a visible marker", () => {
 
 test("the report lists the sections in a stable order with their sizes", () => {
   const report = contextReport({ ...base, memory: ["a note"], todos: [{ state: "done", text: "read" }] });
-  assert.deepEqual(report.map((row) => row.section), ["role", "instructions", "memory", "repo map", "skills", "checklist", "events"]);
+  assert.deepEqual(report.map((row) => row.section), ["role", "instructions", "memory", "repo map", "skills", "agents", "checklist", "events"]);
   assert.deepEqual(contextReport({ ...base }), contextReport({ ...base }));
   assert.equal(report.find((row) => row.section === "memory").chars, "- a note".length);
   assert.equal(report.find((row) => row.section === "repo map").chars, 0);

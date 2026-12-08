@@ -102,3 +102,20 @@ test("hooks stay off until the owner says so, and the env switch also turns them
     done(ctx);
   }
 });
+
+test("/code agent hands a job to a named subagent and says where the result will be", async () => {
+  const ctx = setup();
+  try {
+    const calls = [];
+    const runner = { agent: (input) => (calls.push(input), input.agent === "ghost" ? { ok: false, message: "There is no subagent called ghost." } : { ok: true, started: true }) };
+    const run = (args) => handleDirectCommand({ command: "code", args, db: ctx.db, codeRunner: runner, transport: "telegram", env: { SPECTRA_WORKSPACE: ctx.workspace } });
+    assert.equal(await run(["agent"]), "Usage: /code agent <name> <goal>");
+    assert.equal(await run(["agent", "reviewer"]), "Usage: /code agent <name> <goal>");
+    assert.match(await run(["agent", "reviewer", "check", "the", "diff"]), /reviewer subagent is working on it.*\/code jobs/);
+    assert.equal(calls[0].goal, "check the diff");
+    assert.equal(calls[0].repoPath, ctx.root);
+    assert.equal(await run(["agent", "ghost", "x"]), "There is no subagent called ghost.");
+  } finally {
+    done(ctx);
+  }
+});
