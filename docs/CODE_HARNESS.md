@@ -140,6 +140,49 @@ It keeps every file path, command and failure code, keeps anything that was deni
 leaves file bodies out. The last 12 messages stay in full, and the cut never separates a tool result from
 the call that made it. If the summary cannot be written, the session carries on uncompacted.
 
+## Undo
+
+Before the first write of every turn, the harness takes a **checkpoint**: a commit object holding the
+whole working tree (tracked and untracked, gitignored files left out) on a private ref
+`refs/spectra/<session>/<n>`. It is built with a temporary index, so your real index, `HEAD` and branch are
+not touched, and work you had staged stays staged. A turn that writes nothing takes none.
+
+| Command | Does |
+| --- | --- |
+| `/code checkpoints` | The last five, newest first |
+| `/code undo [n]` | Restores the nth most recent checkpoint (default 1) |
+
+`/code undo` puts files back and deletes files that were created since; it does **not** move `HEAD`, rewrite a
+commit or stage anything. It refuses while a turn is running, refuses in the middle of a merge, and only
+accepts a checkpoint that belongs to the session. The event log keeps the mistake and the undo as a
+`rollback` event, and the next prompt tells the model the change was undone so it does not repeat it.
+A repository with no commits yet cannot be checkpointed; the log says `NO_COMMITS` and the write still goes ahead.
+
+## The queue
+
+Every command that installs, builds or tests, and any command on the shell's ask-list, goes through one FIFO
+queue per server, so a second session waits instead of making the first one's timings a lie. A command that has
+to wait records `POSITION_n` in the session's log. `/code queue` shows what is running and what is waiting,
+and for how long.
+
+## Worktrees
+
+A parallel task gets its own git worktree under `.spectra/worktrees/<name>` on a branch named
+`spectra/<session>-<unit>`. The folder is added to the repository's local git exclude, so it never appears in
+`git status` or in a checkpoint. At most three exist at once. Task branches always start with `spectra/`, and a
+protected branch (`main`, `master`, `trunk`, `develop`, `release`) is refused. A clean worktree is removed when
+its task ends; a dirty one is kept.
+
+## Batch mode
+
+`/code batch <goal>` asks the `code` model to split a goal into at most four independent units, each naming the
+files it will touch. Units that share a file are merged into one, because two agents in one file is a conflict
+with extra steps. The units then run **one at a time**, each in its own worktree: the isolation is from your
+working tree, not a way to use more of one CPU. After each unit its changes are committed on its branch and merged
+into the checked-out branch, but only if that checkout is clean. A conflict is aborted, the paths are reported,
+the unit's worktree is kept, and the units after it stay queued. `/code jobs` lists the units and their states.
+If the server restarts mid-batch, the unit that was running is marked failed and the rest cancelled.
+
 ## Not yet
 
-Checkpoints and undo, worktrees, hooks, skills, LSP. Each arrives in its own phase; the spec lists them.
+Hooks, skills, subagents, LSP and notebooks. Each arrives in its own phase; the spec lists them.
