@@ -245,6 +245,38 @@ In `manual` and `acceptEdits` they ask first. In `plan` they are denied unless `
 `mcp.readOnly`. A configured server that gave no tools is reported once per session rather than silently skipped.
 The repository's `mcp.enabled` flag is ignored.
 
+## Code intelligence
+
+Symbol-level navigation through a language server: `lsp_definition`, `lsp_references`, `lsp_hover`, `lsp_symbols` and
+`lsp_diagnostics`. All five only look, so `plan` mode may use them. Lines and columns are counted from 1 in the tools and
+converted for the server, so the model and the server cannot disagree by one.
+
+**It is off by default.** A TypeScript language server is 150 to 300 MB resident and competes with the bot for one core, so
+turning it on is a decision: set `SPECTRA_CODE_LSP=1`. Then, for a repository, a server is used only when both halves are true:
+the repository declares the language (`tsconfig.json` or a `package.json` mentioning `typescript`, `pyproject.toml`,
+`go.mod`, `Cargo.toml`) and the server's program is on `PATH` (`typescript-language-server`, `pyright-langserver` or
+`pylsp`, `gopls`, `rust-analyzer`). Nothing is ever installed. With no server the tools are not offered at all, because a
+tool that always fails is worse than none, and `grep` still works.
+
+- One server at a time, started on the first symbol request, closed after ten idle minutes and when the session ends.
+- After an edit, if a server is already running, its diagnostics for that file (the first ten, errors first) are added to
+  the edit's result as text. A type error is information, never a refusal, and an edit never starts a server.
+- Requests time out after 10 seconds, a message over 8 MB is refused, and a server that dies is replaced on the next request.
+- `/code lsp` reports whether it is on, which server, and whether it is running; `/code lsp restart` stops it.
+- `code.json` can name a different program per language (`{"lsp": {"typescript": {"command": "...", "args": [...]}}}`). That
+  override is honoured only where you have trusted the repository's config with `/code hooks on`, because a program named in a
+  cloned repository would otherwise start just because language tools are on.
+
+## Notebooks
+
+`notebook_read`, `notebook_edit`, `notebook_insert` and `notebook_delete` work on `.ipynb` files as numbered cells, never
+running them. Reading shows each cell's source and a one-line summary of each output (never the data, so no base64).
+Editing replaces one cell's source and leaves every output, the execution count and the notebook's metadata exactly as they
+were; the file keeps its own indentation and trailing newline. Clearing a cell's outputs is a separate, explicit
+`clearOutputs: true`. A new cell gets an id when the others have one. Notebooks over 5 MB are refused rather than truncated,
+a file that is not a notebook is refused as `NOT_A_NOTEBOOK`, and a refused edit writes nothing. Editing a notebook is a
+write like any other: it asks in `manual`, is refused in `plan`, and is covered by the turn's checkpoint.
+
 ## Not yet
 
-LSP and notebooks, and installing extensions from elsewhere. Each arrives in its own phase or not at all; the spec lists them.
+Installing language servers, code actions and rename through the server, several servers at once, and running notebook cells. These are left out on purpose; the specs list them.
