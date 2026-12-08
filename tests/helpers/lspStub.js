@@ -30,7 +30,7 @@ const reply = (id, result) => send({ jsonrpc: "2.0", id, result });
 const fail = (id, code, message) => send({ jsonrpc: "2.0", id, error: { code, message } });
 
 function handle(message) {
-  const { id, method, params } = message;
+  const { id, method } = message;
   if (method === "initialize") return reply(id, { capabilities: { definitionProvider: true, referencesProvider: true, hoverProvider: true } });
   if (method === "initialized") {
     // One diagnostic, sent unprompted, as real servers do once a file is known.
