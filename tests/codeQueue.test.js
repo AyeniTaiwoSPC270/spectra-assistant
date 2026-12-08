@@ -27,10 +27,13 @@ test("heavy work runs one at a time, in the order it was asked for", async () =>
 test("the depth and the current label are visible while work waits", async () => {
   const queue = createHeavyQueue();
   const first = queue.run("test", async () => wait(20));
-  queue.run("build", async () => wait(1));
+  const second = queue.run("build", async () => wait(1));
   assert.equal(queue.depth(), 2);
   assert.equal(queue.current(), "test");
   await first;
+  assert.equal(queue.depth(), 1, "the build is still waiting its turn");
+  assert.deepEqual(queue.snapshot().map((row) => row.label), ["build"]);
+  await second;
   assert.equal(queue.depth(), 0);
 });
 
