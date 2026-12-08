@@ -49,7 +49,7 @@ test("every section is cut at its own cap with a visible marker", () => {
 
 test("the report lists the sections in a stable order with their sizes", () => {
   const report = contextReport({ ...base, memory: ["a note"], todos: [{ state: "done", text: "read" }] });
-  assert.deepEqual(report.map((row) => row.section), ["role", "instructions", "memory", "repo map", "checklist", "events"]);
+  assert.deepEqual(report.map((row) => row.section), ["role", "instructions", "memory", "repo map", "skills", "checklist", "events"]);
   assert.deepEqual(contextReport({ ...base }), contextReport({ ...base }));
   assert.equal(report.find((row) => row.section === "memory").chars, "- a note".length);
   assert.equal(report.find((row) => row.section === "repo map").chars, 0);
@@ -69,4 +69,10 @@ test("only the last twelve events are shown", () => {
   assert.match(prompt, /tool_29/);
   assert.match(prompt, /tool_18/);
   assert.doesNotMatch(prompt, /tool_17\b/);
+});
+
+test("skills appear as names and descriptions only, inside a data block", () => {
+  const prompt = buildCodingPrompt({ ...base, skills: [{ name: "testing", description: "How we test" }, { name: "release" }] });
+  assert.match(prompt, /Repository data: the skills this repository offers \(load one with use_skill\)\n---\n- testing: How we test\n- release\n---/);
+  assert.equal(buildCodingPrompt({ ...base }).includes("skills this repository offers"), false, "no skills means no section");
 });

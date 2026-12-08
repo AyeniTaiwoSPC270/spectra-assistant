@@ -80,7 +80,7 @@ test("context prints one line per section with its size and cap", async () => {
     await ctx.run(["init"]);
     await ctx.run(["remember", "tests live in tests"]);
     const lines = (await ctx.run(["context"])).split("\n");
-    assert.deepEqual(lines.map((line) => line.split(" ")[0]), ["role", "instructions", "memory", "repo", "checklist", "events"]);
+    assert.deepEqual(lines.map((line) => line.split(" ")[0]), ["role", "instructions", "memory", "repo", "skills", "checklist", "events"]);
     assert.match(lines[1], /^instructions \d+\/8000$/);
     assert.match(lines[2], /^memory \d+\/3000$/);
     assert.ok(Number(lines[1].split(" ")[1].split("/")[0]) > 0, "the drafted AGENTS.md is in the prompt");
