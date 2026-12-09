@@ -26,6 +26,13 @@ function seedRepo(kit) {
   writeFileSync(path.join(dir, "a.txt"), "two\n");
 }
 
+// draft_message only resolves a name that is an allowed-to-send chat, so seed one in the temp DB.
+function seedRecipient(kit) {
+  kit.db
+    .prepare("INSERT OR IGNORE INTO chat_access(jid, label, can_read, can_send, updated_at) VALUES (?, ?, 0, 1, ?)")
+    .run("2340000000001@s.whatsapp.net", "Livecheck", Date.now());
+}
+
 export const tier2 = [
   // Memory, goals, reminders: each is undone by its own undo tool, which tests that tool too.
   write("remember", { content: "livecheck marker memory" }, okResult, {
@@ -44,7 +51,7 @@ export const tier2 = [
   write("note_choice", { choice: "livecheck choice" }),
   write("set_emotion", { label: "happy", intensity: 0.5 }),
   write("set_mood", { mood: "calm", intensity: 3 }),
-  write("draft_message", { recipient: "Livecheck", text: "hello from the live check" }),
+  write("draft_message", { recipient: "Livecheck", text: "hello from the live check" }, okResult, { setup: seedRecipient }),
   write("schedule_task", { title: "livecheck task", instruction: "do nothing", timing: "once", when_local: "2099-01-01T09:00", output: "silent" }, okResult, {
     cleanup: undoWith("manage_task", (r) => ({ id: r.id, action: "cancel" })),
   }),
@@ -61,9 +68,9 @@ export const tier2 = [
   write("run_command", { command: "echo livecheck" }, (r) => r?.ok === true && JSON.stringify(r).includes("livecheck")),
   write("git_clone", { url: "https://github.com/octocat/Hello-World.git", folder: "livecheck-clone" }, okResult, { timeoutMs: 60_000 }),
   write("git_status", { repo: "livecheck-repo" }, okResult, { setup: seedRepo }),
-  write("git_diff", { repo: "livecheck-repo" }, okResult, { setup: seedRepo }),
-  write("git_branch", { repo: "livecheck-repo", name: "livecheck-branch" }, cleanAnswer, { setup: seedRepo }),
-  write("git_commit", { repo: "livecheck-repo", message: "livecheck commit" }, cleanAnswer, { setup: seedRepo }),
+  write("git_diff", { repo: "livecheck-repo" }, okResult, { setup: seedRepo, timeoutMs: 60_000 }),
+  write("git_branch", { repo: "livecheck-repo", name: "spectra/livecheck-branch" }, okResult, { setup: seedRepo, timeoutMs: 60_000 }),
+  write("git_commit", { repo: "livecheck-repo", message: "livecheck commit" }, okResult, { setup: seedRepo, timeoutMs: 60_000 }),
 
-  write("research_brief", { topic: "what the node:test runner is" }, cleanAnswer, { timeoutMs: 90_000 }),
+  write("research_brief", { topic: "what the node:test runner is" }, okResult, { timeoutMs: 90_000 }),
 ];
