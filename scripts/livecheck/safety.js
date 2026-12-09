@@ -39,9 +39,11 @@ export const NEVER_RUN = new Map([
   ["save_routine_from_run", "saves autonomous work the owner has not seen"],
   ["delete_routine", "removes a routine the owner made"],
   ["delegate_tasks", "starts workers that spend model budget"],
-  ["revise_persona", "rewrites the live persona file, which sits outside the temp workspace"],
-  ["write_document", "needs a model call, which the chat tier covers"],
-  ["revise_document", "needs a model call, which the chat tier covers"],
+  ["revise_persona", "writes spectra/persona.md through process.env, which the registry cannot redirect"],
+  ["write_document", "the registry has no executor wired for it (the runtime routes it through docs.js with a model)"],
+  ["revise_document", "the registry has no executor wired for it (the runtime routes it through docs.js with a model)"],
+  ["browse_page", "drives the shared logged-in browser the live server uses"],
+  ["browse_screenshot", "drives the shared logged-in browser the live server uses"],
   // Paid per run.
   ["instagram_posts", "an Apify actor, paid per run"],
   ["tiktok_posts", "an Apify actor, paid per run"],
@@ -63,6 +65,7 @@ export const DEFERRED = new Map([
 /** Decide whether a probe may run. Tier 1 is read-only; tier 2 needs the owner's --writes. */
 export function gate({ probe, writes }) {
   if (NEVER_RUN.has(probe.tool)) return { run: false, reason: `never run: ${NEVER_RUN.get(probe.tool)}` };
-  if (probe.tier === 2 && !writes) return { run: false, reason: "needs --writes" };
-  return { run: true };
+  if (probe.tier === 1) return { run: true };
+  if (probe.tier === 2) return writes === true ? { run: true } : { run: false, reason: "needs --writes" };
+  return { run: false, reason: `unknown tier ${probe.tier}` };
 }

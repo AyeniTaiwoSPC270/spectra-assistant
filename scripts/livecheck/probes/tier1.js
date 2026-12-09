@@ -75,7 +75,4 @@ export const tier1 = [
   read("betting_slip", {}, cleanAnswer),
   read("betting_live", {}, cleanAnswer),
   read("betting_bets", { limit: 3 }),
-  // Browser service (absent unless SPECTRA_BROWSER_URL and its token are set)
-  read("browse_page", { url: "https://example.com" }, hasText(/Example Domain/)),
-  read("browse_screenshot", {}, cleanAnswer),
 ];
