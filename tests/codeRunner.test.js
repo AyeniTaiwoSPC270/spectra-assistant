@@ -85,3 +85,30 @@ test("a stuck session is closed as failed when the server starts again", async (
     rmSync(ctx.root, { recursive: true, force: true });
   }
 });
+
+test("what a session ended by saying is kept, and a failed run keeps its reason and never the error's own words", async () => {
+  const done = setup([{ text: "The project is a tiny demo.", toolCalls: [] }]);
+  try {
+    const started = done.runner.start({ repoPath: done.root, repo: "demo", mode: "plan", goal: "what is this?", origin: "app" });
+    await done.runner.settled(started.sessionId);
+    assert.equal(done.db.prepare("SELECT result_text FROM code_sessions WHERE id = ?").get(started.sessionId).result_text, "The project is a tiny demo.");
+  } finally {
+    done.db.close();
+    rmSync(done.root, { recursive: true, force: true });
+  }
+  const broken = setup([]);
+  try {
+    const provider = { async generate() { throw Object.assign(new Error("secret detail the owner should not see"), { code: "HTTP_400" }); } };
+    const { createCodeRunner } = await import("../lib/spectra/coding/runner.js");
+    const { createCodeApprovals } = await import("../lib/spectra/coding/approvals.js");
+    const runner = createCodeRunner({ db: broken.db, provider, approvals: createCodeApprovals({ db: broken.db }), events: broken.events, env: {} });
+    const started = runner.start({ repoPath: broken.root, repo: "demo", mode: "plan", goal: "x", origin: "app" });
+    await runner.settled(started.sessionId);
+    const row = broken.db.prepare("SELECT status, result_text FROM code_sessions WHERE id = ?").get(started.sessionId);
+    assert.equal(row.status, "failed");
+    assert.equal(row.result_text, "This session failed: HTTP_400.");
+  } finally {
+    broken.db.close();
+    rmSync(broken.root, { recursive: true, force: true });
+  }
+});

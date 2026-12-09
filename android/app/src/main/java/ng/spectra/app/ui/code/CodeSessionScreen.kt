@@ -99,6 +99,12 @@ private fun SessionContent(ui: CodeSessionUi.Ready, actions: CodeSessionActions)
                 }
             }
         }
+        detail.resultText?.takeIf { it.isNotBlank() }?.let { said ->
+            CardColumn(spacing = 4.dp) {
+                SText("WHAT SHE SAID", style = Spectra.type.label, color = c.inkSoft)
+                SText(said, style = Spectra.type.bodySmall)
+            }
+        }
         CardColumn(spacing = 4.dp) {
             SText("WHAT SHE DID", style = Spectra.type.label, color = c.inkSoft)
             if (detail.events.isEmpty()) SText("Nothing yet.", style = Spectra.type.bodySmall, color = c.inkSoft)

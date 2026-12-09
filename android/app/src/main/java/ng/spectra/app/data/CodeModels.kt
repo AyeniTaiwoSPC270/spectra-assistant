@@ -66,6 +66,8 @@ data class CodeSessionDetail(
     val startedAt: Long = 0,
     val updatedAt: Long = 0,
     val repoPath: String? = null,
+    /** What the session ended by saying, or why it failed. Null while it is still working. */
+    val resultText: String? = null,
     val todos: List<CodeTodoDto> = emptyList(),
     val events: List<CodeEventDto> = emptyList(),
     val approvals: List<CodeApprovalDto> = emptyList(),

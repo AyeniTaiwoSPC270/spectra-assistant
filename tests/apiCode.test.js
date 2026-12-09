@@ -48,6 +48,9 @@ test("one session carries its checklist, latest events and the approval waiting 
     assert.deepEqual(detail.events.map((event) => event.seq), [1, 2]);
     assert.equal(detail.approvals.length, 1);
     assert.equal(detail.approvals[0].id, made.id);
+    assert.equal(detail.resultText, null, "a session still working has said nothing yet");
+    db.prepare("UPDATE code_sessions SET result_text = ? WHERE id = ?").run("All done.", second.id);
+    assert.equal(buildSession(db, second.id).resultText, "All done.");
     assert.equal(buildSession(db, 999), null);
     assert.equal(buildApprovals(db, { sessionId: second.id }).length, 1);
     assert.equal(buildApprovals(db, { status: "denied" }).length, 0);

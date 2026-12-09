@@ -52,3 +52,15 @@ test("anything but a clear yes denies the approval", async () => {
   await runRemoteCli({ client, repo: "d", goal: "g", stream: out, ask: async () => "maybe", sleep: async () => {} });
   assert.deepEqual(decisions, [false]);
 });
+
+test("the remote CLI prints what the session ended by saying", async () => {
+  const out = sink();
+  const client = {
+    start: async () => ({ ok: true, sessionId: 2 }),
+    events: async () => ({ ok: true, items: [] }),
+    session: async () => ({ ok: true, status: "done", verifyState: "none", resultText: "It is a small demo project.", approvals: [] }),
+  };
+  const result = await runRemoteCli({ client, repo: "demo", goal: "g", stream: out, sleep: async () => {} });
+  assert.match(out.lines.join(""), /session 2 done\n\nIt is a small demo project\.\n/);
+  assert.equal(result.text, "It is a small demo project.");
+});
