@@ -72,5 +72,33 @@ export const tier2 = [
   write("git_branch", { repo: "livecheck-repo", name: "spectra/livecheck-branch" }, okResult, { setup: seedRepo, timeoutMs: 60_000 }),
   write("git_commit", { repo: "livecheck-repo", message: "livecheck commit" }, okResult, { setup: seedRepo, timeoutMs: 60_000 }),
 
+  // Undo partners, probed directly with ids that do not exist. A clean refusal is the right answer.
+  write("forget_memory", { id: 999999 }, cleanAnswer),
+  write("complete_goal", { id: 999999 }, cleanAnswer),
+  write("drop_goal", { id: 999999 }, cleanAnswer),
+  write("cancel_reminder", { id: 999999 }, cleanAnswer),
+  write("clear_instruction", { id: 999999 }, cleanAnswer),
+  write("drop_lesson", { id: 999999 }, cleanAnswer),
+  write("manage_task", { id: 999999, action: "cancel" }, cleanAnswer),
+  write("remove_watcher", { id: 999999 }, cleanAnswer),
+  write("clear_behaviour_rule", { id: 999999 }, cleanAnswer),
+  write("drop_agent", { name: "livecheck-nobody" }, cleanAnswer),
+  write("betting_settle", { id: 999999, result: "won" }, cleanAnswer),
+
+  // Safe against the temp database, each undone by its partner where there is one.
+  write("set_behaviour_rule", { effect: "tone", value: "calm and short", who: "Livecheck" }, okResult, {
+    cleanup: () => [{ tool: "clear_behaviour_rule", args: { who: "Livecheck" } }],
+  }),
+  write("create_agent", { name: "livecheck-agent", role: "A throwaway agent made by the live check.", tools: ["web"] }, okResult, {
+    cleanup: () => [{ tool: "drop_agent", args: { name: "livecheck-agent" } }],
+  }),
+  write("add_watcher", { kind: "web", target: "https://example.com", label: "livecheck watcher" }, okResult, {
+    cleanup: undoWith("remove_watcher", (r) => ({ id: r.id })),
+  }),
+  write("settings_propose", { key: "model.chat", value: "livecheck/none" }, cleanAnswer),
+  write("betting_log", { selection: "livecheck selection", odds: 2, units: 1, match: "A v B", market: "1X2" }),
+  write("choose_nickname", { name: "Livecheck" }),
+  write("make_slides", { title: "Livecheck", slides: [{ title: "One", bullets: ["It works"] }] }, okResult),
+
   write("research_brief", { topic: "what the node:test runner is" }, okResult, { timeoutMs: 90_000 }),
 ];

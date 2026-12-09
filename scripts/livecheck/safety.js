@@ -39,6 +39,8 @@ export const NEVER_RUN = new Map([
   ["save_routine_from_run", "saves autonomous work the owner has not seen"],
   ["delete_routine", "removes a routine the owner made"],
   ["delegate_tasks", "starts workers that spend model budget"],
+  ["draft_email_reply", "queues an approval on Telegram for a reply to a real sender"],
+  ["revise_persona", "rewrites the live persona file, which sits outside the temp workspace"],
   ["write_document", "needs a model call, which the chat tier covers"],
   ["revise_document", "needs a model call, which the chat tier covers"],
   // Paid per run.
