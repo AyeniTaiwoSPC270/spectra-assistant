@@ -24,12 +24,12 @@ Branch `audit/2026-12-01`. One row per tool (147 with every key set, 116 with no
 | `remember` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | autonomy, brain, guests | FIXED (SEC-7) |
 | `update_profile` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | profile | FIXED (SEC-7) |
 | `forget_memory` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | brain | FIXED (SCHEMA-1, SEC-7) |
-| `add_goal` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
-| `complete_goal` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
-| `drop_goal` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
-| `add_win` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
+| `add_goal` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
+| `complete_goal` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
+| `drop_goal` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
+| `add_win` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
 | `add_reminder` | actions.js | VERIFIED | zod (validateAction) | keyless | calendar_write | VERIFIED (existing scheduler tests): fires once at the local instant, late flag, no duplicates | CODE-ONLY | brain, scheduler | VERIFIED |
-| `cancel_reminder` | actions.js | VERIFIED | zod (validateAction) | keyless | calendar_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
+| `cancel_reminder` | actions.js | VERIFIED | zod (validateAction) | keyless | calendar_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
 | `add_event` | actions.js | VERIFIED | zod (validateAction) | keyless | calendar_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | autonomy | VERIFIED-EXISTING |
 | `draft_message` | actions.js | VERIFIED | zod (validateAction) | keyless | draft | result text in the reply (generic path VERIFIED) | CODE-ONLY | autonomy, guests, messaging | VERIFIED-EXISTING |
 | `draft_email_reply` | actions.js | VERIFIED | zod (validateAction) | keyless | draft | result text in the reply (generic path VERIFIED) | CODE-ONLY | mail | VERIFIED-EXISTING |
@@ -45,9 +45,9 @@ Branch `audit/2026-12-01`. One row per tool (147 with every key set, 116 with no
 | `revise_persona` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | identity | FIXED (SEC-7) |
 | `speak_reply` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | VERIFIED (existing transport test): ogg/opus voice note to WhatsApp | CODE-ONLY | brain, transport, ttsGroq | VERIFIED |
 | `choose_nickname` | actions.js | VERIFIED | zod (validateAction) | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | identity | VERIFIED-EXISTING |
-| `usage_status` | actions.js | VERIFIED | zod (validateAction) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
+| `usage_status` | actions.js | VERIFIED | zod (validateAction) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
 | `send_toolbook` | actions.js | VERIFIED | zod (validateAction) | keyless | internal | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
-| `lookup_toolbook` | actions.js | VERIFIED | zod (validateAction) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
+| `lookup_toolbook` | actions.js | VERIFIED | zod (validateAction) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
 | `delegate_tasks` | agents.js | VERIFIED | zod (validateAction) | keyless | internal | VERIFIED: report arrives as its own message; worker files delivered (was BROKEN, INV-3) | CODE-ONLY | agents, autonomy | FIXED (INV-3, PI-2) |
 | `web_search` | web.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (live search) | agents, autonomy, freshness | VERIFIED-EXISTING |
 | `fetch_url` | web.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | agents, freshness, research | FIXED (SSRF-R (pinned socket)) |
@@ -132,7 +132,7 @@ Branch `audit/2026-12-01`. One row per tool (147 with every key set, 116 with no
 | `resume_run` | runTools.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | runs | FIXED (ARGS-1) |
 | `cancel_run` | runTools.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | FIXED (ARGS-1) |
 | `create_routine` | routines.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | routines, runs | FIXED (INV-4 (run deny list)) |
-| `list_routines` | routines.js | VERIFIED | n/a (no args) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
+| `list_routines` | routines.js | VERIFIED | n/a (no args) | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
 | `run_routine` | routines.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
 | `delete_routine` | routines.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
 | `add_watcher` | proactivity.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | proactivity, runs | VERIFIED-EXISTING |
@@ -140,7 +140,7 @@ Branch `audit/2026-12-01`. One row per tool (147 with every key set, 116 with no
 | `remove_watcher` | proactivity.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | proactivity | VERIFIED-EXISTING |
 | `remember_lesson` | lessons.js | VERIFIED | VERIFIED | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | lessons | FIXED (SEC-7) |
 | `remember_person_fact` | lessons.js | VERIFIED | VERIFIED | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | lessons | FIXED (SEC-7) |
-| `drop_lesson` | lessons.js | VERIFIED | VERIFIED | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
+| `drop_lesson` | lessons.js | VERIFIED | VERIFIED | keyless | self_change | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
 | `read_email` | mail.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | mail | VERIFIED-EXISTING |
 | `inbox_unread` | integrations.js | VERIFIED | n/a (no args) | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | integrations | VERIFIED-EXISTING |
 | `inbox_recent` | integrations.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | integrations | VERIFIED-EXISTING |
@@ -167,4 +167,17 @@ Branch `audit/2026-12-01`. One row per tool (147 with every key set, 116 with no
 | `betting_live` | betting.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | toolSurface only | CODE-ONLY |
 | `betting_log` | betting.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | betting | VERIFIED-EXISTING |
 | `betting_bets` | betting.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | betting | VERIFIED-EXISTING |
-| `betting_settle` | betting.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | CODE-ONLY |
+| `betting_settle` | betting.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
+
+## Open from livecheck
+
+First livecheck run, 2026-12-09, on the owner's Windows PC with no API keys (so key-gated tools show SKIPPED, not tested). Report: `livecheck-2026-12-09.md`. Nothing here was fixed by the run.
+
+| tool | module | what the run saw | read as |
+|---|---|---|---|
+| `reddit_posts` | toolbelt.js | unexpected answer: ok=false code=NOT_FOUND message=That source does not exist. | check the tool or the upstream; not yet triaged |
+| `bluesky_posts` | toolbelt.js | unexpected answer: ok=false code=HTTP_ERROR message=That source answered with HTTP 403. | check the tool or the upstream; not yet triaged |
+| `research_brief` | research.js | unexpected answer: ok=false code=NO_SOURCES message=I found nothing usable on that, so I will not write a brief out of thin air. | environment: no search key here, so there are no sources; rerun on the VM |
+
+Settled by this run (CODE-ONLY became VERIFIED): `add_goal`, `complete_goal`, `drop_goal`, `add_win`, `cancel_reminder`, `usage_status`, `lookup_toolbook`, `list_routines`, `drop_lesson`, `betting_settle`.
+Still CODE-ONLY after this run: revise_document (skipped), send_toolbook (skipped), convert_image (skipped), run_routine (skipped), delete_routine (skipped), search_mail (skipped), notion_page (skipped), stock_history (skipped), betting_slip (skipped), betting_live (skipped).
