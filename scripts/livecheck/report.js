@@ -37,7 +37,7 @@ export function renderMarkdown({ rows, date, calls = {}, writes = false, manual 
     "",
     callLines.length ? callLines.join("\n") : "- none",
     "",
-    "Counts cover `fetch` only; tools that use axios are not counted.",
+    "Counts cover global `fetch` and node http/https requests (axios is not used in lib/spectra). Git, IMAP/SMTP and other raw sockets are not counted.",
     "",
     "## Results",
     "",

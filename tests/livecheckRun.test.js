@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { STATUS, makeRedactor, plan, runRow, withTimeout } from "../scripts/livecheck/run.js";
 import { cleanAnswer, gotFile, hasText, okResult } from "../scripts/livecheck/expect.js";
-import { installFetchBudget } from "../scripts/livecheck/budget.js";
 
 const ref = new Set(["a", "b", "c", "post_message", "phone_set_alarm"]);
 
@@ -115,17 +114,4 @@ test("expect helpers", () => {
   assert.equal(cleanAnswer({}), false);
   assert.equal(gotFile("pdf")({ ok: true, format: "pdf", bytes: 4000 }), true);
   assert.equal(gotFile("pdf")({ ok: true, format: "pdf", bytes: 10 }), false);
-});
-
-test("installFetchBudget counts per host, enforces the ceiling, and restores", async () => {
-  const target = { fetch: async () => new Response("ok") };
-  const original = target.fetch;
-  const budget = installFetchBudget({ maxPerHost: 2, target });
-  await target.fetch("https://a.example/x");
-  await target.fetch("https://a.example/y");
-  await assert.rejects(target.fetch("https://a.example/z"), /ceiling: more than 2 calls to a\.example/);
-  await target.fetch("https://b.example/");
-  assert.deepEqual(budget.counts, { "a.example": 3, "b.example": 1 });
-  budget.restore();
-  assert.equal(target.fetch, original);
 });

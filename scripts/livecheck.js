@@ -8,7 +8,7 @@ import { configDotenv } from "dotenv";
 import { ALL_KEYS, BASE_ENV, PUBLIC_LOOKUP, buildToolRegistry } from "../lib/spectra/toolRegistry.js";
 import { STATUS, makeRedactor, plan, runRow } from "./livecheck/run.js";
 import { diffReports, exitCode, renderMarkdown, renderTable, summarise } from "./livecheck/report.js";
-import { installFetchBudget } from "./livecheck/budget.js";
+import { installBudget } from "./livecheck/budget.js";
 import { probes } from "./livecheck/probes/index.js";
 
 const OPTIONS = {
@@ -51,8 +51,8 @@ export async function main(argv = process.argv.slice(2), io = {}) {
   const only = values.only ? new Set(values.only.split(",").map((name) => name.trim())) : null;
   const wanted = (names) => (only ? new Set([...names].filter((name) => only.has(name))) : names);
 
+  const budget = installBudget({ maxPerHost: Number(values["max-per-host"]) });
   const live = buildToolRegistry({ env: { ...env }, seedDb: values["db-copy"] || null });
-  const budget = installFetchBudget({ maxPerHost: Number(values["max-per-host"]) });
   const redact = makeRedactor(env);
   const date = now().toISOString().slice(0, 10);
   let rows;
@@ -73,6 +73,7 @@ export async function main(argv = process.argv.slice(2), io = {}) {
     for (const row of planned) {
       const base = { tool: row.tool, module: modules.get(row.tool) ?? null, tier: row.probe?.tier ?? null };
       if (row.status) rows.push({ ...base, status: row.status, ms: 0, note: row.reason });
+      else if (budget.exceeded()) rows.push({ ...base, status: STATUS.SKIPPED, ms: 0, note: `per-host ceiling reached (${budget.exceeded()})` });
       else rows.push({ ...base, ...(await runRow({ row, kit: live, timeoutMs: Number(values.timeout), redact })) });
     }
     if (values.manual) {
