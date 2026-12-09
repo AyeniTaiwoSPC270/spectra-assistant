@@ -1,1 +1,69 @@
-export const tier2 = [];
+// scripts/livecheck/probes/tier2.js
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { cleanAnswer, gotFile, okResult } from "../expect.js";
+
+/**
+ * Tools that change state. They run against a temp database and a temp workspace that are
+ * deleted at the end, so nothing here can reach live data. Anything that delivers to a chat
+ * is on the never-run list, not here.
+ */
+const write = (tool, args, expect = okResult, extra = {}) => ({ tool, tier: 2, args, expect, ...extra });
+const undoWith = (tool, argsFrom) => (result) => (result?.ok ? [{ tool, args: argsFrom(result) }] : []);
+
+function seedRepo(kit) {
+  const dir = path.join(kit.workspace, "livecheck-repo");
+  if (existsSync(path.join(dir, ".git"))) return;
+  mkdirSync(dir, { recursive: true });
+  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "ignore" });
+  git("init");
+  git("config", "user.email", "livecheck@example.invalid");
+  git("config", "user.name", "livecheck");
+  writeFileSync(path.join(dir, "a.txt"), "one\n");
+  git("add", ".");
+  git("commit", "-m", "seed");
+  writeFileSync(path.join(dir, "a.txt"), "two\n");
+}
+
+export const tier2 = [
+  // Memory, goals, reminders: each is undone by its own undo tool, which tests that tool too.
+  write("remember", { content: "livecheck marker memory" }, okResult, {
+    cleanup: () => [{ tool: "forget_memory", args: { match: "livecheck marker memory" } }],
+  }),
+  write("add_goal", { title: "livecheck goal" }, okResult, { cleanup: undoWith("drop_goal", (r) => ({ id: r.id })) }),
+  write("add_reminder", { text: "livecheck reminder", due_local: "2099-01-01T09:00" }, okResult, {
+    cleanup: undoWith("cancel_reminder", (r) => ({ id: r.id })),
+  }),
+  write("add_event", { title: "livecheck event", start_local: "2099-01-01T09:00" }),
+  write("add_win", { text: "livecheck win" }),
+  write("update_profile", { fact: "livecheck profile fact" }),
+  write("set_instruction", { text: "livecheck instruction" }, okResult, { cleanup: undoWith("clear_instruction", (r) => ({ id: r.id })) }),
+  write("remember_lesson", { kind: "worked", text: "livecheck lesson" }, okResult, { cleanup: undoWith("drop_lesson", (r) => ({ id: r.id })) }),
+  write("remember_person_fact", { person: "Livecheck Person", fact: "likes tests" }, cleanAnswer),
+  write("note_choice", { choice: "livecheck choice" }),
+  write("set_emotion", { label: "happy", intensity: 0.5 }),
+  write("set_mood", { mood: "calm", intensity: 3 }),
+  write("draft_message", { recipient: "Livecheck", text: "hello from the live check" }),
+  write("schedule_task", { title: "livecheck task", instruction: "do nothing", timing: "once", when_local: "2099-01-01T09:00", output: "silent" }, okResult, {
+    cleanup: undoWith("manage_task", (r) => ({ id: r.id, action: "cancel" })),
+  }),
+
+  // Files built locally.
+  write("make_pdf", { title: "livecheck", pages: [{ html: "<h1>Livecheck</h1><p>It works.</p>" }] }, gotFile("pdf")),
+  write("make_picture", { svg: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="red"/></svg>', format: "png" }, okResult),
+
+  // One paid call each, at most.
+  write("generate_image", { prompt: "a small red square on white", aspect: "square" }, okResult, { timeoutMs: 90_000 }),
+  write("compose_music", { prompt: "a two second soft chime", length: "short" }, okResult, { timeoutMs: 120_000 }),
+
+  // Shell and git, in the scratch workspace only. The shell command is fixed and harmless.
+  write("run_command", { command: "echo livecheck" }, (r) => r?.ok === true && JSON.stringify(r).includes("livecheck")),
+  write("git_clone", { url: "https://github.com/octocat/Hello-World.git", folder: "livecheck-clone" }, okResult, { timeoutMs: 60_000 }),
+  write("git_status", { repo: "livecheck-repo" }, okResult, { setup: seedRepo }),
+  write("git_diff", { repo: "livecheck-repo" }, okResult, { setup: seedRepo }),
+  write("git_branch", { repo: "livecheck-repo", name: "livecheck-branch" }, cleanAnswer, { setup: seedRepo }),
+  write("git_commit", { repo: "livecheck-repo", message: "livecheck commit" }, cleanAnswer, { setup: seedRepo }),
+
+  write("research_brief", { topic: "what the node:test runner is" }, cleanAnswer, { timeoutMs: 90_000 }),
+];
