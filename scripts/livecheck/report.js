@@ -2,7 +2,7 @@ const STATUSES = ["PASS", "FAIL", "SKIPPED", "UNPROBED", "STALE"];
 
 export function summarise(rows) {
   const counts = Object.fromEntries(STATUSES.map((status) => [status, 0]));
-  for (const row of rows) counts[row.status] += 1;
+  for (const row of rows) counts[row.status] = (counts[row.status] ?? 0) + 1;
   return counts;
 }
 
@@ -23,8 +23,10 @@ export function renderMarkdown({ rows, date, calls = {}, writes = false, manual 
   const callLines = Object.entries(calls)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([host, count]) => `- ${host}: ${count}`);
+  // One table row per result: no line breaks and no pipes inside a cell.
+  const cell = (text) => String(text ?? "").replace(/\r?\n|\r/g, " ").replace(/\|/g, "/");
   const body = rows.map(
-    (row) => `| ${row.tool} | ${row.module ?? ""} | ${row.tier ?? ""} | ${row.status} | ${row.ms} | ${String(row.note || "").replace(/\|/g, "/")} |`,
+    (row) => `| ${cell(row.tool)} | ${row.module ?? ""} | ${row.tier ?? ""} | ${row.status} | ${row.ms} | ${cell(row.note)} |`,
   );
   return [
     `# Livecheck ${date}`,
