@@ -74,7 +74,7 @@ test("runRow: the answer body is never copied into the note, and secrets are red
   assert.match(out.note, /\[redacted\]/);
 });
 
-test("runRow: dynamic args and setup get the kit; cleanup steps run and a failed one is noted", async () => {
+test("runRow: dynamic args and setup get the kit; cleanup steps run and a failed one fails the row", async () => {
   const calls = [];
   const kit = {
     marker: "kit",
@@ -91,7 +91,7 @@ test("runRow: dynamic args and setup get the kit; cleanup steps run and a failed
     cleanup: (result) => [{ tool: "undo", args: { id: result.id } }],
   };
   const out = await runRow({ row: { tool: "make", probe }, kit, timeoutMs: 1000, redact });
-  assert.equal(out.status, STATUS.PASS);
+  assert.equal(out.status, STATUS.FAIL, "a leaked cleanup is a failure");
   assert.match(out.note, /cleanup undo failed/);
   assert.deepEqual(calls, [["setup", "kit"], ["make", { from: "kit" }], ["undo", { id: 7 }]]);
 });
@@ -158,4 +158,57 @@ test("runRow: a thrown message holding a secret is redacted", async () => {
   const out = await runRow({ row: okRow(), kit, timeoutMs: 1000, redact });
   assert.doesNotMatch(out.note, /sk-super-secret-value/);
   assert.match(out.note, /\[redacted\]/);
+});
+
+const run = (probe, kit, timeoutMs = 1000) => runRow({ row: { tool: "t", probe: { tool: "t", tier: 1, args: {}, expect: okResult, ...probe } }, kit, timeoutMs, redact });
+const fine = { executeTool: async () => ({ ok: true }) };
+
+test("runRow: a throwing setup FAILs, a hanging setup FAILs within the limit", async () => {
+  const threw = await run({ setup: () => { throw new Error("no seed"); } }, fine);
+  assert.equal(threw.status, STATUS.FAIL);
+  assert.match(threw.note, /no seed/);
+  const started = Date.now();
+  const hung = await run({ setup: () => new Promise(() => {}) }, fine, 40);
+  assert.equal(hung.status, STATUS.FAIL);
+  assert.match(hung.note, /no answer within 40 ms/);
+  assert.ok(Date.now() - started < 1000);
+});
+
+test("runRow: a hanging args function FAILs within the limit", async () => {
+  const hung = await run({ args: () => new Promise(() => {}) }, fine, 40);
+  assert.equal(hung.status, STATUS.FAIL);
+});
+
+test("runRow: an async expect is awaited", async () => {
+  assert.equal((await run({ expect: async () => false }, fine)).status, STATUS.FAIL);
+  assert.equal((await run({ expect: async () => true }, fine)).status, STATUS.PASS);
+});
+
+test("runRow: a throwing cleanup plan FAILs with a note and does not reject", async () => {
+  const out = await run({ cleanup: () => { throw new Error("plan broke"); } }, fine);
+  assert.equal(out.status, STATUS.FAIL);
+  assert.match(out.note, /cleanup plan threw/);
+});
+
+test("runRow: a cleanup tool that fails or times out FAILs the row", async () => {
+  const failed = await run({ cleanup: () => [{ tool: "undo", args: {} }] }, { executeTool: async (name) => (name === "undo" ? { ok: false } : { ok: true }) });
+  assert.equal(failed.status, STATUS.FAIL);
+  const slow = await run({ cleanup: () => [{ tool: "undo", args: {} }] }, { executeTool: (name) => (name === "undo" ? new Promise(() => {}) : Promise.resolve({ ok: true })) }, 40);
+  assert.equal(slow.status, STATUS.FAIL);
+  assert.match(slow.note, /cleanup undo failed/);
+});
+
+test("runRow: a not-configured refusal is SKIPPED, with the code", async () => {
+  for (const code of ["NO_SEARCH_KEY", "BROWSER_NOT_CONFIGURED"]) {
+    const out = await run({}, { executeTool: async () => ({ ok: false, code, message: "set a key" }) });
+    assert.equal(out.status, STATUS.SKIPPED, code);
+    assert.equal(out.note, `not configured here: ${code}`);
+  }
+  const thrown = await run({}, { executeTool: async () => { throw Object.assign(new Error("x"), { code: "NO_MAIL_KEY" }); } });
+  assert.equal(thrown.status, STATUS.SKIPPED);
+});
+
+test("runRow: a probe that expects the refusal keeps its PASS", async () => {
+  const out = await run({ expect: cleanAnswer }, { executeTool: async () => ({ ok: false, code: "EMAIL_NOT_CONFIGURED", message: "No mail set up." }) });
+  assert.equal(out.status, STATUS.PASS);
 });

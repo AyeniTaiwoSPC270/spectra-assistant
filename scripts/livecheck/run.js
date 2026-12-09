@@ -84,6 +84,8 @@ function describe(result, redact) {
   return redact(`unexpected answer: ${bits.join(" ")}`);
 }
 
+const NOT_CONFIGURED = /NOT_CONFIGURED|^NO_\w*_KEY$/;
+
 export async function runRow({ row, kit, timeoutMs = 30_000, redact = (text) => text }) {
   const { probe } = row;
   const limit = probe.timeoutMs ?? timeoutMs;
@@ -91,23 +93,42 @@ export async function runRow({ row, kit, timeoutMs = 30_000, redact = (text) => 
   const done = (status, note = "") => ({ tool: row.tool, status, ms: Math.round(performance.now() - started), note });
   let result;
   try {
-    if (probe.setup) await probe.setup(kit);
-    const args = typeof probe.args === "function" ? await probe.args(kit) : (probe.args ?? {});
-    result = await withTimeout(limit, Promise.resolve(kit.executeTool(row.tool, structuredClone(args))));
+    result = await withTimeout(
+      limit,
+      (async () => {
+        if (probe.setup) await probe.setup(kit);
+        const args = typeof probe.args === "function" ? await probe.args(kit) : (probe.args ?? {});
+        return kit.executeTool(row.tool, structuredClone(args));
+      })(),
+    );
   } catch (error) {
+    if (NOT_CONFIGURED.test(String(error?.code ?? ""))) return done(STATUS.SKIPPED, `not configured here: ${error.code}`);
     return done(STATUS.FAIL, redact(`threw ${error?.name || "Error"}: ${String(error?.message)}`).slice(0, 160));
   }
   let passed = false;
   try {
-    passed = Boolean(probe.expect(result));
+    passed = Boolean(await probe.expect(result));
   } catch {
     passed = false;
   }
+  if (!passed && result?.ok === false && NOT_CONFIGURED.test(String(result.code ?? "")))
+    return done(STATUS.SKIPPED, `not configured here: ${result.code}`);
   const notes = [];
+  let leaked = false;
   if (!passed) notes.push(describe(result, redact));
-  for (const step of probe.cleanup ? probe.cleanup(result) : []) {
-    const undone = await withTimeout(limit, Promise.resolve(kit.executeTool(step.tool, step.args))).catch(() => null);
-    if (!undone || undone.ok === false) notes.push(`cleanup ${step.tool} failed`);
+  let plan = [];
+  try {
+    plan = probe.cleanup ? await probe.cleanup(result) : [];
+  } catch {
+    leaked = true;
+    notes.push("cleanup plan threw");
   }
-  return done(passed ? STATUS.PASS : STATUS.FAIL, notes.join("; "));
+  for (const step of plan ?? []) {
+    const undone = await withTimeout(limit, Promise.resolve(kit.executeTool(step.tool, step.args))).catch(() => null);
+    if (!undone || undone.ok === false) {
+      leaked = true;
+      notes.push(`cleanup ${step.tool} failed`);
+    }
+  }
+  return done(passed && !leaked ? STATUS.PASS : STATUS.FAIL, notes.join("; "));
 }
