@@ -56,3 +56,22 @@ test("--writes is off by default: tier 2 text says so in the report header", asy
     rmSync(out, { recursive: true, force: true });
   }
 });
+
+test("--manual walks the checklists with the injected answers and records them", async () => {
+  const out = mkdtempSync(path.join(os.tmpdir(), "livecheck-out-"));
+  try {
+    const io = capture();
+    await main(["--manual", "--out", out, "--only", "get_weather"], {
+      env: {},
+      log: io.log,
+      probes: [],
+      ask: async () => "s",
+      now: () => new Date("2026-12-09T10:00:00Z"),
+    });
+    const json = JSON.parse(readFileSync(path.join(out, "livecheck-2026-12-09.json"), "utf8"));
+    assert.ok(json.rows.some((row) => row.tool.startsWith("manual:owner-")));
+    assert.ok(json.rows.some((row) => row.tool.startsWith("manual:phone-")));
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});

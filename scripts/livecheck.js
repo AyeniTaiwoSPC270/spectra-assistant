@@ -2,6 +2,8 @@ import { parseArgs } from "node:util";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import readline from "node:readline/promises";
+import { parseChecklists, walk } from "./livecheck/manual.js";
 import { configDotenv } from "dotenv";
 import { ALL_KEYS, BASE_ENV, PUBLIC_LOOKUP, buildToolRegistry } from "../lib/spectra/toolRegistry.js";
 import { STATUS, makeRedactor, plan, runRow } from "./livecheck/run.js";
@@ -72,6 +74,18 @@ export async function main(argv = process.argv.slice(2), io = {}) {
       const base = { tool: row.tool, module: modules.get(row.tool) ?? null, tier: row.probe?.tier ?? null };
       if (row.status) rows.push({ ...base, status: row.status, ms: 0, note: row.reason });
       else rows.push({ ...base, ...(await runRow({ row, kit: live, timeoutMs: Number(values.timeout), redact })) });
+    }
+    if (values.manual) {
+      const steps = parseChecklists({
+        ownerChecks: readFileSync("docs/audit/NEEDS-OWNER.md", "utf8"),
+        phoneReadme: readFileSync("android/README.md", "utf8"),
+      });
+      const rl = io.ask ? null : readline.createInterface({ input: process.stdin, output: process.stdout });
+      try {
+        rows.push(...(await walk({ steps, ask: io.ask ?? ((question) => rl.question(question)), log })));
+      } finally {
+        rl?.close();
+      }
     }
   } finally {
     budget.restore();
