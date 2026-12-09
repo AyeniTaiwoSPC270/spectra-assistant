@@ -95,6 +95,8 @@ export const tier2 = [
   write("add_watcher", { kind: "web", target: "https://example.com", label: "livecheck watcher" }, okResult, {
     cleanup: undoWith("remove_watcher", (r) => ({ id: r.id })),
   }),
+  // Mail is not configured in the kit, so this must refuse with EMAIL_NOT_CONFIGURED and draft nothing.
+  write("draft_email_reply", { message_id: "<livecheck-none@invalid>", text: "livecheck" }, cleanAnswer),
   write("settings_propose", { key: "model.chat", value: "livecheck/none" }, cleanAnswer),
   write("betting_log", { selection: "livecheck selection", odds: 2, units: 1, match: "A v B", market: "1X2" }),
   write("choose_nickname", { name: "Livecheck" }),
