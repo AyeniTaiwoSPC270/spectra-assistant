@@ -36,6 +36,15 @@ test("plan: never-run and deferred tools are SKIPPED with their reason, even wit
   assert.match(alarm.reason, /sub-project 4/);
 });
 
+test("plan: a tool in the live registry but not the reference registry is UNPROBED with the reason", () => {
+  const rows = plan({ reference: new Set(["a"]), live: new Set(["a", "extra"]), probes: [{ tool: "a", tier: 1 }], writes: false });
+  assert.deepEqual(rows.find((r) => r.tool === "extra"), {
+    tool: "extra",
+    status: STATUS.UNPROBED,
+    reason: "missing from the reference registry: add its key to ALL_KEYS",
+  });
+});
+
 test("plan: tier 2 probes are SKIPPED without --writes and runnable with it", () => {
   const probes = [{ tool: "a", tier: 2 }];
   const off = plan({ reference: new Set(["a"]), live: new Set(["a"]), probes, writes: false });

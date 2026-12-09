@@ -33,6 +33,9 @@ export function plan({ reference, live, probes, writes }) {
     const verdict = gate({ probe, writes });
     rows.push(verdict.run ? { tool, probe } : { tool, status: STATUS.SKIPPED, reason: verdict.reason });
   }
+  for (const tool of live)
+    if (!reference.has(tool))
+      rows.push({ tool, status: STATUS.UNPROBED, reason: "missing from the reference registry: add its key to ALL_KEYS" });
   for (const probe of probes)
     if (!reference.has(probe.tool))
       rows.push({ tool: probe.tool, status: STATUS.STALE, reason: "probe names a tool that is not registered" });
