@@ -10,7 +10,7 @@ import { handleGroupUpdate, handleMessage } from "./lib/handlers.js";
 import store from "./lib/store.js";
 import { explicitLog } from "./lib/log.js";
 import messagem from "./lib/message.js";
-import { initSpectra, onWhatsAppCall, onWhatsAppReceipts } from "./lib/spectra/index.js";
+import { initSpectra, onWhatsAppCall, onWhatsAppGroupUpdate, onWhatsAppReceipts } from "./lib/spectra/index.js";
 import { createOpenWatchdog, createReconnectBackoff, requiresManualWhatsAppRelink } from "./lib/spectra/reconnect.js";
 import { createDropLog, createLagMonitor, formatUptime } from "./lib/spectra/stability.js";
 import { openSpectraDb } from "./lib/spectra/db.js";
@@ -402,6 +402,8 @@ async function startBot() {
       print("connection", "Connected to whatsapp");
       // A group's name is whatever WhatsApp calls it now, not a label typed once.
       void spectraRuntime?.refreshGroupLabels?.().catch(() => {});
+      // A group she was removed from while offline is found here, not at the next message.
+      void spectraRuntime?.reconcileGroups?.().catch(() => {});
       // Statuses are only pushed to a device subscribed to their author, and a fresh
       // connection starts with no subscriptions at all.
       void spectraRuntime?.refreshStatusSubscriptions?.().catch(() => {});
@@ -494,6 +496,7 @@ async function startBot() {
     if (sock !== socket) return;
     try {
       await handleGroupUpdate(sock, update);
+      await onWhatsAppGroupUpdate(socket, update);
     } catch (error) {
       print("error", "Error in group participants update handler: " + error.message);
     }

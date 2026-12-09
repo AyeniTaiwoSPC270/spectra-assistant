@@ -385,3 +385,89 @@ test("a polling outage is reported once, again at the tenth attempt, and closed 
     assert.equal(recovered.failures, 10);
   });
 });
+
+function pollResponse(result) {
+  return new Response(JSON.stringify({ ok: true, result }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function ownerUpdate(id, text) {
+  return { update_id: id, message: { from: { id: 100 }, chat: { id: 100, type: "private" }, text } };
+}
+
+test("a turn that never finishes does not stop Telegram from being read", async () => {
+  const seen = [];
+  let calls = 0;
+  const transport = createTelegramTransport({
+    token: "test-token",
+    ownerId: "100",
+    initialBackoffMs: 1,
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return pollResponse([ownerUpdate(1, "first")]);
+      if (calls === 2) return pollResponse([ownerUpdate(2, "second")]);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return pollResponse([]);
+    },
+  });
+  transport.onOwnerMessage(async (_message, text) => {
+    seen.push(text);
+    // The first turn hangs for good, as a stuck model call or send would.
+    if (text === "first") await new Promise(() => {});
+  });
+  transport.start();
+  for (let i = 0; i < 100 && !seen.includes("second"); i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  await transport.stop();
+  assert.deepEqual(seen, ["first", "second"], "the message after a stuck turn is still delivered");
+});
+
+test("an error reporter that throws does not end polling", async () => {
+  let calls = 0;
+  let recovered = false;
+  const transport = createTelegramTransport({
+    token: "test-token",
+    ownerId: "100",
+    initialBackoffMs: 1,
+    onError: (detail) => {
+      if (detail.code === "TELEGRAM_POLL_RECOVERED") recovered = true;
+      throw new Error("audit write failed");
+    },
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("fetch failed");
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return pollResponse([]);
+    },
+  });
+  transport.start();
+  for (let i = 0; i < 100 && calls < 4; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  await transport.stop();
+  assert.ok(calls >= 4, "polling carried on after the reporter threw");
+  assert.ok(recovered, "recovery was still reported");
+});
+
+test("a poll that ignores its own timeout is restarted by the watchdog", async () => {
+  let calls = 0;
+  const errors = [];
+  const transport = createTelegramTransport({
+    token: "test-token",
+    ownerId: "100",
+    initialBackoffMs: 1,
+    stallMs: 60,
+    onError: (detail) => errors.push(detail.code),
+    fetchImpl: async () => {
+      calls += 1;
+      // The first request never answers and never honours the abort signal.
+      if (calls === 1) return new Promise(() => {});
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return pollResponse([]);
+    },
+  });
+  transport.start();
+  for (let i = 0; i < 100 && calls < 3; i += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  await transport.stop();
+  assert.ok(calls >= 3, "a fresh poll started after the stall");
+  assert.ok(errors.includes("TELEGRAM_POLL_STALLED"), "the stall is reported");
+});
