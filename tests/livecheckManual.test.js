@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parseChecklists, walk } from "../scripts/livecheck/manual.js";
+import { makeRedactor } from "../scripts/livecheck/run.js";
 
 const owner = `# Checks only the owner can run
 
@@ -54,4 +55,36 @@ test("walk records pass, fail with a note, and skip", async () => {
   assert.equal(rows[1].note, "arrived twice");
   assert.equal(rows[0].tool, "manual:owner-1.1");
   assert.equal(rows[0].tier, 3);
+});
+
+const oneStep = [{ id: "owner-1.1", source: "owner", group: "g", step: "do it", expected: "", mustRefuse: false }];
+const scripted = (answers) => {
+  const asked = [];
+  return { asked, ask: async (question) => { asked.push(question); return answers.shift() ?? "x"; } };
+};
+
+test("walk accepts pass/fail/skip words in any case, re-asks on garbage", async () => {
+  const io = scripted(["x", "x", " PASS "]);
+  const rows = await walk({ steps: oneStep, ask: io.ask, log: () => {} });
+  assert.equal(rows[0].status, "PASS");
+  assert.equal(io.asked.length, 3);
+  for (const [answer, status] of [["Skip", "SKIPPED"], ["", "SKIPPED"], ["p", "PASS"]]) {
+    const again = scripted([answer]);
+    assert.equal((await walk({ steps: oneStep, ask: again.ask, log: () => {} }))[0].status, status, answer);
+  }
+});
+
+test("walk gives up after 3 re-asks: SKIPPED with a note, and the loop ends", async () => {
+  const io = scripted([]);
+  const rows = await walk({ steps: oneStep, ask: io.ask, log: () => {} });
+  assert.equal(rows[0].status, "SKIPPED");
+  assert.equal(rows[0].note, "no clear answer");
+  assert.equal(io.asked.length, 4);
+});
+
+test("walk redacts a fail note", async () => {
+  const io = scripted(["fail", "it showed sk-secret-value-123 on screen"]);
+  const rows = await walk({ steps: oneStep, ask: io.ask, log: () => {}, redact: makeRedactor({ BRAVE_API_KEY: "sk-secret-value-123" }) });
+  assert.equal(rows[0].status, "FAIL");
+  assert.equal(rows[0].note, "it showed [redacted] on screen");
 });

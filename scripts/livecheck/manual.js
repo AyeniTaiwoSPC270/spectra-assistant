@@ -40,17 +40,33 @@ export function parseChecklists({ ownerChecks, phoneReadme }) {
   return steps;
 }
 
-/** One step at a time: p = pass, f = fail (asks for a note), s = skip. */
-export async function walk({ steps, ask, log }) {
+const ANSWERS = new Map([
+  ["p", "PASS"], ["pass", "PASS"],
+  ["f", "FAIL"], ["fail", "FAIL"],
+  ["s", "SKIPPED"], ["skip", "SKIPPED"], ["", "SKIPPED"],
+]);
+const MAX_REASKS = 3;
+
+/** One step at a time: p/pass, f/fail (asks for a note, which is redacted), s/skip/empty line. */
+export async function walk({ steps, ask, log, redact = (text) => text }) {
   const rows = [];
   for (const [index, step] of steps.entries()) {
-    log(`\n[${index + 1}/${steps.length}] ${step.id}  (${step.group})`);
+    log(`
+[${index + 1}/${steps.length}] ${step.id}  (${step.group})`);
     log(step.step);
     if (step.expected) log(`Expected: ${step.expected}`);
     if (step.mustRefuse) log("This one must be REFUSED. If it works, that is a fail.");
-    const answer = String(await ask("p = pass, f = fail, s = skip: ")).trim().toLowerCase();
-    const status = answer === "p" ? "PASS" : answer === "f" ? "FAIL" : "SKIPPED";
-    const note = status === "FAIL" ? String(await ask("Note (what happened): ")).trim() : "";
+    let status = null;
+    for (let attempt = 0; attempt <= MAX_REASKS && !status; attempt += 1) {
+      const answer = String(await ask("p = pass, f = fail, s = skip: ")).trim().toLowerCase();
+      status = ANSWERS.get(answer) ?? null;
+      if (!status && attempt < MAX_REASKS) log(`Did not understand "${redact(answer).slice(0, 20)}". Use p, f or s.`);
+    }
+    let note = "";
+    if (!status) {
+      status = "SKIPPED";
+      note = "no clear answer";
+    } else if (status === "FAIL") note = redact(String(await ask("Note (what happened): ")).trim());
     rows.push({ tool: `manual:${step.id}`, module: step.source, tier: 3, status, ms: 0, note });
   }
   return rows;
