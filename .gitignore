@@ -45,3 +45,6 @@ data/outbox/
 
 # The key that encrypts saved account tokens; never committed.
 data/connector.key
+
+# subagent-driven-development scratch (ledger, briefs, review packages)
+.superpowers/
