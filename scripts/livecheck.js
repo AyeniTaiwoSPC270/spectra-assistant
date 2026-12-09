@@ -1,0 +1,108 @@
+import { parseArgs } from "node:util";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { configDotenv } from "dotenv";
+import { ALL_KEYS, BASE_ENV, PUBLIC_LOOKUP, buildToolRegistry } from "../lib/spectra/toolRegistry.js";
+import { STATUS, makeRedactor, plan, runRow } from "./livecheck/run.js";
+import { diffReports, exitCode, renderMarkdown, renderTable, summarise } from "./livecheck/report.js";
+import { installFetchBudget } from "./livecheck/budget.js";
+import { probes } from "./livecheck/probes/index.js";
+
+const OPTIONS = {
+  writes: { type: "boolean", default: false },
+  manual: { type: "boolean", default: false },
+  only: { type: "string" },
+  "list-unprobed": { type: "boolean", default: false },
+  describe: { type: "string" },
+  "db-copy": { type: "string" },
+  out: { type: "string", default: "docs/audit" },
+  timeout: { type: "string", default: "30000" },
+  "max-per-host": { type: "string", default: "40" },
+  "no-report": { type: "boolean", default: false },
+};
+
+export async function main(argv = process.argv.slice(2), io = {}) {
+  const log = io.log ?? console.log;
+  const now = io.now ?? (() => new Date());
+  const { values } = parseArgs({ args: argv, options: OPTIONS });
+  const env = io.env ?? process.env;
+  const probeList = io.probes ?? probes;
+
+  // The reference registry knows every tool the code can offer (dummy keys, offline).
+  const reference = buildToolRegistry({ env: { ...BASE_ENV, ...ALL_KEYS }, lookup: PUBLIC_LOOKUP });
+  const referenceNames = reference.names();
+  const modules = new Map([...referenceNames].map((name) => [name, reference.moduleOf(name)]));
+  const definitions = reference.definitions();
+  reference.close();
+
+  if (values.describe) {
+    const found = definitions.find(({ definition }) => definition.function.name === values.describe);
+    if (!found) {
+      log(`No tool called ${values.describe}.`);
+      return 2;
+    }
+    log(JSON.stringify(found.definition.function, null, 2));
+    return 0;
+  }
+
+  const only = values.only ? new Set(values.only.split(",").map((name) => name.trim())) : null;
+  const wanted = (names) => (only ? new Set([...names].filter((name) => only.has(name))) : names);
+
+  const live = buildToolRegistry({ env: { ...env }, seedDb: values["db-copy"] || null });
+  const budget = installFetchBudget({ maxPerHost: Number(values["max-per-host"]) });
+  const redact = makeRedactor(env);
+  const date = now().toISOString().slice(0, 10);
+  let rows;
+  try {
+    const planned = plan({
+      reference: wanted(referenceNames),
+      live: live.names(),
+      probes: only ? probeList.filter((probe) => only.has(probe.tool)) : probeList,
+      writes: values.writes,
+    });
+    if (values["list-unprobed"]) {
+      rows = planned.filter((row) => row.status === STATUS.UNPROBED || row.status === STATUS.STALE).map((row) => ({ tool: row.tool, status: row.status, ms: 0, note: row.reason }));
+      for (const row of rows) log(`${row.status}  ${row.tool}`);
+      log(`${rows.length} tools need a probe or a never-run entry.`);
+      return rows.length ? 1 : 0;
+    }
+    rows = [];
+    for (const row of planned) {
+      const base = { tool: row.tool, module: modules.get(row.tool) ?? null, tier: row.probe?.tier ?? null };
+      if (row.status) rows.push({ ...base, status: row.status, ms: 0, note: row.reason });
+      else rows.push({ ...base, ...(await runRow({ row, kit: live, timeoutMs: Number(values.timeout), redact })) });
+    }
+  } finally {
+    budget.restore();
+    live.close();
+  }
+
+  log(renderTable(rows));
+  const totals = summarise(rows);
+  log(`\n${Object.entries(totals).map(([status, count]) => `${status} ${count}`).join(" · ")}`);
+
+  if (!values["no-report"]) {
+    mkdirSync(values.out, { recursive: true });
+    const mdPath = path.join(values.out, `livecheck-${date}.md`);
+    const jsonPath = path.join(values.out, `livecheck-${date}.json`);
+    const previous = readdirSync(values.out)
+      .filter((file) => /^livecheck-.*\.json$/.test(file) && file !== path.basename(jsonPath))
+      .sort()
+      .at(-1);
+    let md = renderMarkdown({ rows, date, calls: budget.counts, writes: values.writes, manual: values.manual });
+    if (previous) {
+      const diff = diffReports(JSON.parse(readFileSync(path.join(values.out, previous), "utf8")).rows, rows);
+      md += `\n## Changes since ${previous}\n\n${diff.changed.map((c) => `- ${c.tool}: ${c.from} to ${c.to}`).join("\n") || "- none"}\n- new: ${diff.added.join(", ") || "none"}\n- removed: ${diff.removed.join(", ") || "none"}\n`;
+    }
+    writeFileSync(mdPath, md);
+    writeFileSync(jsonPath, JSON.stringify({ date, calls: budget.counts, rows }, null, 2));
+    log(`Report: ${mdPath}`);
+  }
+  return exitCode(rows);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  configDotenv({ path: "./config.env", quiet: true });
+  process.exitCode = await main();
+}
