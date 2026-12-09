@@ -1,0 +1,67 @@
+/**
+ * What the live check may never do, and what it leaves to another sub-project.
+ * This is enforced by code: a probe for a never-run tool is ignored, and a test fails
+ * if one is written.
+ */
+
+export const NEVER_RUN = new Map([
+  // Reaches a chat. The harness may only ever talk to the owner, and only by hand in tier 3.
+  ["post_message", "sends text to a chat or number"],
+  ["send_audio", "delivers audio to a chat"],
+  ["react_to_message", "reacts in a chat"],
+  ["send_sticker", "sends a sticker to a chat"],
+  ["post_status", "posts a WhatsApp status others see"],
+  ["set_profile_picture", "changes the public profile picture"],
+  ["answer_guest_request", "replies to another person"],
+  ["send_task_result", "delivers a task result to a chat"],
+  ["send_toolbook", "delivers a file to the owner's chat"],
+  ["speak_reply", "speaks through a live transport"],
+  ["save_sticker", "needs a sticker someone actually sent"],
+  // Acts on other people.
+  ["block_guest", "changes another person's access"],
+  ["unblock_guest", "changes another person's access"],
+  ["delete_message", "deletes a message in a real chat"],
+  // Control ceilings stay where the owner put them.
+  ["git_push", "push stays at Ask"],
+  ["browse_act", "the logged-in browser stays at Ask"],
+  ["hand_off", "opens a live handoff for the owner"],
+  ["show_desktop", "opens the remote desktop, whose viewer has no password"],
+  ["hide_desktop", "closes the remote desktop"],
+  ["mellow_command", "runs a legacy plugin by name"],
+  ["todo_add", "writes to the owner's real Todoist"],
+  // Starts or steers autonomous work that spends model budget.
+  ["start_goal", "starts autonomous work that spends model budget"],
+  ["pause_run", "steers autonomous work"],
+  ["resume_run", "steers autonomous work"],
+  ["cancel_run", "steers autonomous work"],
+  ["run_routine", "starts autonomous work that spends model budget"],
+  ["create_routine", "saves autonomous work the owner has not seen"],
+  ["save_routine_from_run", "saves autonomous work the owner has not seen"],
+  ["delete_routine", "removes a routine the owner made"],
+  ["delegate_tasks", "starts workers that spend model budget"],
+  ["write_document", "needs a model call, which the chat tier covers"],
+  ["revise_document", "needs a model call, which the chat tier covers"],
+  // Paid per run.
+  ["instagram_posts", "an Apify actor, paid per run"],
+  ["tiktok_posts", "an Apify actor, paid per run"],
+  ["x_posts", "an Apify actor, paid per run"],
+  ["maps_places", "an Apify actor, paid per run"],
+  ["apify_run", "an Apify actor, paid per run"],
+]);
+
+export const DEFERRED = new Map([
+  ["phone_calendar", "sub-project 4: needs the paired phone; walked in tier 3"],
+  ["phone_contacts", "sub-project 4: needs the paired phone; walked in tier 3"],
+  ["phone_notifications", "sub-project 4: needs the paired phone; walked in tier 3"],
+  ["phone_set_alarm", "sub-project 4: alarms are built and tested there"],
+  ["phone_text_draft", "sub-project 4: needs the paired phone; walked in tier 3"],
+  ["convert_document", "sub-project 3: conversion has its own format matrix"],
+  ["convert_image", "sub-project 3: conversion has its own format matrix"],
+]);
+
+/** Decide whether a probe may run. Tier 1 is read-only; tier 2 needs the owner's --writes. */
+export function gate({ probe, writes }) {
+  if (NEVER_RUN.has(probe.tool)) return { run: false, reason: `never run: ${NEVER_RUN.get(probe.tool)}` };
+  if (probe.tier === 2 && !writes) return { run: false, reason: "needs --writes" };
+  return { run: true };
+}
