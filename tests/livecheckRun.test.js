@@ -115,3 +115,47 @@ test("expect helpers", () => {
   assert.equal(gotFile("pdf")({ ok: true, format: "pdf", bytes: 4000 }), true);
   assert.equal(gotFile("pdf")({ ok: true, format: "pdf", bytes: 10 }), false);
 });
+
+const okRow = (expect = okResult) => ({ tool: "t", probe: { tool: "t", tier: 1, args: {}, expect } });
+
+test("redaction: a secret straddling character 100 is hidden whole", async () => {
+  const secret = "sk-straddle-secret-value-1234";
+  const message = `${"x".repeat(90)}${secret} tail`;
+  const kit = { executeTool: async () => ({ ok: false, code: "X", message }) };
+  const out = await runRow({ row: okRow(), kit, timeoutMs: 1000, redact: makeRedactor({ BRAVE_API_KEY: secret }) });
+  assert.doesNotMatch(out.note, /sk-strad/);
+});
+
+test("makeRedactor: wider key pattern, URL-encoded secrets and extraSecrets", () => {
+  const env = {
+    DATABASE_URL: "postgres://user:pw@db.internal/spectra",
+    X_AUTH: "auth-value-123",
+    X_SID: "sid-value-4567",
+    BRAVE_API_KEY: "a secret/with+chars",
+    HOME_CITY: "Lagos",
+  };
+  const hide = makeRedactor(env, ["innocent-looking-value"]);
+  for (const text of [
+    env.DATABASE_URL,
+    env.X_AUTH,
+    env.X_SID,
+    encodeURIComponent(env.BRAVE_API_KEY),
+    "innocent-looking-value",
+  ])
+    assert.equal(hide(`see ${text} here`), "see [redacted] here", text);
+  assert.equal(hide("Lagos"), "Lagos");
+});
+
+test("runRow: an ok:true answer that fails expect gives key names only, never message or text", async () => {
+  const kit = { executeTool: async () => ({ ok: true, message: "PRIVATE BODY", text: "PRIVATE TEXT" }) };
+  const out = await runRow({ row: okRow(() => false), kit, timeoutMs: 1000, redact });
+  assert.equal(out.status, STATUS.FAIL);
+  assert.equal(out.note, "expectation not met (ok=true; fields: ok,message,text)");
+});
+
+test("runRow: a thrown message holding a secret is redacted", async () => {
+  const kit = { executeTool: async () => { throw new Error(`bad key sk-super-secret-value ${"y".repeat(200)}`); } };
+  const out = await runRow({ row: okRow(), kit, timeoutMs: 1000, redact });
+  assert.doesNotMatch(out.note, /sk-super-secret-value/);
+  assert.match(out.note, /\[redacted\]/);
+});
