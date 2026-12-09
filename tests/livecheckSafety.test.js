@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFERRED, NEVER_RUN, gate } from "../scripts/livecheck/safety.js";
+import { probes } from "../scripts/livecheck/probes/index.js";
+import { classifyTool } from "../lib/spectra/autonomy.js";
+import { ALL_KEYS, BASE_ENV, PUBLIC_LOOKUP, buildToolRegistry } from "../lib/spectra/toolRegistry.js";
 
 test("tier 1 probes always run", () => {
   assert.deepEqual(gate({ probe: { tool: "get_weather", tier: 1 }, writes: false }), { run: true });
@@ -32,6 +35,23 @@ test("a never-run tool is refused even with --writes and a probe", () => {
   const verdict = gate({ probe: { tool: "post_message", tier: 2 }, writes: true });
   assert.equal(verdict.run, false);
   assert.match(verdict.reason, /never run/);
+});
+
+const NEVER_CLASSES = ["send_message", "send_email", "payment", "git_push", "browser_action_with_login"];
+
+test("invariant: every registered tool that reaches a person, pays, pushes or logs in is never run, and has no probe", () => {
+  const kit = buildToolRegistry({ env: { ...BASE_ENV, ...ALL_KEYS }, lookup: PUBLIC_LOOKUP });
+  try {
+    const dangerous = [...kit.names()].filter((name) => NEVER_CLASSES.includes(classifyTool(name).actionClass));
+    assert.ok(dangerous.length >= 10, `only ${dangerous.length} dangerous tools found; has the classifier changed?`);
+    const probed = new Set(probes.map((probe) => probe.tool));
+    for (const name of dangerous) {
+      assert.ok(NEVER_RUN.has(name), `${name} (${classifyTool(name).actionClass}) must be on NEVER_RUN`);
+      assert.equal(probed.has(name), false, `${name} must not have a probe`);
+    }
+  } finally {
+    kit.close();
+  }
 });
 
 test("the never-run list covers every way to reach another person, spend autonomously, or loosen a ceiling", () => {
