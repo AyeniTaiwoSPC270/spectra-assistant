@@ -4,6 +4,15 @@ Branch `feat/agent-capabilities` (not merged, pushed or deployed). Spec: `docs/s
 
 What exists is the tested rule layer for each phase: pure modules with failing-test-first tests. What is not done is the wiring into the live runtime, the Android work, the new tools and anything that needs the owner's phone, PC or taste. Nothing here has been deployed.
 
+## Later in the same build (this section is newer than the table below)
+
+- **Pinned channel (from the channels spec):** `lib/spectra/primaryChannel.js`. Everything she starts goes to the pinned channel (Telegram by default, or whatever `SPECTRA_PRIMARY` says until you pin one); replies go where you wrote from; if the pinned channel is down she uses the other connected one you last used and says why in the message; `/primary telegram|whatsapp|app` and plain requests change it, and she refuses a channel that is not connected. Job milestones, job files and the deploy summary use it. The Android Me/You tab does not yet have a switch for it.
+- **Deploy summary:** `scripts/release-note.js` leaves the "what changed" message in the database; she announces it once on the pinned channel about 20 seconds after she starts. The script still has to be run as part of the deploy.
+- **App:** four tabs (Home, Chat, Work, You) with the Team roster under Work, the calmer palette, one closed Advanced section in You, and a task shown in chat as a small card with its goal and progress. The `ng.spectra.app.ui.*` suite passed after the first three; the card passed the work, chat and agentic-flow tests.
+- **Alarms:** real alarms in the app (`android/.../alarm/`): set by chat with a repeat, ring at the exact time with the phone locked, Snooze and Dismiss on the notification, ring again every two minutes up to four times, set again after a reboot. The tests for the maths and storage pass; the ringing itself has not run on a phone. Not built: messaging you or a contact if an alarm is ignored (the escalation beyond ringing again), alarms tied to jobs, and an alarms list screen.
+
+Still not built: the refined spectre mark, the Artifacts area, live roster state, the three-level computer view, the wake word, the phone accessibility service, the Windows PC helper, the viewer password, the other converters, the Study screen, the taste profile from your references, and generating variants.
+
 | Phase | Built and tested | Not done yet |
 |---|---|---|
 | 1. App redesign | Nothing. | The whole phase: it needs the owner's 5 to 10 reference screenshots for colour, type and spacing, and a phone to check on. |
