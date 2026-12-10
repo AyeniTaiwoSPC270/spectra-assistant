@@ -17,8 +17,11 @@ class AlarmStoreTest {
             Alarm(1, "05:30", Repeat.Once, "Run"),
             Alarm(2, "07:00", Repeat.Weekdays, snoozeMinutes = 5),
             Alarm(3, "22:15", Repeat.Days(setOf(0, 6)), enabled = false),
+            Alarm(4, "04:45", Repeat.Once, "Flight", escalate = true),
         )
         assertEquals(alarms, decodeAlarms(encodeAlarms(alarms)))
+        // An alarm saved before the flag existed is not one that escalates.
+        assertEquals(false, decodeAlarms("""[{"id":9,"time":"06:00","repeat":"once"}]""").single().escalate)
         assertEquals(emptyList<Alarm>(), decodeAlarms(null))
         assertEquals(emptyList<Alarm>(), decodeAlarms("not json"))
     }

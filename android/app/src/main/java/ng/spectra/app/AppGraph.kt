@@ -183,6 +183,7 @@ class AppGraph(context: Context) : UiGraph {
     private val screens = AndroidScreenOpener(appContext, { foreground.isForeground }, notifier)
     val alarmStore: AlarmStore = PrefsAlarmStore(appContext)
     val alarmScheduler = AlarmScheduler(appContext)
+    val alarmReporter = ng.spectra.app.alarm.AlarmReporter(api, sessions)
     val powerGate = PowerGate(prefs, permissions)
     val phoneNode = PhoneNode(
         api,

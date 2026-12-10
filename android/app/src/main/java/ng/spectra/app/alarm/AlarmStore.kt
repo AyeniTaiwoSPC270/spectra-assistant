@@ -35,7 +35,8 @@ fun encodeAlarms(alarms: List<Alarm>): String = JSONArray().also { array ->
                 .put("repeat", encodeRepeat(alarm.repeat))
                 .put("label", alarm.label)
                 .put("snooze", alarm.snoozeMinutes)
-                .put("enabled", alarm.enabled),
+                .put("enabled", alarm.enabled)
+                .put("escalate", alarm.escalate),
         )
     }
 }.toString()
@@ -53,6 +54,7 @@ fun decodeAlarms(text: String?): List<Alarm> {
                 label = item.optString("label", ""),
                 snoozeMinutes = item.optInt("snooze", 9),
                 enabled = item.optBoolean("enabled", true),
+                escalate = item.optBoolean("escalate", false),
             )
         }
     }.getOrDefault(emptyList())

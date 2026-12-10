@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
@@ -150,6 +151,7 @@ class NativeAlarmHandler(
             repeat = AlarmMath.parseRepeat(args.text("repeat")),
             label = args.text("label").orEmpty().trim(),
             snoozeMinutes = (args.number("snooze_minutes") ?: 9).coerceIn(1, 30),
+            escalate = (args["escalate"] as? JsonPrimitive)?.booleanOrNull == true,
         )
         if (!AlarmMath.validate(alarm)) throw IllegalArgumentException("alarm")
         store.put(alarm)

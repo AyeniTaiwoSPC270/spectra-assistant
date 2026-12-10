@@ -20,6 +20,8 @@ data class Alarm(
     val label: String = "",
     val snoozeMinutes: Int = 9,
     val enabled: Boolean = true,
+    /** "Must wake me": the server follows it, tells him on his main channel if it is not dismissed, and tells anyone he authorised. */
+    val escalate: Boolean = false,
 )
 
 sealed interface EscalationStep {
