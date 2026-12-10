@@ -244,7 +244,7 @@ test("proactive message falls back to connected Telegram and writes an audit eve
       try {
         const result = await runtime.sendProactive("A scheduled check-in", { kind: "checkin" });
         assert.deepEqual(result, { ok: true });
-        assert.deepEqual(telegramSent, [{ to: "100", text: "A scheduled check-in" }]);
+        assert.deepEqual(telegramSent, [{ to: "100", text: "A scheduled check-in\n\n(Sent here because whatsapp is not connected.)" }]);
         await ownerHandler({ chat: { id: 100 } }, "/status");
         assert.equal(telegramSent.length, 2);
         assert.match(telegramSent[1].text, /Spectra database: ready/);
@@ -267,16 +267,16 @@ test("proactive message falls back to connected Telegram and writes an audit eve
         const checkin = await scheduler.tick();
         assert.deepEqual(checkin.sentCheckins, ["morning"]);
         assert.equal(providerCalls, 1);
-        assert.equal(telegramSent[2].text, "Good morning, owner.");
+        assert.equal(telegramSent[2].text, "Good morning, owner.\n\n(Sent here because whatsapp is not connected.)");
         // The proactive send now chooses a connected channel before sending, so
         // there is no failed attempt to fail over from: the choice itself is audited.
         const audit = db.prepare("SELECT event, detail FROM audit_log WHERE event = 'proactive_channel'").all();
         assert.equal(audit.length, 2);
         assert.ok(audit.every((entry) => entry.detail.includes('"chosen":"telegram"')));
         const reasons = audit.map((entry) => JSON.parse(entry.detail).reason).sort();
-        // Before he speaks the primary is disconnected, so it is chosen up front;
-        // after his Telegram message the choice follows him there.
-        assert.deepEqual(reasons, ["last_used", "primary_disconnected"]);
+        // The pinned channel (WhatsApp) is down both times, so she uses Telegram and says why;
+        // speaking on Telegram does not move the pin.
+        assert.deepEqual(reasons, ["pinned_down_fallback", "pinned_down_fallback"]);
         assert.equal(db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE event = 'transport_failover'").get().c, 0);
         assert.ok(audit.every((entry) => !entry.detail.includes("A scheduled check-in")));
         assert.equal(

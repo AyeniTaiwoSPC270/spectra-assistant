@@ -6,6 +6,7 @@ import path from "node:path";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import { remember } from "../lib/spectra/memory.js";
 import {
+  announcePendingRelease,
   applyRelease,
   buildReleaseNote,
   renderReleaseSummary,
@@ -67,6 +68,25 @@ test("a limitation memory is retired only when the note covers it, and the retir
     assert.ok(left.some((text) => /UNILAG/.test(text)), "ordinary facts are never touched");
     const logged = db.prepare("SELECT detail FROM audit_log WHERE event = 'limitation_retired'").all();
     assert.equal(logged.length, 2);
+  }));
+
+test("the summary waits in state and is announced once, then cleared; a failed send keeps it for next time", () =>
+  withDb(async (db) => {
+    applyRelease(db, { head: "z9", commits: COMMITS, toolsAfter: ["set_alarm"] }, 7000);
+    const sent = [];
+    assert.equal(await announcePendingRelease(db, async (text) => sent.push(text)), true);
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], /I can now/);
+    assert.equal(await announcePendingRelease(db, async (text) => sent.push(text)), false, "announced once");
+    assert.equal(sent.length, 1);
+
+    applyRelease(db, { head: "z10", commits: [{ sha: "q", subject: "feat: do a new thing" }], toolsAfter: ["set_alarm"] }, 8000);
+    const failing = async () => {
+      throw new Error("channel down");
+    };
+    assert.equal(await announcePendingRelease(db, failing), false);
+    assert.equal(await announcePendingRelease(db, async (text) => sent.push(text)), true, "kept until it could be sent");
+    assert.match(sent[1], /do a new thing/);
   }));
 
 test("a deploy is summarised once: the same commit applied twice stores one note and sends one message", () =>
