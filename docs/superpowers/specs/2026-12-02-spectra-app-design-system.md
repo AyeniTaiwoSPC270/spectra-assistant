@@ -282,3 +282,22 @@ Until these exist the app draws the stand-ins in code, so nothing is blocked.
 3. Whether the spectrum bar belongs on more screens than Home and Chat.
 4. Tuning of every microcopy line, once she is talking in the app.
 5. A dark-mode review of the five hues on a real phone screen.
+
+## Refined Prism update (2026-12-10)
+
+The same purple identity, calmer. Colour is information (needs you, done, running), not decoration. These values replace the matching ones above.
+
+| Token | Light | Dark |
+|---|---|---|
+| ground | #F7F7FB | #0E0E14 |
+| surface | #FFFFFF | #17171F |
+| ink | #16162A | #EEEEF6 |
+| inkSoft | #5A5A72 | #A2A2BA |
+| primary | #5B3FD9 | #9C8CFF |
+| primaryLip | #3F28B0 | #7561EA |
+| needs | #C4304F | #FF7A93 |
+| done | #157A57 | #3FD3A0 |
+
+Navigation: four tabs, Home, Chat, Work, You. The Team roster sits under Work. The selected tab is the primary colour with a 20 by 3 dp bar above it; nothing is filled. A hairline (ink soft at 18 percent) separates the bar from the screen. A tab shows no back arrow. Everything technical goes under You, then Advanced.
+
+References gathered 2026-12-10: the Grok Bot product shot (roster list with a one-line status and time per bot, grey chat bubbles, a side panel with the bot's screen preview and its routines) and the Claude Duet dark palette and typography.
