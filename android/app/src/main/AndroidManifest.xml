@@ -21,6 +21,14 @@
     <!-- Hear him when he taps the mic or turns on live conversation. Never in the background. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- So she can find an app by its name when the owner asks her to open one during a control session. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".SpectraApp"
         android:allowBackup="false"
@@ -128,6 +136,24 @@
         <!-- Rings her own alarms, and handles Snooze and Dismiss on the ringing notification. -->
         <receiver
             android:name=".alarm.AlarmReceiver"
+            android:exported="false" />
+
+        <!-- Phone control: off until the owner turns the accessibility service on AND starts a session. -->
+        <service
+            android:name=".control.SpectraControlService"
+            android:exported="false"
+            android:label="Spectra"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/spectra_control_service" />
+        </service>
+
+        <receiver
+            android:name=".control.ControlStopReceiver"
             android:exported="false" />
 
         <receiver

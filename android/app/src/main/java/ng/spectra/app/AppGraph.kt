@@ -28,6 +28,10 @@ import ng.spectra.app.link.Notifier
 import ng.spectra.app.alarm.AlarmScheduler
 import ng.spectra.app.alarm.AlarmStore
 import ng.spectra.app.alarm.PrefsAlarmStore
+import ng.spectra.app.control.ControlHub
+import ng.spectra.app.control.Outcome
+import ng.spectra.app.control.StepResult
+import ng.spectra.app.phone.ControlHandler
 import ng.spectra.app.phone.NativeAlarmHandler
 import ng.spectra.app.phone.AndroidPermissions
 import ng.spectra.app.phone.AndroidScreenOpener
@@ -188,6 +192,15 @@ class AppGraph(context: Context) : UiGraph {
             Power.Notifications to NotificationsHandler(recentNotifications),
             Power.Alarms to NativeAlarmHandler(alarmStore, alarmScheduler),
             Power.Texts to TextHandler(screens),
+            Power.Control to ControlHandler(
+                start = { ControlHub.start(appContext) },
+                stop = { ControlHub.stop(appContext) },
+                run = { step, text ->
+                    ControlHub.service?.perform(step, text)
+                        ?: StepResult(Outcome.SessionOff, "Accessibility access is not switched on for Spectra.")
+                },
+                isOn = { ControlHub.session.active },
+            ),
         ),
         phoneLog,
     )

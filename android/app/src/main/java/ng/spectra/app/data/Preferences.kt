@@ -20,6 +20,8 @@ enum class Power(val key: String, val label: String, val needs: String) {
     Notifications("notifications", "Your notifications", "Notification access"),
     Alarms("alarm", "Set alarms", "Nothing extra"),
     Texts("text_draft", "Draft texts", "Nothing extra"),
+    /** Off until he starts a control session; payments, passwords and banking apps stay refused whatever he allows. */
+    Control("control", "Let her use this phone", "Accessibility access"),
     ;
 
     companion object {

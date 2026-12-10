@@ -19,6 +19,8 @@ import ng.spectra.app.alarm.AlarmMath
 import ng.spectra.app.alarm.AlarmScheduler
 import ng.spectra.app.alarm.AlarmStore
 import ng.spectra.app.alarm.encodeRepeat
+import ng.spectra.app.control.DeviceStep
+import ng.spectra.app.control.StepResult
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 private fun JsonObject.number(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
@@ -157,6 +159,46 @@ class NativeAlarmHandler(
             put("id", alarm.id)
             put("rings_at", at)
             put("repeat", encodeRepeat(alarm.repeat))
+        }
+    }
+}
+
+/**
+ * Phone control: `start` and `stop` switch a session on and off (a notification shows while it is on),
+ * and `step` does one thing inside it. The phone applies its own gate, so a refusal never depends on the server.
+ */
+class ControlHandler(
+    private val start: () -> Unit,
+    private val stop: () -> Unit,
+    private val run: (DeviceStep, String?) -> StepResult,
+    private val isOn: () -> Boolean,
+) : PhoneHandler {
+    override suspend fun handle(args: JsonObject): JsonElement {
+        return when (args.text("action")) {
+            "start" -> {
+                start()
+                buildJsonObject { put("session", "on") }
+            }
+            "stop" -> {
+                stop()
+                buildJsonObject { put("session", "off") }
+            }
+            "step" -> {
+                if (!isOn()) return buildJsonObject { put("outcome", "session_off") }
+                val kind = args.text("kind") ?: throw IllegalArgumentException("kind")
+                val step = DeviceStep(
+                    kind = kind,
+                    app = args.text("app"),
+                    field = args.text("field"),
+                    approved = (args["approved"] as? JsonPrimitive)?.contentOrNull == "true",
+                )
+                val result = run(step, args.text("text"))
+                buildJsonObject {
+                    put("outcome", result.outcome.name.replaceFirstChar { it.lowercase() })
+                    result.detail?.let { put("detail", clip(it, 2000)) }
+                }
+            }
+            else -> throw IllegalArgumentException("action")
         }
     }
 }

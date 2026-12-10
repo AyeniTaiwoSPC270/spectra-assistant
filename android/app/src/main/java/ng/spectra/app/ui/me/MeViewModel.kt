@@ -21,6 +21,7 @@ import ng.spectra.app.phone.PhoneActivityLog
 sealed interface Need {
     data class Permission(val power: Power) : Need
     data object ListenerAccess : Need
+    data object AccessibilityAccess : Need
 }
 
 /**
@@ -121,7 +122,13 @@ class MeViewModel(
     /** The "Fix" button: ask again for whatever a switched-on power is missing. */
     fun fix(power: Power) {
         if (permissions.has(power)) return
-        asks.tryEmit(if (power == Power.Notifications) Need.ListenerAccess else Need.Permission(power))
+        asks.tryEmit(
+            when (power) {
+                Power.Notifications -> Need.ListenerAccess
+                Power.Control -> Need.AccessibilityAccess
+                else -> Need.Permission(power)
+            },
+        )
     }
 
     fun clearLog() {

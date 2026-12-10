@@ -75,6 +75,7 @@ fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOp
                     permission.launch(it)
                 }
                 Need.ListenerAccess -> open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                Need.AccessibilityAccess -> open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
     }

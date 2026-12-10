@@ -23,6 +23,8 @@ class AndroidPermissions(private val context: Context) : Permissions {
         Power.Contacts -> granted(Manifest.permission.READ_CONTACTS)
         Power.Notifications -> Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners").orEmpty().split(':').any { it.startsWith("${context.packageName}/") }
         Power.Alarms, Power.Texts -> true
+        Power.Control -> Settings.Secure.getString(context.contentResolver, "enabled_accessibility_services").orEmpty()
+            .split(':').any { it.startsWith("${context.packageName}/") }
     }
 
     private fun granted(permission: String) = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
