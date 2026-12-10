@@ -6,8 +6,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import ng.spectra.app.ui.components.ChoiceChip
+import ng.spectra.app.ui.theme.Space
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -141,7 +147,7 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
         if (launch == null) return@LaunchedEffect
         overlay = null
         when (launch) {
-            LaunchRequest.Work -> overlay = Overlay.Work
+            LaunchRequest.Work -> tab = Tab.Work
             is LaunchRequest.Run -> overlay = Overlay.Run(launch.id)
             LaunchRequest.Ask -> tab = Tab.Chat
         }
@@ -152,7 +158,10 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
             when (val current = overlay) {
                 is Overlay.Run -> {
                     BackHandler { overlay = current.back }
-                    RunDetailRoute(graph, current.id, onBack = { overlay = current.back }, onOpenWork = { overlay = Overlay.Work })
+                    RunDetailRoute(graph, current.id, onBack = { overlay = current.back }, onOpenWork = {
+                        overlay = null
+                        tab = Tab.Work
+                    })
                 }
                 Overlay.Work -> {
                     BackHandler { overlay = null }
@@ -214,7 +223,7 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     Tab.Home -> HomeRoute(
                         graph,
                         onOpen = { row -> if (row.id == "general") tab = Tab.Chat else overlay = Overlay.Chat(ChatTarget(row.id, row.name, row.teammate)) },
-                        onWork = { overlay = Overlay.Work },
+                        onWork = { tab = Tab.Work },
                         onOpenRun = { overlay = Overlay.Run(it) },
                         onIdeas = { overlay = Overlay.Feed },
                         onLibrary = { overlay = Overlay.Library },
@@ -222,8 +231,12 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                         onComputer = { overlay = Overlay.Computer },
                         onCode = { overlay = Overlay.Code },
                     )
-                    Tab.Team -> TeamRoute(graph, onAvatar = { tab = Tab.Chat })
-                    Tab.Me -> MeRoute(
+                    Tab.Work -> WorkTab(
+                        graph,
+                        onOpenRun = { overlay = Overlay.Run(it) },
+                        onAvatar = { tab = Tab.Chat },
+                    )
+                    Tab.You -> MeRoute(
                         graph,
                         onAvatar = { tab = Tab.Chat },
                         onOpenMemory = { overlay = Overlay.Memory },
@@ -233,7 +246,7 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                         onOpenApps = { overlay = Overlay.Apps },
                         onOpenAgent = { overlay = Overlay.Agent },
                     )
-                    else -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { overlay = Overlay.Run(it) })
+                    Tab.Chat -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { overlay = Overlay.Run(it) })
                 }
             }
         }
@@ -395,7 +408,7 @@ private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, on
 }
 
 @Composable
-private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> Unit) {
+private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> Unit, topLevel: Boolean = false) {
     val vm: WorkViewModel = viewModel(factory = graph.workFactory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     val activityVm: ActivityViewModel = viewModel(factory = graph.activityFactory)
@@ -408,7 +421,27 @@ private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> U
         showActivity = showActivity,
         onShowActivity = { showActivity = it },
         activityContent = { ActivityPanel(activity, onRetry = activityVm::load, onMore = activityVm::loadMore) },
+        topLevel = topLevel,
     )
+}
+
+/** The Work tab: tasks and jobs, and the roster of her teammates under one switch. */
+@Composable
+private fun WorkTab(graph: UiGraph, onOpenRun: (Long) -> Unit, onAvatar: () -> Unit) {
+    var section by rememberSaveable { mutableStateOf("tasks") }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (section == "tasks") WorkRoute(graph, onBack = {}, onOpenRun = onOpenRun, topLevel = true)
+            else TeamRoute(graph, onAvatar = onAvatar)
+        }
+        Row(
+            Modifier.fillMaxWidth().background(Spectra.colors.surface).padding(horizontal = Space.gutter, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            ChoiceChip("Tasks", section == "tasks", { section = "tasks" })
+            ChoiceChip("Team", section == "team", { section = "team" })
+        }
+    }
 }
 
 @Composable

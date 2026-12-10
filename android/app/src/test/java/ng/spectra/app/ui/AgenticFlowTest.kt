@@ -139,7 +139,7 @@ class AgenticFlowTest {
         tap("Everything she's doing")
         compose.onNodeWithText("NEEDS YOU").assertIsDisplayed()
         compose.onNodeWithText("Plan: Sort the invoices").assertIsDisplayed()
-        back()
+        tap("Home")
 
         // Her chat message that started the task carries a chip, and the chip opens that task.
         tap("Chat")
@@ -150,6 +150,7 @@ class AgenticFlowTest {
         back()
 
         // The Team tab makes a teammate.
+        tap("Work")
         tap("Team")
         compose.onNodeWithText("Just me for now").assertIsDisplayed()
         tap("New teammate")
@@ -159,7 +160,7 @@ class AgenticFlowTest {
         assertEquals(listOf("scout"), team.created.map { it.name })
 
         // The Me tab changes settings that other screens read straight away.
-        tap("Me")
+        tap("You")
         compose.onNodeWithText("Set alarms").performScrollTo().performClick()
         compose.onNodeWithText("Live").performScrollTo().performClick()
         compose.onNodeWithText("Show me the plan before a task starts").performScrollTo().performClick()

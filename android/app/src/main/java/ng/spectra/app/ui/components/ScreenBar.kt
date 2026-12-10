@@ -31,14 +31,15 @@ private val Chevron = Silhouettes.parse("M15 5L8 12L15 19")
 
 /** The bar for a screen pushed over a tab: a back arrow, the title, and her avatar showing her state. */
 @Composable
-fun ScreenBar(title: String, avatar: CharState, onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun ScreenBar(title: String, avatar: CharState, onBack: (() -> Unit)?, modifier: Modifier = Modifier) {
     val ink = Spectra.colors.ink
     Row(
         modifier.fillMaxWidth().padding(horizontal = Space.gutter).heightIn(min = 56.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        // A tab has nothing to go back to, so it passes no handler and shows no arrow.
+        if (onBack != null) Box(
             Modifier.size(Space.touch).pressable(onBack, Role.Button).semantics { contentDescription = "Back" },
             contentAlignment = Alignment.Center,
         ) {

@@ -68,7 +68,7 @@ fun MeScreen(state: MeViewModel.State, memoryLine: String, actions: MeActions, m
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            TopBar("Me", CharState.Idle, actions.onAvatar)
+            TopBar("You", CharState.Idle, actions.onAvatar)
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = Space.gutter, end = Space.gutter, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),

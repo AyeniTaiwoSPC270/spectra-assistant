@@ -56,11 +56,17 @@ fun WorkScreen(
     showActivity: Boolean = false,
     onShowActivity: ((Boolean) -> Unit)? = null,
     activityContent: (@Composable () -> Unit)? = null,
+    /** True when this is the Work tab itself: titled "Work" and without a back arrow. */
+    topLevel: Boolean = false,
 ) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            ScreenBar("Everything", if ((ui as? WorkUi.Ready)?.needs?.isNotEmpty() == true) CharState.Needs else CharState.Working, actions.onBack)
+            ScreenBar(
+                if (topLevel) "Work" else "Everything",
+                if ((ui as? WorkUi.Ready)?.needs?.isNotEmpty() == true) CharState.Needs else CharState.Working,
+                if (topLevel) null else actions.onBack,
+            )
             if (onShowActivity != null && activityContent != null) {
                 Row(Modifier.padding(horizontal = Space.gutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoiceChip("Tasks", !showActivity, { onShowActivity(false) })

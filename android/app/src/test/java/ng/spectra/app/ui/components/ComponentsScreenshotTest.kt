@@ -112,15 +112,15 @@ class ComponentsScreenshotTest {
     }
 
     @Test
-    fun allFourTabsFitTheWidthEachIsATouchTargetAndMeCanBeSelected() {
+    fun allFourTabsFitTheWidthEachIsATouchTargetAndYouCanBeSelected() {
         var selected by mutableStateOf(Tab.Home)
         themed(false) { BottomNav(selected, onSelect = { selected = it }) }
         Tab.entries.forEach { tab ->
             compose.onNodeWithText(tab.label).assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         }
-        compose.onNodeWithText("Me").performClick()
-        assertEquals(Tab.Me, selected)
-        compose.onNodeWithText("Me").assertIsSelected()
+        compose.onNodeWithText("You").performClick()
+        assertEquals(Tab.You, selected)
+        compose.onNodeWithText("You").assertIsSelected()
         compose.onNodeWithText("Home").assertIsNotSelected()
     }
 }

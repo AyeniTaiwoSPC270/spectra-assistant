@@ -84,6 +84,8 @@ class AppRootTest {
     fun theTeamTabIsEmptyAtFirstAndTheChatTabIsGeneral() {
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
+        compose.onNodeWithText("Work").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Team").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Just me for now").assertIsDisplayed()
@@ -109,6 +111,8 @@ class AppRootTest {
         )
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))), team)
         compose.waitForIdle()
+        compose.onNodeWithText("Work").performClick()
+        compose.waitForIdle()
         compose.onNodeWithText("Team").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("analyst").assertIsDisplayed()
@@ -129,7 +133,7 @@ class AppRootTest {
     )
 
     @Test
-    fun theEverythingScreenShowsWhatNeedsHimAndBackReturnsToHome() {
+    fun theWorkTabShowsWhatNeedsHimAndHomeIsOneTapAway() {
         val work = FakeWorkGateway().apply {
             approvalsScript = listOf(ApiResult.Ok(listOf(ApprovalDto("action", 4, 9, "Send a message", "post_message to Ada: running late", "send_message"))))
             runsScript = listOf(ApiResult.Ok(listOf(RunCardDto(9, "Research suppliers", "running", stepsDone = 1, stepsTotal = 3, current = "Compare"))))
@@ -144,7 +148,7 @@ class AppRootTest {
         compose.onNodeWithText("Approve").performClick()
         compose.waitForIdle()
         assertEquals(listOf("action" to true), work.decisions.map { it.first.kind to it.second })
-        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithText("Home").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("#general").assertIsDisplayed()
     }
@@ -226,7 +230,7 @@ class AppRootTest {
     fun theMeTabShowsTheSettingsAndOpensWhatSheRemembersAndWhatSheAskedThePhone() {
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
-        compose.onNodeWithText("Me").performClick()
+        compose.onNodeWithText("You").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("VOICE").assertIsDisplayed()
         compose.onNodeWithText("Pixel").performScrollTo().assertIsDisplayed()
@@ -249,7 +253,7 @@ class AppRootTest {
         val sessions = SessionManager(InMemoryTokenStore().also { it.save(session) })
         start(sessions, FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
-        compose.onNodeWithText("Me").performClick()
+        compose.onNodeWithText("You").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Unpair this phone").performScrollTo().performClick()
         compose.waitForIdle()
