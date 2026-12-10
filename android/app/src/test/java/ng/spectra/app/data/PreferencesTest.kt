@@ -75,6 +75,7 @@ class PreferencesTest {
         assertEquals(Power.Calendar, Power.forCapability("calendar"))
         assertEquals(Power.Texts, Power.forCapability("text_draft"))
         assertNull(Power.forCapability("camera"))
-        assertEquals(listOf("calendar", "contacts", "notifications", "alarm", "text_draft"), Power.entries.map { it.key })
+        assertEquals(Power.Control, Power.forCapability("control"))
+        assertEquals(listOf("calendar", "contacts", "notifications", "alarm", "text_draft", "control"), Power.entries.map { it.key })
     }
 }
