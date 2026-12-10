@@ -107,6 +107,30 @@ test("one flat colour can be erased, which is what a logo cutout is", async () =
   assert.equal(data[(50 * 100 + 50) * 4 + 3], 255);
 });
 
+test("an EPUB is read chapter by chapter in its own reading order, without markup or styles", async () => {
+  const zip = new JSZip();
+  zip.file("META-INF/container.xml", '<container><rootfiles><rootfile full-path="OEBPS/content.opf"/></rootfiles></container>');
+  zip.file(
+    "OEBPS/content.opf",
+    '<package><manifest><item id="a" href="ch1.xhtml"/><item id="b" href="text/ch2.xhtml"/><item id="css" href="s.css"/></manifest><spine><itemref idref="b"/><itemref idref="a"/></spine></package>',
+  );
+  zip.file("OEBPS/ch1.xhtml", "<html><head><style>p{color:red}</style></head><body><h1>Second in file, last to read</h1><p>It ends &amp; stops &#233;.</p></body></html>");
+  zip.file("OEBPS/text/ch2.xhtml", "<html><body><h1>Opening</h1><p>First words.</p></body></html>");
+  const buffer = await zip.generateAsync({ type: "nodebuffer" });
+  const read = await readDocumentText(buffer, { name: "book.epub" });
+  assert.equal(read.kind, "epub");
+  assert.ok(read.text.indexOf("First words.") < read.text.indexOf("It ends & stops é."));
+  assert.doesNotMatch(read.text, /color:red|<|style/);
+  await assert.rejects(readDocumentText(await new JSZip().file("x.txt", "y").generateAsync({ type: "nodebuffer" }), { name: "bad.epub" }), (e) => e.code === "NOT_AN_EBOOK");
+  const site = await serve({ "/book.epub": { type: "application/epub+zip", body: buffer } });
+  try {
+    const file = await convertDocument({ source: `${site.base}/book.epub`, format: "txt" });
+    assert.match(file.buffer.toString("utf8"), /Opening[\s\S]*First words/);
+  } finally {
+    await site.close();
+  }
+});
+
 test("a linked PDF becomes a DOCX whose words are the PDF's words", async () => {
   const pdf = await renderPdf("# Shared title\n\nThe words that must survive the trip.");
   const site = await serve({ "/paper.pdf": { type: "application/pdf", body: pdf } });
