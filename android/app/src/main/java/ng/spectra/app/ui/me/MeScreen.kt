@@ -64,7 +64,15 @@ private fun Section(title: String, modifier: Modifier = Modifier, content: @Comp
 
 /** How she talks and listens, whether she may message first, what she can reach on this phone, what she remembers, and this phone. */
 @Composable
-fun MeScreen(state: MeViewModel.State, memoryLine: String, actions: MeActions, modifier: Modifier = Modifier) {
+fun MeScreen(
+    state: MeViewModel.State,
+    memoryLine: String,
+    actions: MeActions,
+    modifier: Modifier = Modifier,
+    /** Whether the Advanced section is open. The app shell holds it, so it stays open after a trip into Control. */
+    advanced: Boolean = false,
+    onAdvanced: (Boolean) -> Unit = {},
+) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -95,16 +103,10 @@ fun MeScreen(state: MeViewModel.State, memoryLine: String, actions: MeActions, m
                         description = "For tasks you start with New task. You can change it for one task there.",
                     )
                 }
-                Section("Control") {
-                    SText("Choose what she may do without asking, and start over if you want to.")
-                    TextAction("Rules and reset", actions.onOpenControl)
-                    TextAction("Connect apps", actions.onOpenApps)
-                }
                 Section("Her personality") {
                     SText("How she is, and the standing instructions you have given her.")
                     TextAction("Shape her personality", actions.onOpenAgent)
                 }
-                PowersSection(state, actions)
                 Section("Morning brief") {
                     SText("At 7:30 each morning: what ran overnight, what is on today, your inbox and what is waiting on you. Read only.")
                     TextAction("See today's brief and mute things", actions.onOpenBrief)
@@ -113,7 +115,21 @@ fun MeScreen(state: MeViewModel.State, memoryLine: String, actions: MeActions, m
                     SText(memoryLine)
                     TextAction("See what she remembers", actions.onOpenMemory)
                 }
-                ThisPhoneSection(state, actions)
+                // Everything technical lives here, closed by default: what she may do without asking,
+                // what she can reach on this phone, and the connection details.
+                Section("Advanced") {
+                    SText("Permissions, rules, connected apps and connection details.", style = Spectra.type.bodySmall, color = c.inkSoft)
+                    TextAction(if (advanced) "Hide advanced settings" else "Show advanced settings", { onAdvanced(!advanced) })
+                }
+                if (advanced) {
+                    Section("Control") {
+                        SText("Choose what she may do without asking, and start over if you want to.")
+                        TextAction("Rules and reset", actions.onOpenControl)
+                        TextAction("Connect apps", actions.onOpenApps)
+                    }
+                    PowersSection(state, actions)
+                    ThisPhoneSection(state, actions)
+                }
             }
         }
         SpectrumBar(Modifier.align(Alignment.TopCenter))

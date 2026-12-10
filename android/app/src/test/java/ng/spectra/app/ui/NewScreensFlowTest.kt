@@ -195,6 +195,8 @@ class NewScreensFlowTest {
     fun meReachesControlAppsAndHerPersonalityAndWhatIsChangedReachesTheServer() {
         start()
         tapTab("You")
+        compose.onNodeWithText("Show advanced settings").performScrollTo().performClick()
+        compose.waitForIdle()
         tap("Rules and reset")
         compose.onNodeWithText("Send a message").assertIsDisplayed()
         tap("Hand off")

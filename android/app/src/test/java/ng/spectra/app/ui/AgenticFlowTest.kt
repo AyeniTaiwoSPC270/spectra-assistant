@@ -161,6 +161,7 @@ class AgenticFlowTest {
 
         // The Me tab changes settings that other screens read straight away.
         tap("You")
+        compose.onNodeWithText("Show advanced settings").performScrollTo().performClick()
         compose.onNodeWithText("Set alarms").performScrollTo().performClick()
         compose.onNodeWithText("Live").performScrollTo().performClick()
         compose.onNodeWithText("Show me the plan before a task starts").performScrollTo().performClick()

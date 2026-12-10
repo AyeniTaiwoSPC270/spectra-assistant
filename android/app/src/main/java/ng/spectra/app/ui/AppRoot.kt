@@ -141,6 +141,7 @@ fun AppRoot(graph: UiGraph, launch: LaunchRequest? = null, onLaunchHandled: () -
 @Composable
 private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    var advancedOpen by rememberSaveable { mutableStateOf(false) }
     var overlay by rememberSaveable(stateSaver = OverlaySaver) { mutableStateOf<Overlay?>(null) }
     // A way in from outside (a notification, the widget, the tile): peel the overlay off, then show what it asked for.
     LaunchedEffect(launch) {
@@ -245,6 +246,8 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                         onOpenControl = { overlay = Overlay.Control },
                         onOpenApps = { overlay = Overlay.Apps },
                         onOpenAgent = { overlay = Overlay.Agent },
+                        advanced = advancedOpen,
+                        onAdvanced = { advancedOpen = it },
                     )
                     Tab.Chat -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { overlay = Overlay.Run(it) })
                 }

@@ -71,13 +71,13 @@ class MeScreenshotTest {
 
     @Test
     fun meFromTheTop() {
-        show(false) { MeScreen(me, "2 things you told her, 5 she picked up on her own.", MeActions()) }
+        show(false) { MeScreen(me, "2 things you told her, 5 she picked up on her own.", MeActions(), advanced = true) }
         compose.onRoot().captureRoboImage("build/shots/me-top-light.png")
     }
 
     @Test
     fun meFromTheBottomAskingToUnpairInTheDark() {
-        show(true) { MeScreen(me.copy(confirmUnpair = true, notificationsAllowed = false), "She is not holding on to anything about you yet.", MeActions()) }
+        show(true) { MeScreen(me.copy(confirmUnpair = true, notificationsAllowed = false), "She is not holding on to anything about you yet.", MeActions(), advanced = true) }
         compose.onNodeWithText("Keep it paired").performScrollTo()
         compose.onRoot().captureRoboImage("build/shots/me-bottom-dark.png")
     }
@@ -95,6 +95,7 @@ class MeScreenshotTest {
                     onListen = { seen += "listen $it" },
                     onPower = { power, on -> seen += "${power.key} $on" },
                 ),
+                advanced = true,
             )
         }
         // Voice (1) + Updates (1) + Tasks (1) + five powers.
@@ -114,7 +115,7 @@ class MeScreenshotTest {
     @Test
     fun aPowerMissingItsPermissionSaysSoInWordsAndOffersToFixIt() {
         val seen = mutableListOf<Power>()
-        show(false) { MeScreen(me, "memory", MeActions(onFix = { seen += it })) }
+        show(false) { MeScreen(me, "memory", MeActions(onFix = { seen += it }), advanced = true) }
         compose.onNodeWithText("On, needs Calendar permission").performScrollTo()
         compose.onAllNodesWithText("Fix").fetchSemanticsNodes().also { assertEquals(1, it.size) }
         compose.onNodeWithText("Fix").performScrollTo().performClick()
@@ -133,7 +134,7 @@ class MeScreenshotTest {
     @Test
     fun unpairingAsksFirstThenCallsBack() {
         val seen = mutableListOf<String>()
-        show(false) { MeScreen(me.copy(confirmUnpair = true), "memory", MeActions(onCancelUnpair = { seen += "keep" }, onConfirmUnpair = { seen += "unpair" })) }
+        show(false) { MeScreen(me.copy(confirmUnpair = true), "memory", MeActions(onCancelUnpair = { seen += "keep" }, onConfirmUnpair = { seen += "unpair" }), advanced = true) }
         compose.onNodeWithText("Keep it paired").performScrollTo().performClick()
         compose.onNodeWithText("Unpair").performScrollTo().performClick()
         assertEquals(listOf("keep", "unpair"), seen)
