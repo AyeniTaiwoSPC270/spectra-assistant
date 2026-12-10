@@ -7,6 +7,28 @@ import { createMediaTools } from "../lib/spectra/media.js";
 // readLocalSource only reads inside the working folder, so the fixtures live in a scratch folder here.
 const dir = path.join(process.cwd(), ".tmp-convert-media-test");
 
+test("convert_image turns a real SVG into a PNG and a JPEG with the right size", async () => {
+  mkdirSync(dir, { recursive: true });
+  try {
+    writeFileSync(
+      path.join(dir, "logo.svg"),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60"><rect width="120" height="60" fill="#5b3fd9"/></svg>',
+    );
+    const tools = createMediaTools({ attachments: { latest: () => null } });
+    const png = await tools.execute("convert_image", { source: path.join(dir, "logo.svg"), format: "png" });
+    assert.equal(png.ok, true, JSON.stringify(png));
+    assert.equal(png.width, 120);
+    assert.equal(png.height, 60);
+    const bytes = tools.take(png.id).buffer;
+    assert.equal(bytes.subarray(1, 4).toString(), "PNG", "a real PNG");
+    const jpeg = await tools.execute("convert_image", { source: path.join(dir, "logo.svg"), format: "jpeg", width: 60 });
+    assert.equal(jpeg.ok, true);
+    assert.equal(jpeg.width, 60);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("convert_data turns a real csv into json and a vcf into csv, and says what was lost", async () => {
   mkdirSync(dir, { recursive: true });
   try {
