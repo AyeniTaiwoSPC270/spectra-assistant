@@ -1,6 +1,7 @@
 package ng.spectra.app.ui.team
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -47,6 +48,14 @@ class TeamScreenshotTest {
     fun threeTeammatesLight() {
         show(false, ready())
         compose.onRoot().captureRoboImage("build/shots/team-light.png")
+    }
+
+    @Test
+    fun aBusyTeammateSaysWhatItIsOnAndAnIdleOneSaysNothing() {
+        val busy = members.mapIndexed { index, member -> if (index == 0) member.copy(workingOn = "Find suppliers") else member }
+        show(false, TeamUi.Ready(busy, 8, groups))
+        compose.onNodeWithText("Working on: Find suppliers").assertIsDisplayed()
+        compose.onNodeWithText("Working now").assertDoesNotExist()
     }
 
     @Test

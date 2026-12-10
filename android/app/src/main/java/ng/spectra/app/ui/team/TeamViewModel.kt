@@ -22,6 +22,8 @@ data class Member(
     val shape: Int,
     val hue: Int,
     val lastJob: String?,
+    /** The job it is on right now (blank when the title is unknown), or null when idle. */
+    val workingOn: String? = null,
 )
 
 /** The editor for one teammate. `editing == null` means a new one. */
@@ -79,7 +81,7 @@ class TeamViewModel(
     }
 
     private fun ready(team: TeamResponse, previous: TeamUi.Ready?) = TeamUi.Ready(
-        members = team.items.map { Member(it.name, it.role, it.tools, it.look.shape, it.look.hue, it.lastJob) },
+        members = team.items.map { Member(it.name, it.role, it.tools, it.look.shape, it.look.hue, it.lastJob, it.working?.title) },
         limit = team.limit,
         groups = team.groups,
         editor = previous?.editor,

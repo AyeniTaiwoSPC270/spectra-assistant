@@ -11,7 +11,12 @@ data class TeammateFullDto(
     val look: LookDto,
     val notes: Int = 0,
     val lastJob: String? = null,
+    /** What this teammate is on right now, or null when it is idle. An older server never sends it. */
+    val working: WorkingDto? = null,
 )
+
+@Serializable
+data class WorkingDto(val title: String = "", val jobs: Int = 1)
 
 @Serializable
 data class TeamResponse(

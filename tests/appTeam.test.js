@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createAgentPool } from "../lib/spectra/agents.js";
 import { openSpectraDb } from "../lib/spectra/db.js";
 import { AGENT_TOOL_GROUPS, MAX_AGENTS, createAgentStore } from "../lib/spectra/agentTeam.js";
 import { createChannelStore } from "../lib/spectra/channels.js";
@@ -53,10 +54,33 @@ test("buildTeam lists teammates with their look, their notes and the last job", 
     assert.equal(team.limit, MAX_AGENTS);
     assert.deepEqual(team.groups, AGENT_TOOL_GROUPS);
     const [analyst, writer] = team.items;
-    assert.deepEqual(analyst, { name: "analyst", role: ROLE, tools: ["web", "files"], look: { shape: 3, hue: 1 }, notes: 2, lastJob: "Found three suppliers" });
+    assert.deepEqual(analyst, { name: "analyst", role: ROLE, tools: ["web", "files"], look: { shape: 3, hue: 1 }, notes: 2, lastJob: "Found three suppliers", working: null });
     assert.deepEqual(writer.look, defaultLook("writer"));
     assert.equal(writer.notes, 0);
     assert.equal(writer.lastJob, null);
+  });
+});
+
+test("a teammate shows as working while it has a job, and as idle again when the job ends, even if it fails", async () => {
+  await withDb(async (db) => {
+    createAgentStore(db).create({ name: "analyst", role: ROLE, tools: ["web"] }, 1);
+    createAgentStore(db).create({ name: "writer", role: "Drafts documents and tidies prose." }, 2);
+    const during = [];
+    let fail = false;
+    const provider = {
+      generate: async () => {
+        during.push(buildTeam(db).items.map((item) => [item.name, item.working?.title ?? null]));
+        if (fail) throw new Error("model down");
+        return { text: "done", toolCalls: [] };
+      },
+    };
+    const pool = createAgentPool({ provider, toolDefinitions: [], executeTool: async () => ({ ok: true }), db });
+    await pool.execute("delegate_tasks", { tasks: [{ title: "Find suppliers", instructions: "look", agent: "analyst" }] });
+    assert.deepEqual(during[0], [["analyst", "Find suppliers"], ["writer", null]]);
+    assert.deepEqual(buildTeam(db).items.map((item) => item.working), [null, null]);
+    fail = true;
+    await pool.execute("delegate_tasks", { tasks: [{ title: "Again", instructions: "look", agent: "analyst" }] }).catch(() => {});
+    assert.deepEqual(buildTeam(db).items.map((item) => item.working), [null, null]);
   });
 });
 

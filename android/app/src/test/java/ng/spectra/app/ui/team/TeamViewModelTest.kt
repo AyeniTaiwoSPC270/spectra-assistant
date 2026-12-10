@@ -13,6 +13,7 @@ import ng.spectra.app.data.SessionManager
 import ng.spectra.app.data.TeamResponse
 import ng.spectra.app.data.TeammateFullDto
 import ng.spectra.app.data.TeammateWrite
+import ng.spectra.app.data.WorkingDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -46,6 +47,21 @@ class TeamViewModelTest {
         assertEquals(groups, state.groups)
         assertEquals(8, state.limit)
         assertNull(state.editor)
+    }
+
+    @Test
+    fun aTeammateOnAJobIsMarkedWorkingAndTheRestAreIdle() = runTest {
+        val busy = analyst.copy(working = WorkingDto("Find suppliers", 1))
+        val vm = TeamViewModel(FakeTeamGateway(team(busy, writer)), sessions())
+        vm.load()
+        assertEquals(listOf("Find suppliers", null), ready(vm).members.map { it.workingOn })
+    }
+
+    @Test
+    fun aResponseFromAnOlderServerWithNoWorkingFieldStillLoads() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val parsed = json.decodeFromString(TeamResponse.serializer(), """{"items":[{"name":"a","role":"does things","look":{"shape":0,"hue":0}}],"limit":8,"groups":[]}""")
+        assertNull(parsed.items.single().working)
     }
 
     @Test

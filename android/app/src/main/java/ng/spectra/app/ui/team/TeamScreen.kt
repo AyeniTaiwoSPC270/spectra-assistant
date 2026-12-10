@@ -108,9 +108,12 @@ private fun MemberCard(member: Member, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Blob(member.shape, member.hue, member.name, CharState.Idle, 56.dp)
+        Blob(member.shape, member.hue, member.name, if (member.workingOn != null) CharState.Working else CharState.Idle, 56.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             SText(member.name, style = Spectra.type.heading)
+            member.workingOn?.let {
+                SText(if (it.isBlank()) "Working now" else "Working on: $it", style = Spectra.type.bodySmall, color = c.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             SText(member.role, style = Spectra.type.bodySmall, color = c.inkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
             SText(member.tools.joinToString(" · ").uppercase(), style = Spectra.type.label, color = c.inkSoft, maxLines = 1)
             member.lastJob?.let { SText("Last job: $it", style = Spectra.type.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
