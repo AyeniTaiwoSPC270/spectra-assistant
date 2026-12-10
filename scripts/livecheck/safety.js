@@ -23,6 +23,7 @@ export const NEVER_RUN = new Map([
   ["delete_message", "deletes a message in a real chat"],
   // Control ceilings stay where the owner put them.
   ["git_push", "push stays at Ask"],
+  ["phone_control", "operates the owner's real phone, which stays at Ask"],
   ["browse_act", "the logged-in browser stays at Ask"],
   ["hand_off", "opens a live handoff for the owner"],
   ["show_desktop", "opens the live remote desktop onto the owner's logged-in browser"],
