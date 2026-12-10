@@ -49,6 +49,9 @@ private fun memoryLine(ui: MemoryUi): String = when {
 fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOpenPhoneLog: () -> Unit, onOpenBrief: () -> Unit = {}, onOpenControl: () -> Unit = {}, onOpenApps: () -> Unit = {}, onOpenAgent: () -> Unit = {}, advanced: Boolean = false, onAdvanced: (Boolean) -> Unit = {}) {
     val vm: MeViewModel = viewModel(factory = graph.meFactory)
     val state by vm.state.collectAsStateWithLifecycle()
+    val pinVm: PrimaryChannelViewModel = viewModel(factory = graph.primaryChannelFactory)
+    val pinUi by pinVm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { pinVm.load() }
     val memory: MemoryViewModel = viewModel(factory = graph.memoryFactory)
     val memoryUi by memory.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -110,6 +113,7 @@ fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOp
         ),
         advanced = advanced,
         onAdvanced = onAdvanced,
+        extra = { PrimaryChannelSection(pinUi, onChoose = pinVm::choose, onDismiss = pinVm::dismiss) },
     )
 }
 

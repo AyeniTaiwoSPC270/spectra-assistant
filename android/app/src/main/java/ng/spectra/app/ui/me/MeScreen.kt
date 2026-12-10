@@ -55,7 +55,7 @@ data class MeActions(
 )
 
 @Composable
-private fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     CardColumn(modifier, spacing = 8.dp) {
         SText(title.uppercase(), style = Spectra.type.label, color = Spectra.colors.inkSoft)
         content()
@@ -72,6 +72,8 @@ fun MeScreen(
     /** Whether the Advanced section is open. The app shell holds it, so it stays open after a trip into Control. */
     advanced: Boolean = false,
     onAdvanced: (Boolean) -> Unit = {},
+    /** Something else for the day-to-day part of the screen, put after Updates (where she messages him first). */
+    extra: (@Composable () -> Unit)? = null,
 ) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
@@ -95,6 +97,7 @@ fun MeScreen(
                 }
                 VoiceSection(state, actions)
                 UpdatesSection(state, actions)
+                extra?.invoke()
                 Section("Tasks") {
                     SpectraSwitch(
                         "Show me the plan before a task starts",
