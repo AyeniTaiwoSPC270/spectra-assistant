@@ -99,6 +99,18 @@ class AppRootTest {
     }
 
     @Test
+    fun workHoldsAnArtifactsSectionWithNoWayBackBecauseItIsATab() {
+        start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
+        compose.waitForIdle()
+        compose.onNodeWithText("Work").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Artifacts").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.onNodeWithText("Artifacts", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
     fun theTeamTabListsTeammatesAndTappingOneOpensItsEditor() {
         val team = FakeTeamGateway(
             ApiResult.Ok(

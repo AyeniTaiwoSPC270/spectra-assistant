@@ -72,11 +72,13 @@ fun LibraryScreen(
     actions: LibraryActions,
     modifier: Modifier = Modifier,
     thumbnail: suspend (LibraryItemDto) -> ByteArray? = { null },
+    /** Shown as the Artifacts section of the Work tab: no way back, because a tab has nowhere to go back to. */
+    topLevel: Boolean = false,
 ) {
     val c = Spectra.colors
     Box(modifier.fillMaxSize().background(c.ground)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            ScreenBar("Library", CharState.Idle, actions.onBack)
+            ScreenBar(if (topLevel) "Artifacts" else "Library", CharState.Idle, if (topLevel) null else actions.onBack)
             when (ui) {
                 LibraryUi.Loading -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Spectre(CharState.Thinking, 96.dp)

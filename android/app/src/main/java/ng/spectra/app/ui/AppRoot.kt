@@ -431,7 +431,7 @@ private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> U
     )
 }
 
-/** The Work tab: tasks and jobs, and the roster of her teammates under one switch. */
+/** The Work tab: tasks and jobs, the roster of her teammates, what she made (Artifacts) and study, under one switch. */
 @Composable
 private fun WorkTab(graph: UiGraph, onOpenRun: (Long) -> Unit, onAvatar: () -> Unit) {
     var section by rememberSaveable { mutableStateOf("tasks") }
@@ -440,6 +440,7 @@ private fun WorkTab(graph: UiGraph, onOpenRun: (Long) -> Unit, onAvatar: () -> U
             when (section) {
                 "tasks" -> WorkRoute(graph, onBack = {}, onOpenRun = onOpenRun, topLevel = true)
                 "study" -> StudyRoute(graph)
+                "artifacts" -> LibraryRoute(graph, onBack = {}, topLevel = true)
                 else -> TeamRoute(graph, onAvatar = onAvatar)
             }
         }
@@ -449,6 +450,7 @@ private fun WorkTab(graph: UiGraph, onOpenRun: (Long) -> Unit, onAvatar: () -> U
         ) {
             ChoiceChip("Tasks", section == "tasks", { section = "tasks" })
             ChoiceChip("Team", section == "team", { section = "team" })
+            ChoiceChip("Artifacts", section == "artifacts", { section = "artifacts" })
             ChoiceChip("Study", section == "study", { section = "study" })
         }
     }
@@ -566,7 +568,7 @@ private fun ComputerRoute(graph: UiGraph, onBack: () -> Unit, onOpenRoutines: ()
 }
 
 @Composable
-private fun LibraryRoute(graph: UiGraph, onBack: () -> Unit) {
+private fun LibraryRoute(graph: UiGraph, onBack: () -> Unit, topLevel: Boolean = false) {
     val vm: LibraryViewModel = viewModel(factory = graph.libraryFactory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.load() }
@@ -589,6 +591,7 @@ private fun LibraryRoute(graph: UiGraph, onBack: () -> Unit) {
             onDismiss = vm::dismissError,
         ),
         thumbnail = vm::thumbnail,
+        topLevel = topLevel,
     )
 }
 
