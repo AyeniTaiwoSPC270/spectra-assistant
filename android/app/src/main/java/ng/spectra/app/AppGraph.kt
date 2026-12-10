@@ -263,6 +263,9 @@ class AppGraph(context: Context) : UiGraph {
         initializer { RoutinesViewModel(api, sessions) }
     }
 
+    override val tasteFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { ng.spectra.app.ui.me.TasteViewModel(api, sessions) }
+    }
     override val primaryChannelFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { ng.spectra.app.ui.me.PrimaryChannelViewModel(api, sessions) }
     }

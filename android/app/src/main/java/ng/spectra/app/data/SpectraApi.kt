@@ -53,7 +53,7 @@ class SpectraApi(
     private val http: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, BriefGateway, VoiceGateway, ShareGateway, PhoneGateway,
-    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway, StudyGateway, PrimaryChannelGateway {
+    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway, StudyGateway, PrimaryChannelGateway, TasteGateway {
     /** The live stream never times out on reads; the server sends a keep-alive every 25 seconds. */
     private val streamClient = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
 
@@ -368,6 +368,8 @@ class SpectraApi(
     override suspend fun deleteRoutine(session: Session, id: Long): ApiResult<Unit> = unit(session, "DELETE", "/api/app/routines/$id")
 
     // --- where she starts things ---
+
+    override suspend fun taste(session: Session): ApiResult<TasteResponse> = read(session, "/api/app/taste", TasteResponse.serializer())
 
     override suspend fun primaryChannel(session: Session): ApiResult<PrimaryChannelResponse> =
         read(session, "/api/app/primary-channel", PrimaryChannelResponse.serializer())

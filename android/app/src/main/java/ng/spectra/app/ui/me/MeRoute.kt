@@ -52,6 +52,9 @@ fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOp
     val pinVm: PrimaryChannelViewModel = viewModel(factory = graph.primaryChannelFactory)
     val pinUi by pinVm.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { pinVm.load() }
+    val tasteVm: TasteViewModel = viewModel(factory = graph.tasteFactory)
+    val tasteUi by tasteVm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { tasteVm.load() }
     val memory: MemoryViewModel = viewModel(factory = graph.memoryFactory)
     val memoryUi by memory.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -113,7 +116,10 @@ fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOp
         ),
         advanced = advanced,
         onAdvanced = onAdvanced,
-        extra = { PrimaryChannelSection(pinUi, onChoose = pinVm::choose, onDismiss = pinVm::dismiss) },
+        extra = {
+            PrimaryChannelSection(pinUi, onChoose = pinVm::choose, onDismiss = pinVm::dismiss)
+            TasteSection(tasteUi)
+        },
     )
 }
 
