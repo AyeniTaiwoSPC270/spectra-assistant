@@ -1,0 +1,1290 @@
+{
+  "date": "2026-12-10",
+  "calls": {
+    "api.search.brave.com": 2,
+    "example.com": 2,
+    "geocoding-api.open-meteo.com": 3,
+    "api.open-meteo.com": 1,
+    "nominatim.openstreetmap.org": 1,
+    "router.project-osrm.org": 1,
+    "open.er-api.com": 1,
+    "api.coingecko.com": 1,
+    "pdfobject.com": 1,
+    "hnrss.org": 1,
+    "www.reddit.com": 2,
+    "www.youtube.com": 2,
+    "mastodon.social": 1,
+    "public.api.bsky.app": 1,
+    "en.wikipedia.org": 2,
+    "api.dictionaryapi.dev": 1,
+    "hn.algolia.com": 1,
+    "export.arxiv.org": 2,
+    "openlibrary.org": 1,
+    "news.google.com": 3,
+    "api.github.com": 2,
+    "registry.npmjs.org": 1,
+    "api.todoist.com": 1,
+    "www.alphavantage.co": 2,
+    "api.football-data.org": 3,
+    "api.5dollarfootballapi.com": 7,
+    "ws.audioscrobbler.com": 1
+  },
+  "rows": [
+    {
+      "tool": "remember",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "update_profile",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "forget_memory",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "add_goal",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "complete_goal",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "drop_goal",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "add_win",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "add_reminder",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "cancel_reminder",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "add_event",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "draft_message",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "draft_email_reply",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "write_document",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: the registry has no executor wired for it (the runtime routes it through docs.js with a model)"
+    },
+    {
+      "tool": "revise_document",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: the registry has no executor wired for it (the runtime routes it through docs.js with a model)"
+    },
+    {
+      "tool": "set_emotion",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "set_mood",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "note_choice",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "set_instruction",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "clear_instruction",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "set_behaviour_rule",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "clear_behaviour_rule",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "revise_persona",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: writes spectra/persona.md through process.env, which the registry cannot redirect"
+    },
+    {
+      "tool": "speak_reply",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: speaks through a live transport"
+    },
+    {
+      "tool": "choose_nickname",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "usage_status",
+      "module": "actions.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 28,
+      "note": ""
+    },
+    {
+      "tool": "send_toolbook",
+      "module": "actions.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: delivers a file to the owner's chat"
+    },
+    {
+      "tool": "lookup_toolbook",
+      "module": "actions.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 7,
+      "note": ""
+    },
+    {
+      "tool": "delegate_tasks",
+      "module": "agents.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: starts workers that spend model budget"
+    },
+    {
+      "tool": "web_search",
+      "module": "web.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1185,
+      "note": ""
+    },
+    {
+      "tool": "fetch_url",
+      "module": "web.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 219,
+      "note": ""
+    },
+    {
+      "tool": "search_images",
+      "module": "web.js",
+      "tier": 1,
+      "status": "FAIL",
+      "ms": 658,
+      "note": "unexpected answer: ok=false code=NO_IMAGES message=I could not find a usable image for that."
+    },
+    {
+      "tool": "get_weather",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 637,
+      "note": ""
+    },
+    {
+      "tool": "find_place",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 517,
+      "note": ""
+    },
+    {
+      "tool": "get_route",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 872,
+      "note": ""
+    },
+    {
+      "tool": "convert_currency",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 216,
+      "note": ""
+    },
+    {
+      "tool": "crypto_price",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 325,
+      "note": ""
+    },
+    {
+      "tool": "check_site",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 46,
+      "note": ""
+    },
+    {
+      "tool": "read_pdf",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 826,
+      "note": ""
+    },
+    {
+      "tool": "read_feed",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 2876,
+      "note": ""
+    },
+    {
+      "tool": "reddit_posts",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "FAIL",
+      "ms": 561,
+      "note": "unexpected answer: ok=false code=NOT_FOUND message=That source does not exist."
+    },
+    {
+      "tool": "youtube_channel",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 695,
+      "note": ""
+    },
+    {
+      "tool": "mastodon_posts",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 789,
+      "note": ""
+    },
+    {
+      "tool": "bluesky_posts",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "FAIL",
+      "ms": 348,
+      "note": "unexpected answer: ok=false code=HTTP_ERROR message=That source answered with HTTP 403."
+    },
+    {
+      "tool": "agenda",
+      "module": "toolbelt.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "instagram_posts",
+      "module": "apify.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: an Apify actor, paid per run"
+    },
+    {
+      "tool": "tiktok_posts",
+      "module": "apify.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: an Apify actor, paid per run"
+    },
+    {
+      "tool": "x_posts",
+      "module": "apify.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: an Apify actor, paid per run"
+    },
+    {
+      "tool": "maps_places",
+      "module": "apify.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: an Apify actor, paid per run"
+    },
+    {
+      "tool": "apify_run",
+      "module": "apify.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: an Apify actor, paid per run"
+    },
+    {
+      "tool": "wikipedia",
+      "module": "knowledge.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 712,
+      "note": ""
+    },
+    {
+      "tool": "define_word",
+      "module": "knowledge.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 266,
+      "note": ""
+    },
+    {
+      "tool": "hacker_news",
+      "module": "knowledge.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 619,
+      "note": ""
+    },
+    {
+      "tool": "arxiv_search",
+      "module": "knowledge.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 881,
+      "note": ""
+    },
+    {
+      "tool": "find_book",
+      "module": "knowledge.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1033,
+      "note": ""
+    },
+    {
+      "tool": "world_news",
+      "module": "knowledge.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 845,
+      "note": ""
+    },
+    {
+      "tool": "news_headlines",
+      "module": "knowledge.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 819,
+      "note": ""
+    },
+    {
+      "tool": "github_repo",
+      "module": "knowledge.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 756,
+      "note": ""
+    },
+    {
+      "tool": "npm_package",
+      "module": "knowledge.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 506,
+      "note": ""
+    },
+    {
+      "tool": "generate_image",
+      "module": "imagery.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "make_picture",
+      "module": "media.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "convert_image",
+      "module": "media.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "sub-project 3: conversion has its own format matrix"
+    },
+    {
+      "tool": "convert_document",
+      "module": "media.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "sub-project 3: conversion has its own format matrix"
+    },
+    {
+      "tool": "make_pdf",
+      "module": "media.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "make_slides",
+      "module": "media.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "read_statuses",
+      "module": "statuses.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "show_status",
+      "module": "statuses.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "react_to_message",
+      "module": "social.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: reacts in a chat"
+    },
+    {
+      "tool": "send_sticker",
+      "module": "social.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: sends a sticker to a chat"
+    },
+    {
+      "tool": "save_sticker",
+      "module": "social.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: needs a sticker someone actually sent"
+    },
+    {
+      "tool": "post_status",
+      "module": "social.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: posts a WhatsApp status others see"
+    },
+    {
+      "tool": "set_profile_picture",
+      "module": "social.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: changes the public profile picture"
+    },
+    {
+      "tool": "browse_page",
+      "module": "browser.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: drives the shared logged-in browser the live server uses"
+    },
+    {
+      "tool": "browse_act",
+      "module": "browser.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: the logged-in browser stays at Ask"
+    },
+    {
+      "tool": "hand_off",
+      "module": "browser.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: opens a live handoff for the owner"
+    },
+    {
+      "tool": "browse_screenshot",
+      "module": "browser.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: drives the shared logged-in browser the live server uses"
+    },
+    {
+      "tool": "run_command",
+      "module": "shell.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "git_clone",
+      "module": "git.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "git_status",
+      "module": "git.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "git_diff",
+      "module": "git.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "git_branch",
+      "module": "git.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "git_commit",
+      "module": "git.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "git_push",
+      "module": "git.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: push stays at Ask"
+    },
+    {
+      "tool": "research_brief",
+      "module": "research.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "show_desktop",
+      "module": "desktop.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: opens the remote desktop, whose viewer has no password"
+    },
+    {
+      "tool": "hide_desktop",
+      "module": "desktop.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: closes the remote desktop"
+    },
+    {
+      "tool": "send_audio",
+      "module": "audio.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: delivers audio to a chat"
+    },
+    {
+      "tool": "compose_music",
+      "module": "music.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "mellow_command",
+      "module": "mellowTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: runs a legacy plugin by name"
+    },
+    {
+      "tool": "settings_list",
+      "module": "settings.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "settings_get",
+      "module": "settings.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "settings_propose",
+      "module": "settings.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "block_guest",
+      "module": "guestTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: changes another person's access"
+    },
+    {
+      "tool": "unblock_guest",
+      "module": "guestTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: changes another person's access"
+    },
+    {
+      "tool": "list_groups",
+      "module": "guestTools.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "list_guests",
+      "module": "guestTools.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "guest_thread",
+      "module": "guestTools.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "list_guest_messages",
+      "module": "guestTools.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "answer_guest_request",
+      "module": "guestTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: replies to another person"
+    },
+    {
+      "tool": "read_chat",
+      "module": "guestTools.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "post_message",
+      "module": "guestTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: sends text to a chat or number"
+    },
+    {
+      "tool": "delete_message",
+      "module": "guestTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: deletes a message in a real chat"
+    },
+    {
+      "tool": "schedule_task",
+      "module": "taskTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "list_tasks",
+      "module": "taskTools.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "manage_task",
+      "module": "taskTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "send_task_result",
+      "module": "taskTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: delivers a task result to a chat"
+    },
+    {
+      "tool": "start_goal",
+      "module": "runTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: starts autonomous work that spends model budget"
+    },
+    {
+      "tool": "list_runs",
+      "module": "runTools.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "run_status",
+      "module": "runTools.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "pause_run",
+      "module": "runTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: steers autonomous work"
+    },
+    {
+      "tool": "resume_run",
+      "module": "runTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: steers autonomous work"
+    },
+    {
+      "tool": "cancel_run",
+      "module": "runTools.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: steers autonomous work"
+    },
+    {
+      "tool": "create_routine",
+      "module": "routines.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: saves autonomous work the owner has not seen"
+    },
+    {
+      "tool": "save_routine_from_run",
+      "module": "routines.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: saves autonomous work the owner has not seen"
+    },
+    {
+      "tool": "list_routines",
+      "module": "routines.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "run_routine",
+      "module": "routines.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: starts autonomous work that spends model budget"
+    },
+    {
+      "tool": "delete_routine",
+      "module": "routines.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: removes a routine the owner made"
+    },
+    {
+      "tool": "add_watcher",
+      "module": "proactivity.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "list_watchers",
+      "module": "proactivity.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "remove_watcher",
+      "module": "proactivity.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "remember_lesson",
+      "module": "lessons.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "remember_person_fact",
+      "module": "lessons.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "drop_lesson",
+      "module": "lessons.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "create_agent",
+      "module": "agentTeam.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "list_agents",
+      "module": "agentTeam.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "drop_agent",
+      "module": "agentTeam.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "phone_calendar",
+      "module": "phoneBridge.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "sub-project 4: needs the paired phone; walked in tier 3"
+    },
+    {
+      "tool": "phone_contacts",
+      "module": "phoneBridge.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "sub-project 4: needs the paired phone; walked in tier 3"
+    },
+    {
+      "tool": "phone_notifications",
+      "module": "phoneBridge.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "sub-project 4: needs the paired phone; walked in tier 3"
+    },
+    {
+      "tool": "phone_set_alarm",
+      "module": "phoneBridge.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "sub-project 4: alarms are built and tested there"
+    },
+    {
+      "tool": "phone_text_draft",
+      "module": "phoneBridge.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "sub-project 4: needs the paired phone; walked in tier 3"
+    },
+    {
+      "tool": "read_email",
+      "module": "mail.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1421,
+      "note": ""
+    },
+    {
+      "tool": "inbox_unread",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 7781,
+      "note": ""
+    },
+    {
+      "tool": "inbox_recent",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1002,
+      "note": ""
+    },
+    {
+      "tool": "search_mail",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1073,
+      "note": ""
+    },
+    {
+      "tool": "calendar_events",
+      "module": "integrations.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "not registered with the keys set here"
+    },
+    {
+      "tool": "todo_list",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 376,
+      "note": ""
+    },
+    {
+      "tool": "todo_add",
+      "module": "integrations.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "never run: writes to the owner's real Todoist"
+    },
+    {
+      "tool": "notion_search",
+      "module": "integrations.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "not registered with the keys set here"
+    },
+    {
+      "tool": "notion_page",
+      "module": "integrations.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "not registered with the keys set here"
+    },
+    {
+      "tool": "stock_quote",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 361,
+      "note": ""
+    },
+    {
+      "tool": "stock_history",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "FAIL",
+      "ms": 143,
+      "note": "unexpected answer: ok=false code=QUOTA message=Out of quota on the market data provider today."
+    },
+    {
+      "tool": "competition_fixtures",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 592,
+      "note": ""
+    },
+    {
+      "tool": "football_table",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 66,
+      "note": ""
+    },
+    {
+      "tool": "football_live",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1358,
+      "note": ""
+    },
+    {
+      "tool": "football_odds",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 231,
+      "note": ""
+    },
+    {
+      "tool": "now_playing",
+      "module": "integrations.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 408,
+      "note": ""
+    },
+    {
+      "tool": "ocr_read",
+      "module": "integrations.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "not registered with the keys set here"
+    },
+    {
+      "tool": "uptime_status",
+      "module": "integrations.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "not registered with the keys set here"
+    },
+    {
+      "tool": "football_fixtures",
+      "module": "betting.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 247,
+      "note": ""
+    },
+    {
+      "tool": "football_results",
+      "module": "betting.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 126,
+      "note": ""
+    },
+    {
+      "tool": "betting_preview",
+      "module": "betting.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 2,
+      "note": ""
+    },
+    {
+      "tool": "betting_analyse",
+      "module": "betting.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 0,
+      "note": ""
+    },
+    {
+      "tool": "betting_slip",
+      "module": "betting.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "betting_live",
+      "module": "betting.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 134,
+      "note": ""
+    },
+    {
+      "tool": "betting_log",
+      "module": "betting.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    },
+    {
+      "tool": "betting_bets",
+      "module": "betting.js",
+      "tier": 1,
+      "status": "PASS",
+      "ms": 1,
+      "note": ""
+    },
+    {
+      "tool": "betting_settle",
+      "module": "betting.js",
+      "tier": null,
+      "status": "SKIPPED",
+      "ms": 0,
+      "note": "needs --writes"
+    }
+  ]
+}

@@ -144,7 +144,7 @@ Branch `audit/2026-12-01`. One row per tool (147 with every key set, 116 with no
 | `read_email` | mail.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | mail | VERIFIED-EXISTING |
 | `inbox_unread` | integrations.js | VERIFIED | n/a (no args) | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | integrations | VERIFIED-EXISTING |
 | `inbox_recent` | integrations.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | integrations | VERIFIED-EXISTING |
-| `search_mail` | integrations.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | toolSurface only | CODE-ONLY |
+| `search_mail` | integrations.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | toolSurface only | VERIFIED (livecheck 2026-12-10, server with real keys) |
 | `calendar_events` | integrations.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | integrations | VERIFIED-EXISTING |
 | `todo_list` | integrations.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | integrations | VERIFIED-EXISTING |
 | `todo_add` | integrations.js | VERIFIED | VERIFIED | VERIFIED gated | external_mcp_write | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | integrations | VERIFIED-EXISTING |
@@ -163,8 +163,8 @@ Branch `audit/2026-12-01`. One row per tool (147 with every key set, 116 with no
 | `football_results` | betting.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | betting | VERIFIED-EXISTING |
 | `betting_preview` | betting.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | betting | VERIFIED-EXISTING |
 | `betting_analyse` | betting.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | betting | VERIFIED-EXISTING |
-| `betting_slip` | betting.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | toolSurface only | CODE-ONLY |
-| `betting_live` | betting.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | toolSurface only | CODE-ONLY |
+| `betting_slip` | betting.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | toolSurface only | VERIFIED (livecheck 2026-12-10, server with real keys) |
+| `betting_live` | betting.js | VERIFIED | VERIFIED | VERIFIED gated | read | result text in the reply (generic path VERIFIED) | NEEDS-OWNER (real key) | toolSurface only | VERIFIED (livecheck 2026-12-10, server with real keys) |
 | `betting_log` | betting.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | betting | VERIFIED-EXISTING |
 | `betting_bets` | betting.js | VERIFIED | VERIFIED | keyless | read | result text in the reply (generic path VERIFIED) | CODE-ONLY | betting | VERIFIED-EXISTING |
 | `betting_settle` | betting.js | VERIFIED | VERIFIED | keyless | external_mcp_write | result text in the reply (generic path VERIFIED) | CODE-ONLY | toolSurface only | VERIFIED (livecheck 2026-12-09, keyless PC run) |
@@ -181,3 +181,18 @@ First livecheck run, 2026-12-09, on the owner's Windows PC with no API keys (so 
 
 Settled by this run (CODE-ONLY became VERIFIED): `add_goal`, `complete_goal`, `drop_goal`, `add_win`, `cancel_reminder`, `usage_status`, `lookup_toolbook`, `list_routines`, `drop_lesson`, `betting_settle`.
 Still CODE-ONLY after this run: revise_document (skipped), send_toolbook (skipped), convert_image (skipped), run_routine (skipped), delete_routine (skipped), search_mail (skipped), notion_page (skipped), stock_history (skipped), betting_slip (skipped), betting_live (skipped).
+
+### Second run: the server, 2026-12-10, real keys, tier 1 only
+
+Report: `livecheck-2026-12-10.md`. Nothing here was fixed by the run. Tier 2 was not run on the server.
+
+| tool | module | what the run saw | read as |
+|---|---|---|---|
+| `search_images` | web.js | unexpected answer: ok=false code=NO_IMAGES message=I could not find a usable image for that. | the keyed image search found nothing for 'Lagos skyline'; check the query or the provider |
+| `reddit_posts` | toolbelt.js | unexpected answer: ok=false code=NOT_FOUND message=That source does not exist. | r/worldnews answered not found from both the PC and the server; likely Reddit blocking or a changed endpoint |
+| `bluesky_posts` | toolbelt.js | unexpected answer: ok=false code=HTTP_ERROR message=That source answered with HTTP 403. | HTTP 403 from both the PC and the server; the public search endpoint now needs auth |
+| `stock_history` | integrations.js | unexpected answer: ok=false code=QUOTA message=Out of quota on the market data provider today. | the market data provider's daily quota is spent; not a code fault, retry tomorrow or use the other key |
+
+Skipped on the server for a missing key: calendar_events, notion_search, notion_page, ocr_read, uptime_status.
+Settled by this run (CODE-ONLY became VERIFIED): `search_mail`, `betting_slip`, `betting_live`.
+Still CODE-ONLY: revise_document (skipped), send_toolbook (skipped), convert_image (skipped), run_routine (skipped), delete_routine (skipped), notion_page (skipped), stock_history (fail).
