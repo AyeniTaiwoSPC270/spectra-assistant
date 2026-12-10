@@ -25,7 +25,7 @@ export const NEVER_RUN = new Map([
   ["git_push", "push stays at Ask"],
   ["browse_act", "the logged-in browser stays at Ask"],
   ["hand_off", "opens a live handoff for the owner"],
-  ["show_desktop", "opens the remote desktop, whose viewer has no password"],
+  ["show_desktop", "opens the live remote desktop onto the owner's logged-in browser"],
   ["hide_desktop", "closes the remote desktop"],
   ["mellow_command", "runs a legacy plugin by name"],
   ["todo_add", "writes to the owner's real Todoist"],
