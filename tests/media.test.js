@@ -264,6 +264,35 @@ test("the file he just sent converts without him naming a path", async () => {
   }
 });
 
+test("convert_special reads the file he sent through the helper, and says which helper is missing", async () => {
+  const { createAttachments } = await import("../lib/spectra/attachments.js");
+  const folder = await mkdtemp(path.join(process.cwd(), "tmp", "spectra-special-"));
+  const file = path.join(folder, "receipt.png");
+  await writeFile(file, Buffer.from("not really a png"));
+  const attachments = createAttachments();
+  attachments.remember({ path: file, kind: "picture", mimetype: "image/png", name: "receipt.png" });
+  const fakeTesseract = async (command, args) => {
+    assert.equal(command, "tesseract");
+    await writeFile(`${args[1]}.txt`, "Total 4,500\n");
+  };
+  try {
+    const tools = createMediaTools({ attachments, runExternal: fakeTesseract });
+    const read = await tools.execute("convert_special", { kind: "read_text" });
+    assert.equal(read.ok, true, read.message);
+    assert.equal(tools.take(read.id).buffer.toString(), "Total 4,500\n");
+    assert.match(read.text, /check names, numbers/);
+    const bare = createMediaTools({ attachments, runExternal: async () => { throw Object.assign(new Error("x"), { code: "ENOENT" }); } });
+    const refused = await bare.execute("convert_special", { kind: "read_text" });
+    assert.equal(refused.ok, false);
+    assert.match(refused.message, /tesseract-ocr is not installed/);
+    const noLink = await tools.execute("convert_special", { kind: "download_link" });
+    assert.equal(noLink.ok, false);
+    assert.match(noLink.message, /public link/);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
 test("with no file sent, converting says so instead of guessing a source", async () => {
     const { createAttachments } = await import("../lib/spectra/attachments.js");
   const tools = createMediaTools({ attachments: createAttachments() });
