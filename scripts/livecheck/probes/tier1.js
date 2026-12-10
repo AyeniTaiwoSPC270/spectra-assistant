@@ -40,6 +40,8 @@ export const tier1 = [
   read("list_tasks"),
   read("list_runs"),
   read("study_overview"),
+  read("design_taste"),
+  read("design_gallery"),
   read("study_due_cards"),
   read("study_plan"),
   read("list_routines"),
