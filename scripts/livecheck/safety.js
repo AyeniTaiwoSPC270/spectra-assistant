@@ -60,6 +60,7 @@ export const DEFERRED = new Map([
   ["phone_text_draft", "sub-project 4: needs the paired phone; walked in tier 3"],
   ["convert_document", "sub-project 3: conversion has its own format matrix"],
   ["convert_image", "sub-project 3: conversion has its own format matrix"],
+  ["convert_media", "sub-project 3: needs ffmpeg and a real audio or video file, proven in the conversion fixtures"],
 ]);
 
 /** Decide whether a probe may run. Tier 1 is read-only; tier 2 needs the owner's --writes. */
