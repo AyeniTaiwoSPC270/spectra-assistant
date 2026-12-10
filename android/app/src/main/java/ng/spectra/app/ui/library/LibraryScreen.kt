@@ -54,6 +54,8 @@ data class LibraryActions(
     val onMore: () -> Unit = {},
     val onSave: (LibraryItemDto) -> Unit = {},
     val onShare: ((LibraryItemDto) -> Unit)? = null,
+    /** Opens the chat with a message about this file, for him to finish and send. Null hides the button. */
+    val onRevise: ((LibraryItemDto) -> Unit)? = null,
     val onAskDelete: (LibraryItemDto) -> Unit = {},
     val onCancelDelete: () -> Unit = {},
     val onConfirmDelete: () -> Unit = {},
@@ -62,6 +64,9 @@ data class LibraryActions(
 
 /** Where a thing came from, in words. */
 fun sourceLine(item: LibraryItemDto) = if (item.source == "made") "She made this" else "You sent this"
+
+/** The start of a message asking her to change this file. He finishes it and sends it himself. */
+fun LibraryItemDto.reviseDraft() = "Revise \"$name\": "
 
 fun LibraryItemDto.asFile() = AttachedFile(fileId, name, mime, size)
 
@@ -163,6 +168,7 @@ private fun LibraryRow(item: LibraryItemDto, ui: LibraryUi.Ready, actions: Libra
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextAction("Save", { actions.onSave(item) })
                     actions.onShare?.let { share -> TextAction("Share", { share(item) }) }
+                    actions.onRevise?.let { revise -> TextAction("Revise this", { revise(item) }) }
                     TextAction("Delete", { actions.onAskDelete(item) }, color = c.needs)
                 }
             }

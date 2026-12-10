@@ -81,6 +81,7 @@ import ng.spectra.app.ui.library.LibraryActions
 import ng.spectra.app.ui.library.LibraryScreen
 import ng.spectra.app.ui.library.LibraryViewModel
 import ng.spectra.app.ui.library.asFile
+import ng.spectra.app.ui.library.reviseDraft
 import ng.spectra.app.ui.routines.RoutinesActions
 import ng.spectra.app.ui.routines.RoutinesScreen
 import ng.spectra.app.ui.routines.RoutinesUi
@@ -145,7 +146,14 @@ fun AppRoot(graph: UiGraph, launch: LaunchRequest? = null, onLaunchHandled: () -
 private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var advancedOpen by rememberSaveable { mutableStateOf(false) }
+    // "Revise this" on an Artifact: the start of a message waiting in the Chat box. He finishes it and sends it.
+    var reviseDraft by remember { mutableStateOf<String?>(null) }
     var overlay by rememberSaveable(stateSaver = OverlaySaver) { mutableStateOf<Overlay?>(null) }
+    val revise: (ng.spectra.app.data.LibraryItemDto) -> Unit = {
+        reviseDraft = it.reviseDraft()
+        overlay = null
+        tab = Tab.Chat
+    }
     // A way in from outside (a notification, the widget, the tile): peel the overlay off, then show what it asked for.
     LaunchedEffect(launch) {
         if (launch == null) return@LaunchedEffect
@@ -209,7 +217,7 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                 }
                 Overlay.Library -> {
                     BackHandler { overlay = null }
-                    LibraryRoute(graph, onBack = { overlay = null })
+                    LibraryRoute(graph, onBack = { overlay = null }, onRevise = revise)
                 }
                 Overlay.Computer -> {
                     BackHandler { overlay = null }
@@ -239,6 +247,7 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                         graph,
                         onOpenRun = { overlay = Overlay.Run(it) },
                         onAvatar = { tab = Tab.Chat },
+                        onRevise = revise,
                     )
                     Tab.You -> MeRoute(
                         graph,
@@ -252,7 +261,14 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                         advanced = advancedOpen,
                         onAdvanced = { advancedOpen = it },
                     )
-                    Tab.Chat -> ChatRoute(graph, GeneralChat, onBack = {}, onOpenRun = { overlay = Overlay.Run(it) })
+                    Tab.Chat -> ChatRoute(
+                        graph,
+                        GeneralChat,
+                        onBack = {},
+                        onOpenRun = { overlay = Overlay.Run(it) },
+                        draft = reviseDraft,
+                        onDraftUsed = { reviseDraft = null },
+                    )
                 }
             }
         }
@@ -312,9 +328,16 @@ private fun HomeRoute(
 }
 
 @Composable
-private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, onOpenRun: (Long) -> Unit) {
+private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, onOpenRun: (Long) -> Unit, draft: String? = null, onDraftUsed: () -> Unit = {}) {
     val vm: ChatViewModel = viewModel(key = "chat:${target.channelId}", factory = graph.chatFactory(target))
     val ui by vm.ui.collectAsStateWithLifecycle()
+    // A message waiting for him from "Revise this": placed in the box, never sent for him.
+    LaunchedEffect(draft) {
+        if (draft != null) {
+            vm.onText(draft)
+            onDraftUsed()
+        }
+    }
     // The state of each task a reply started, so its chip is not just a number.
     val work: WorkViewModel = viewModel(factory = graph.workFactory)
     val workUi by work.ui.collectAsStateWithLifecycle()
@@ -433,14 +456,14 @@ private fun WorkRoute(graph: UiGraph, onBack: () -> Unit, onOpenRun: (Long) -> U
 
 /** The Work tab: tasks and jobs, the roster of her teammates, what she made (Artifacts) and study, under one switch. */
 @Composable
-private fun WorkTab(graph: UiGraph, onOpenRun: (Long) -> Unit, onAvatar: () -> Unit) {
+private fun WorkTab(graph: UiGraph, onOpenRun: (Long) -> Unit, onAvatar: () -> Unit, onRevise: (ng.spectra.app.data.LibraryItemDto) -> Unit) {
     var section by rememberSaveable { mutableStateOf("tasks") }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (section) {
                 "tasks" -> WorkRoute(graph, onBack = {}, onOpenRun = onOpenRun, topLevel = true)
                 "study" -> StudyRoute(graph)
-                "artifacts" -> LibraryRoute(graph, onBack = {}, topLevel = true)
+                "artifacts" -> LibraryRoute(graph, onBack = {}, topLevel = true, onRevise = onRevise)
                 else -> TeamRoute(graph, onAvatar = onAvatar)
             }
         }
@@ -568,7 +591,7 @@ private fun ComputerRoute(graph: UiGraph, onBack: () -> Unit, onOpenRoutines: ()
 }
 
 @Composable
-private fun LibraryRoute(graph: UiGraph, onBack: () -> Unit, topLevel: Boolean = false) {
+private fun LibraryRoute(graph: UiGraph, onBack: () -> Unit, topLevel: Boolean = false, onRevise: ((ng.spectra.app.data.LibraryItemDto) -> Unit)? = null) {
     val vm: LibraryViewModel = viewModel(factory = graph.libraryFactory)
     val ui by vm.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.load() }
@@ -585,6 +608,7 @@ private fun LibraryRoute(graph: UiGraph, onBack: () -> Unit, topLevel: Boolean =
             onMore = vm::loadMore,
             onSave = { saver(it.asFile()) },
             onShare = { out.shareFile(it.asFile()) },
+            onRevise = onRevise,
             onAskDelete = vm::askDelete,
             onCancelDelete = vm::cancelDelete,
             onConfirmDelete = vm::confirmDelete,

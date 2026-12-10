@@ -240,6 +240,21 @@ class LibraryScreenTest {
     }
 
     @Test
+    fun reviseThisIsHiddenUntilTheScreenCanDoIt() {
+        show(ready(report, selected = 8), LibraryActions())
+        assertEquals(0, compose.onAllNodesWithText("Revise this").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun reviseThisHandsBackThatFileAndTheDraftNamesIt() {
+        val revised = mutableListOf<LibraryItemDto>()
+        show(ready(report, selected = 8), LibraryActions(onRevise = { revised += it }))
+        compose.onNodeWithText("Revise this").performClick()
+        assertEquals(listOf(report), revised)
+        assertEquals("Revise \"report.pdf\": ", report.reviseDraft())
+    }
+
+    @Test
     fun tappingDeleteAsksToDeleteThatItem() {
         var asked = 0
         show(ready(photo, selected = 9), LibraryActions(onAskDelete = { asked += 1 }))
