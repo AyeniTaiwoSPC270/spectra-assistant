@@ -37,7 +37,7 @@ sealed interface ComputerUi {
         val error: String? = null,
     ) : ComputerUi {
         // A still of her screen can hold anything; it is never printed.
-        override fun toString() = "Ready(shot=${shot?.size ?: 0} bytes, controlUrl=$controlUrl, teaching=$teaching, busy=$busy, error=$error)"
+        override fun toString() = "Ready(shot=${shot?.size ?: 0} bytes, controlUrl=${if (controlUrl != null) "set" else "none"}, teaching=$teaching, busy=$busy, error=$error)"
     }
 }
 

@@ -81,6 +81,24 @@ test("taking control opens the desktop and says what the viewer can do", async (
   }
 });
 
+test("the link handed to the app's own viewer carries the session password; the state and the audit do not", async () => {
+  const events = [];
+  const desktop = {
+    enabled: true,
+    status: async () => ({ running: true, url: "http://100.98.84.88:6080/vnc.html", password: "K7M2QXPD" }),
+    execute: async (name) =>
+      name === "show_desktop" ? { ok: true, url: "http://100.98.84.88:6080/vnc.html?autoconnect=1", password: "K7M2QXPD" } : { ok: true },
+  };
+  const computer = createComputer({ browser: { running: () => false }, desktop, shotsDir: os.tmpdir(), now: () => 1 });
+  const taken = await computer.control();
+  assert.equal(taken.ok, true);
+  assert.match(taken.url, /[?&]password=K7M2QXPD$/);
+  assert.equal(taken.url.startsWith("http://100.98.84.88:6080/vnc.html?autoconnect=1&"), true, "joins the existing query");
+  const state = await computer.state();
+  assert.equal(JSON.stringify(state).includes("K7M2QXPD"), false, "the state the app polls never carries it");
+  assert.equal(JSON.stringify(events).includes("K7M2QXPD"), false);
+});
+
 test("without a desktop service control and release say so plainly", async () => {
   const h = harness({ tools: createDesktopTools({ env: {} }) });
   try {

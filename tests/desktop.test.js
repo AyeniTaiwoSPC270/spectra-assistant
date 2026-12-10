@@ -102,3 +102,61 @@ test("an unreachable screen is a refusal, never a claim that it opened", async (
   assert.equal(result.ok, false);
   assert.equal(result.code, "DESKTOP_DOWN");
 });
+
+test("the viewer has a password: random per session, in a private file, never on the command line, gone when it stops", async () => {
+  const { spawnProcess, started } = fakeSpawn();
+  const files = new Map();
+  const service = createDesktopService({
+    token: "t",
+    spawnProcess,
+    exists: () => true,
+    browserToken: "bt",
+    idleMs: 60_000,
+    writeSecret: (file, text) => files.set(file, text),
+    removeSecret: (file) => files.delete(file),
+  });
+  const first = await service.start();
+  assert.match(first.password, /^[A-HJ-NP-Z2-9]{8}$/, "eight unambiguous characters, the most a VNC password holds");
+  const vnc = started.find((line) => line.startsWith("x11vnc"));
+  assert.doesNotMatch(vnc, /-nopw/);
+  assert.match(vnc, /-passwdfile \S+/);
+  assert.ok(!vnc.includes(first.password), "the password is not in the process list");
+  const [file] = [...files.keys()];
+  assert.equal(files.get(file), `${first.password}\n`);
+
+  const again = await service.start();
+  assert.equal(again.password, first.password, "asking again while it is open gives the same password");
+  await service.stop("test");
+  assert.equal(files.size, 0, "the file is removed");
+  const second = await service.start();
+  assert.notEqual(second.password, first.password, "a new session gets a new password");
+  await service.stop("test");
+});
+
+test("the password is given to the authenticated caller and to nobody else", async () => {
+  const { spawnProcess } = fakeSpawn();
+  const service = createDesktopService({ token: "secret", spawnProcess, exists: () => true, writeSecret: () => {}, removeSecret: () => {} });
+  await service.start();
+  const server = await service.listen(0, "127.0.0.1");
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const health = await (await fetch(`${base}/health`)).json();
+    assert.equal(JSON.stringify(health).includes("password"), false, "health is open and never carries it");
+    assert.equal((await fetch(`${base}/url`)).status, 401);
+    const url = await (await fetch(`${base}/url`, { headers: { "x-spectra-desktop-token": "secret" } })).json();
+    assert.match(url.password, /^[A-HJ-NP-Z2-9]{8}$/);
+  } finally {
+    await service.close();
+  }
+});
+
+test("she tells him the viewer password with the link, and says it opens only for him", async () => {
+  const tools = createDesktopTools({
+    env: { SPECTRA_DESKTOP_TOKEN: "t" },
+    fetchImpl: async () => new Response(JSON.stringify({ ok: true, url: "http://127.0.0.1:6080/vnc.html", display: ":99", password: "K7M2QXPD" })),
+  });
+  const shown = await tools.execute("show_desktop", {});
+  assert.equal(shown.password, "K7M2QXPD");
+  assert.match(shown.message, /K7M2QXPD/);
+  assert.match(shown.message, /password/i);
+});
