@@ -68,3 +68,21 @@ test("a pair that is not supported is refused with the matrix's words, and empty
   assert.throws(() => convertData({ text: "  ", from: "csv", to: "json" }), (e) => e.code === "EMPTY_FILE");
   assert.throws(() => convertData({ text: "x".repeat(10), from: "csv", to: "json", maxChars: 5 }), (e) => e.code === "TOO_LARGE");
 });
+
+test("subtitles go between srt and vtt with the times intact", () => {
+  const srt = "1\n00:00:01,500 --> 00:00:03,000\nHello there\n\n2\n01:02:03,004 --> 01:02:05,000\nSecond line\nstill second\n";
+  const vtt = convertData({ text: srt, from: "srt", to: "vtt" });
+  assert.equal(vtt.text, "WEBVTT\n\n00:00:01.500 --> 00:00:03.000\nHello there\n\n01:02:03.004 --> 01:02:05.000\nSecond line\nstill second\n");
+  const back = convertData({ text: vtt.text, from: "vtt", to: "srt" });
+  assert.equal(back.text, srt);
+  assert.match(vtt.report, /Not carried over: styling/);
+});
+
+test("a vtt cue with no hour part and a cue id still reads", () => {
+  const out = convertData({ text: "WEBVTT\n\nintro\n00:05.250 --> 00:07.000\nShort form\n", from: "vtt", to: "srt" });
+  assert.equal(out.text, "1\n00:00:05,250 --> 00:00:07,000\nShort form\n");
+});
+
+test("a file with no subtitles is refused plainly", () => {
+  assert.throws(() => convertData({ text: "just some words", from: "srt", to: "vtt" }), /no subtitles/);
+});
