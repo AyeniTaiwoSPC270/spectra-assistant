@@ -28,6 +28,16 @@ test("convert_data turns a real csv into json and a vcf into csv, and says what 
     assert.match(tools.take(csv.id).buffer.toString(), /Ada,\+2348000000000/);
     assert.match(csv.text, /photos/);
 
+    const book = await tools.execute("convert_data", { source: path.join(dir, "people.csv"), format: "xlsx" });
+    assert.equal(book.ok, true);
+    assert.equal(book.fileName, "people.xlsx");
+    const xlsx = tools.take(book.id);
+    assert.equal(xlsx.buffer.subarray(0, 2).toString(), "PK", "a real zip container");
+    writeFileSync(path.join(dir, "back.xlsx"), xlsx.buffer);
+    const again = await tools.execute("convert_data", { source: path.join(dir, "back.xlsx"), format: "csv" });
+    assert.equal(again.ok, true);
+    assert.equal(tools.take(again.id).buffer.toString(), "name,age\nAda,36\n");
+
     const refused = await tools.execute("convert_data", { source: path.join(dir, "notes.txt"), format: "json" });
     assert.equal(refused.ok, false);
     assert.equal(refused.code, "UNSUPPORTED");
