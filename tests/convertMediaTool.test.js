@@ -7,6 +7,36 @@ import { createMediaTools } from "../lib/spectra/media.js";
 // readLocalSource only reads inside the working folder, so the fixtures live in a scratch folder here.
 const dir = path.join(process.cwd(), ".tmp-convert-media-test");
 
+test("convert_data turns a real csv into json and a vcf into csv, and says what was lost", async () => {
+  mkdirSync(dir, { recursive: true });
+  try {
+    writeFileSync(path.join(dir, "people.csv"), "name,age\nAda,36\n");
+    writeFileSync(path.join(dir, "book.vcf"), "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ada\r\nTEL:+2348000000000\r\nEND:VCARD\r\n");
+    writeFileSync(path.join(dir, "notes.txt"), "just words");
+    const tools = createMediaTools({ attachments: { latest: () => null } });
+    assert.equal(tools.handles("convert_data"), true);
+
+    const json = await tools.execute("convert_data", { source: path.join(dir, "people.csv"), format: "json" });
+    assert.equal(json.ok, true);
+    assert.equal(json.fileName, "people.json");
+    assert.match(json.text, /numbers and dates stay text/);
+    const kept = tools.take(json.id);
+    assert.deepEqual(JSON.parse(kept.buffer.toString()), [{ name: "Ada", age: "36" }]);
+
+    const csv = await tools.execute("convert_data", { source: path.join(dir, "book.vcf"), format: "csv" });
+    assert.equal(csv.ok, true);
+    assert.match(tools.take(csv.id).buffer.toString(), /Ada,\+2348000000000/);
+    assert.match(csv.text, /photos/);
+
+    const refused = await tools.execute("convert_data", { source: path.join(dir, "notes.txt"), format: "json" });
+    assert.equal(refused.ok, false);
+    assert.equal(refused.code, "UNSUPPORTED");
+    assert.equal((await tools.execute("convert_data", { format: "csv" })).code, "NO_SOURCE");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("convert_media refuses what the matrix does not support, says what is missing, and asks for a file when none was sent", async () => {
   mkdirSync(dir, { recursive: true });
   try {
