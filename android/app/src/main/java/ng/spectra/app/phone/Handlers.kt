@@ -14,6 +14,11 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import java.time.Instant
 import java.time.ZoneId
+import ng.spectra.app.alarm.Alarm
+import ng.spectra.app.alarm.AlarmMath
+import ng.spectra.app.alarm.AlarmScheduler
+import ng.spectra.app.alarm.AlarmStore
+import ng.spectra.app.alarm.encodeRepeat
 
 private fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
 private fun JsonObject.number(key: String): Int? = (this[key] as? JsonPrimitive)?.intOrNull
@@ -123,6 +128,36 @@ class AlarmHandler(private val opener: ScreenOpener) : PhoneHandler {
         args.text("label")?.takeIf { it.isNotBlank() }?.let { intent.putExtra(AlarmClock.EXTRA_MESSAGE, it) }
         opener.offer(intent, "Spectra wants to set an alarm for $time", "Tap to see it and save it.")
         return buildJsonObject { put("opened", true) }
+    }
+}
+
+/**
+ * Sets a real alarm that rings at the exact time (set by chat, with an optional repeat), and answers
+ * when it will ring. It is her own alarm, so it rings with the phone locked and comes back after a restart.
+ */
+class NativeAlarmHandler(
+    private val store: AlarmStore,
+    private val scheduler: AlarmScheduler,
+    private val nextId: () -> Long = System::currentTimeMillis,
+) : PhoneHandler {
+    override suspend fun handle(args: JsonObject): JsonElement {
+        val time = args.text("time") ?: throw IllegalArgumentException("time")
+        val alarm = Alarm(
+            id = nextId(),
+            time = time,
+            repeat = AlarmMath.parseRepeat(args.text("repeat")),
+            label = args.text("label").orEmpty().trim(),
+            snoozeMinutes = (args.number("snooze_minutes") ?: 9).coerceIn(1, 30),
+        )
+        if (!AlarmMath.validate(alarm)) throw IllegalArgumentException("alarm")
+        store.put(alarm)
+        val at = scheduler.schedule(alarm) ?: throw IllegalArgumentException("alarm")
+        return buildJsonObject {
+            put("set", true)
+            put("id", alarm.id)
+            put("rings_at", at)
+            put("repeat", encodeRepeat(alarm.repeat))
+        }
     }
 }
 

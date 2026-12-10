@@ -134,6 +134,11 @@ test("what the phone reads out is labelled as data, and screens she opens say wh
     bridge.answer(bridge.pending()[0].id, { status: "answered", result: { opened: true } });
     assert.equal((await alarm).confirmation, "Asked his phone to show an alarm for 07:00. It is waiting for him to tap save.");
 
+    const real = tools.execute("phone_set_alarm", { time: "05:30", repeat: "weekdays", label: "Run" });
+    assert.deepEqual(bridge.pending()[0].args, { time: "05:30", repeat: "weekdays", label: "Run" });
+    bridge.answer(bridge.pending()[0].id, { status: "answered", result: { set: true, id: 5, rings_at: 1_800_000_000_000, repeat: "weekdays" } });
+    assert.equal((await real).confirmation, "Set an alarm on his phone for 05:30 (weekdays). It rings at that exact time, even with the phone locked.");
+
     const text = tools.execute("phone_text_draft", { to: "Ada", text: "Running late" });
     bridge.answer(bridge.pending()[0].id, { status: "answered", result: { opened: true } });
     assert.equal((await text).confirmation, "Asked his phone to open a text to Ada with the words ready. It is waiting for him to tap send.");

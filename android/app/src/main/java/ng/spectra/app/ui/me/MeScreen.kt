@@ -191,7 +191,7 @@ private fun PowersSection(state: MeViewModel.State, actions: MeActions) {
         PowerRows(state.powers, actions.onPower, actions.onFix)
         TextAction("See what she asked your phone", actions.onOpenPhoneLog)
         SText(
-            "She can read these when you ask her something. She never sends a text or sets an alarm without you tapping.",
+            "She can read these when you ask her something. She sets an alarm only when you ask for one, and never sends a text without you tapping send.",
             style = Spectra.type.bodySmall,
             color = Spectra.colors.inkSoft,
         )

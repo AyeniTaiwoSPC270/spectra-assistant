@@ -25,7 +25,10 @@ import ng.spectra.app.link.LinkService
 import ng.spectra.app.link.NoticeProcessor
 import ng.spectra.app.link.NotificationActionHandler
 import ng.spectra.app.link.Notifier
-import ng.spectra.app.phone.AlarmHandler
+import ng.spectra.app.alarm.AlarmScheduler
+import ng.spectra.app.alarm.AlarmStore
+import ng.spectra.app.alarm.PrefsAlarmStore
+import ng.spectra.app.phone.NativeAlarmHandler
 import ng.spectra.app.phone.AndroidPermissions
 import ng.spectra.app.phone.AndroidScreenOpener
 import ng.spectra.app.phone.CalendarContentRows
@@ -173,6 +176,8 @@ class AppGraph(context: Context) : UiGraph {
     val recentNotifications = RecentNotifications()
     val foreground = ForegroundTracker()
     private val screens = AndroidScreenOpener(appContext, { foreground.isForeground }, notifier)
+    val alarmStore: AlarmStore = PrefsAlarmStore(appContext)
+    val alarmScheduler = AlarmScheduler(appContext)
     val powerGate = PowerGate(prefs, permissions)
     val phoneNode = PhoneNode(
         api,
@@ -181,7 +186,7 @@ class AppGraph(context: Context) : UiGraph {
             Power.Calendar to CalendarHandler(CalendarContentRows(appContext), ZoneId.systemDefault(), System::currentTimeMillis),
             Power.Contacts to ContactsHandler(ContactsContentRows(appContext)),
             Power.Notifications to NotificationsHandler(recentNotifications),
-            Power.Alarms to AlarmHandler(screens),
+            Power.Alarms to NativeAlarmHandler(alarmStore, alarmScheduler),
             Power.Texts to TextHandler(screens),
         ),
         phoneLog,

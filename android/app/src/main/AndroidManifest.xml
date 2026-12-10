@@ -14,6 +14,8 @@
     <uses-permission android:name="android.permission.READ_CALENDAR" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Her own alarms ring over the lock screen. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <!-- Saving a file she made to Downloads. Only needed on Android 9 and older; newer versions need nothing. -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- Hear him when he taps the mic or turns on live conversation. Never in the background. -->
@@ -121,6 +123,11 @@
 
         <receiver
             android:name=".link.NotificationActionReceiver"
+            android:exported="false" />
+
+        <!-- Rings her own alarms, and handles Snooze and Dismiss on the ringing notification. -->
+        <receiver
+            android:name=".alarm.AlarmReceiver"
             android:exported="false" />
 
         <receiver
