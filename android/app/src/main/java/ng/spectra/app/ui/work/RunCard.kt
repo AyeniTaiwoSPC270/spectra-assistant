@@ -70,17 +70,27 @@ fun ProgressBar(fraction: Float, modifier: Modifier = Modifier) {
 fun RunChip(runId: Long, run: RunCardDto?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = Spectra.colors
     val label = run?.let { RunStyle.label(it.state, it.waitingForPlan) }
+    val progress = run?.takeIf { it.stepsTotal > 0 }?.let { it.stepsDone.toFloat() / it.stepsTotal }
+    val steps = run?.takeIf { it.stepsTotal > 0 }?.let { "${it.stepsDone} of ${it.stepsTotal} steps" }
+    // A small card, not a pill: the status, what the task is, and how far it has got, one tap from the whole task.
     Row(
         modifier
             .pressable(onClick, Role.Button)
-            .spectraShadow(Spectra.shapes.pill)
-            .background(c.surface, Spectra.shapes.pill)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Task number $runId${label?.let { ", $it" } ?: ""}. Open it." },
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .spectraShadow(Spectra.shapes.card)
+            .background(c.surface, Spectra.shapes.card)
+            .padding(12.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "Task number $runId${label?.let { ", $it" } ?: ""}${steps?.let { ", $it" } ?: ""}. Open it."
+            },
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spectre(RunStyle.charState(run?.state ?: "", run?.waitingForPlan == true), 22.dp)
-        SText(listOfNotNull("Task #$runId", label).joinToString(" · "), style = Spectra.type.bodySmall)
+        Spectre(RunStyle.charState(run?.state ?: "", run?.waitingForPlan == true), 28.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            SText(listOfNotNull("Task #$runId", label).joinToString(" · "), style = Spectra.type.bodySmall, color = c.inkSoft)
+            run?.goal?.let { SText(it, style = Spectra.type.body, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            progress?.let { ProgressBar(it) }
+            steps?.let { SText(it, style = Spectra.type.bodySmall, color = c.inkSoft) }
+        }
     }
 }
