@@ -53,7 +53,7 @@ class SpectraApi(
     private val http: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, BriefGateway, VoiceGateway, ShareGateway, PhoneGateway,
-    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway {
+    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway, StudyGateway {
     /** The live stream never times out on reads; the server sends a keep-alive every 25 seconds. */
     private val streamClient = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
 
@@ -366,6 +366,22 @@ class SpectraApi(
         write(session, "POST", "/api/app/routines/$id/run", "{}", RoutineStarted.serializer()).map { it.runId }
 
     override suspend fun deleteRoutine(session: Session, id: Long): ApiResult<Unit> = unit(session, "DELETE", "/api/app/routines/$id")
+
+    // --- his studies ---
+
+    override suspend fun study(session: Session): ApiResult<StudyResponse> = read(session, "/api/app/study", StudyResponse.serializer())
+
+    override suspend fun addCourse(session: Session, code: String, title: String?): ApiResult<Unit> =
+        unit(session, "POST", "/api/app/study/course", writer.encodeToString(StudyCourseWrite.serializer(), StudyCourseWrite(code, title?.takeIf { it.isNotBlank() })))
+
+    override suspend fun addExam(session: Session, course: String, date: String): ApiResult<Unit> =
+        unit(session, "POST", "/api/app/study/exam", writer.encodeToString(StudyExamWrite.serializer(), StudyExamWrite(course, date)))
+
+    override suspend fun addSlot(session: Session, course: String?, weekday: Int, startHour: Int, endHour: Int): ApiResult<Unit> =
+        unit(session, "POST", "/api/app/study/slot", writer.encodeToString(StudySlotWrite.serializer(), StudySlotWrite(course?.takeIf { it.isNotBlank() }, weekday, startHour, endHour)))
+
+    override suspend fun forgetCourse(session: Session, code: String): ApiResult<Unit> =
+        unit(session, "POST", "/api/app/study/forget", writer.encodeToString(StudyForgetWrite.serializer(), StudyForgetWrite(code)))
 
     // --- her persona and standing instructions ---
 

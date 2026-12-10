@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import ng.spectra.app.ui.components.ChoiceChip
+import ng.spectra.app.ui.study.StudyActions
+import ng.spectra.app.ui.study.StudyScreen
+import ng.spectra.app.ui.study.StudyViewModel
 import ng.spectra.app.ui.theme.Space
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -434,8 +437,11 @@ private fun WorkTab(graph: UiGraph, onOpenRun: (Long) -> Unit, onAvatar: () -> U
     var section by rememberSaveable { mutableStateOf("tasks") }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            if (section == "tasks") WorkRoute(graph, onBack = {}, onOpenRun = onOpenRun, topLevel = true)
-            else TeamRoute(graph, onAvatar = onAvatar)
+            when (section) {
+                "tasks" -> WorkRoute(graph, onBack = {}, onOpenRun = onOpenRun, topLevel = true)
+                "study" -> StudyRoute(graph)
+                else -> TeamRoute(graph, onAvatar = onAvatar)
+            }
         }
         Row(
             Modifier.fillMaxWidth().background(Spectra.colors.surface).padding(horizontal = Space.gutter, vertical = 6.dp),
@@ -443,8 +449,30 @@ private fun WorkTab(graph: UiGraph, onOpenRun: (Long) -> Unit, onAvatar: () -> U
         ) {
             ChoiceChip("Tasks", section == "tasks", { section = "tasks" })
             ChoiceChip("Team", section == "team", { section = "team" })
+            ChoiceChip("Study", section == "study", { section = "study" })
         }
     }
+}
+
+/** The Study area under Work: his courses, exams and lectures, entered by hand, and the week planned around them. */
+@Composable
+private fun StudyRoute(graph: UiGraph) {
+    val vm: StudyViewModel = viewModel(factory = graph.studyFactory)
+    val ui by vm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { vm.load() }
+    StudyScreen(
+        ui,
+        StudyActions(
+            onRetry = vm::retry,
+            onAddCourse = vm::addCourse,
+            onAddExam = vm::addExam,
+            onAddSlot = vm::addSlot,
+            onAskForget = vm::askForget,
+            onCancelForget = vm::cancelForget,
+            onConfirmForget = vm::confirmForget,
+            onDismiss = vm::dismiss,
+        ),
+    )
 }
 
 @Composable

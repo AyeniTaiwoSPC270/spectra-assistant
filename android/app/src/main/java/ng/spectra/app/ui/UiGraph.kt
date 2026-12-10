@@ -31,6 +31,7 @@ interface UiGraph {
     val activityFactory: ViewModelProvider.Factory
     val appsFactory: ViewModelProvider.Factory
     val routinesFactory: ViewModelProvider.Factory
+    val studyFactory: ViewModelProvider.Factory
     val agentFactory: ViewModelProvider.Factory
     val feedFactory: ViewModelProvider.Factory
     val libraryFactory: ViewModelProvider.Factory

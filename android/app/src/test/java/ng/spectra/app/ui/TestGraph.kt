@@ -75,6 +75,7 @@ class TestGraph(
     private val brief: FakeBriefGateway = FakeBriefGateway(),
     val control: FakeControlGateway = FakeControlGateway(),
     val routines: FakeRoutinesGateway = FakeRoutinesGateway(),
+    val study: ng.spectra.app.data.FakeStudyGateway = ng.spectra.app.data.FakeStudyGateway(),
     val agent: FakeAgentGateway = FakeAgentGateway(),
     val feed: FakeFeedGateway = FakeFeedGateway(),
     val library: FakeLibraryGateway = FakeLibraryGateway(),
@@ -104,6 +105,7 @@ class TestGraph(
     override val activityFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ActivityViewModel(control, sessions) } }
     override val appsFactory: ViewModelProvider.Factory = viewModelFactory { initializer { AppsViewModel(control, sessions) } }
     override val routinesFactory: ViewModelProvider.Factory = viewModelFactory { initializer { RoutinesViewModel(routines, sessions) } }
+    override val studyFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ng.spectra.app.ui.study.StudyViewModel(study, sessions) } }
     override val agentFactory: ViewModelProvider.Factory = viewModelFactory { initializer { AgentViewModel(agent, sessions) } }
     override val feedFactory: ViewModelProvider.Factory = viewModelFactory { initializer { FeedViewModel(feed, sessions) } }
     override val libraryFactory: ViewModelProvider.Factory = viewModelFactory { initializer { LibraryViewModel(library, sessions) } }

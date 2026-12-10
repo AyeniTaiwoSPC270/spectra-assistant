@@ -61,6 +61,7 @@ import ng.spectra.app.ui.code.CodeSessionViewModel
 import ng.spectra.app.ui.computer.ComputerViewModel
 import ng.spectra.app.ui.library.LibraryViewModel
 import ng.spectra.app.ui.routines.RoutinesViewModel
+import ng.spectra.app.ui.study.StudyViewModel
 import ng.spectra.app.ui.control.ActivityViewModel
 import ng.spectra.app.ui.control.ControlViewModel
 import ng.spectra.app.ui.control.PauseViewModel
@@ -260,6 +261,10 @@ class AppGraph(context: Context) : UiGraph {
 
     override val routinesFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { RoutinesViewModel(api, sessions) }
+    }
+
+    override val studyFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { StudyViewModel(api, sessions) }
     }
 
     override val agentFactory: ViewModelProvider.Factory = viewModelFactory {
