@@ -204,9 +204,15 @@ Every pair in the matrix has a passing fixture test or a documented, tested "not
 - **Check-ins and accountability.** Daily nudges at times the owner chooses, a short end-of-day question, streaks and a weekly review, tied to the goals the owner sets. The style is firm but friendly: at most two nudges a day, a follow-up if the owner ignores one, plain words about a slipping streak, and quiet on days the owner marks off.
 - **Where it lives.** A Study area under Work with courses, the plan, today's session and progress, and a Study channel in Chat.
 
-### Inputs needed from the owner
+### How the owner gives her the data
 
-Their real courses, exam dates, timetable and materials, supplied when this phase is built.
+Nothing about the owner's studies is needed at build time. The owner can give her their courses, exam dates, timetable and materials at any moment, in any of three ways, and can change or remove anything later:
+
+1. **Tell her in chat.** "My courses are MTH 301, STA 312 and CSC 305; MTH 301 exam is on 14 January" or "I have lectures Monday 8 to 10". She extracts the courses, dates and times, shows back exactly what she stored, and asks about anything unclear before saving.
+2. **Upload in chat.** Photos or files of a timetable, a syllabus, notes, slides or past questions, using the existing chat attach and share-sheet paths. She reads them (with OCR where needed), says what she took from each, and files them under the right course.
+3. **Add and edit by hand in the app.** The Study area has forms for courses, exams, timetable slots and materials, so the owner can enter or correct things without talking to her.
+
+Everything she stores is visible in the Study area, editable, and deletable (including "forget this course" by chat). Materials and plans stay in the owner's own data on their own server. The build and its tests use fixture data only.
 
 ### Tests
 
