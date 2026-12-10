@@ -62,6 +62,18 @@ fun ageLine(seconds: Int): String = when {
     else -> "${seconds / 60} minutes ago"
 }
 
+/**
+ * Level one of the computer view: one line on what her computer is doing, before the preview (level two)
+ * and the full takeover (level three). It says only what the server reports and what he is doing himself.
+ */
+fun computerStatus(ui: ComputerUi.Ready): Pair<CharState, String> = when {
+    ui.controlUrl != null && ui.teaching -> CharState.Listening to "You have her screen, and she is writing down what you do."
+    ui.controlUrl != null -> CharState.Listening to "You have her screen."
+    ui.state.browser.running -> CharState.Working to "Her browser is open."
+    ui.state.desktop.running -> CharState.Idle to "Her screen is on and her browser is closed."
+    else -> CharState.Asleep to "Her computer is quiet."
+}
+
 /** The words under the sign-in window. She cannot see what he types in it. */
 const val PRIVACY_LINE = "She can't see what you type here. Tap Done when you're signed in."
 
@@ -111,6 +123,11 @@ private fun ComputerContent(ui: ComputerUi.Ready, actions: ComputerActions, view
                 SText("She cannot run it until you approve it.", style = Spectra.type.bodySmall, color = c.inkSoft)
                 TextAction("Open Routines", actions.onOpenRoutines)
             }
+        }
+        val (mood, status) = computerStatus(ui)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Spectre(mood, 40.dp)
+            SText(status, Modifier.weight(1f), style = Spectra.type.heading)
         }
         val url = ui.controlUrl
         if (url != null) Controlling(url, ui, actions, viewer) else Watching(ui, actions)

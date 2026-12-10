@@ -336,6 +336,21 @@ class ComputerScreenTest {
     }
 
     @Test
+    fun theStatusLineSaysWhatHerComputerIsDoingAndWhatHeIsDoing() {
+        assertEquals("Her computer is quiet.", computerStatus(ready(browserRunning = false)).second)
+        assertEquals("Her browser is open.", computerStatus(ready()).second)
+        assertEquals("Her screen is on and her browser is closed.", computerStatus(ready(desktopRunning = true, browserRunning = false)).second)
+        assertEquals("You have her screen.", computerStatus(ready(desktopRunning = true, controlUrl = "http://100.98.84.88:6080/x")).second)
+        assertEquals("You have her screen, and she is writing down what you do.", computerStatus(ready(desktopRunning = true, controlUrl = "http://100.98.84.88:6080/x", teaching = true)).second)
+    }
+
+    @Test
+    fun theStatusLineIsShownAboveThePreview() {
+        show(ready(browserRunning = false))
+        compose.onNodeWithText("Her computer is quiet.").assertExists()
+    }
+
+    @Test
     fun withNoStillItSaysSheIsNotUsingTheBrowser() {
         show(ready(browserRunning = false))
         compose.onNodeWithText("She isn't using the browser right now.").assertExists()
