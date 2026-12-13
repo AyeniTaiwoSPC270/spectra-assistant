@@ -139,13 +139,13 @@ channels do today; automatic fact pickup from them is a follow-up).
 
 ## Todo
 
-- [ ] Migration 049 and chat functions in `channels.js` with tests
-- [ ] Incognito sessions, auto title and chats reads in `appChat.js` with tests
-- [ ] Brain: incognito turn (no memory, no memory tools, note)
-- [ ] API routes with tests
-- [ ] Android data layer (models, gateway, API, repository)
-- [ ] Android: preferences, history grouping, ViewModels
-- [ ] Android: drawer, New chat screen, chat top bar, shell rewrite
-- [ ] Android: settings screens
-- [ ] Android build, unit tests, `yarn test`, lint
-- [ ] README and docs, commit
+- [x] Migration 049 and chat functions in `channels.js` with tests
+- [x] Incognito sessions, auto title and chats reads in `appChat.js` with tests
+- [x] Brain: incognito turn (no memory, no memory tools, note)
+- [x] API routes with tests
+- [x] Android data layer (models, gateway, API, repository)
+- [x] Android: preferences, history grouping, ViewModels
+- [x] Android: drawer, New chat screen, chat top bar, shell rewrite
+- [x] Android: settings screens
+- [x] Android build, unit tests, `yarn test`, lint
+- [x] README and docs, commit
