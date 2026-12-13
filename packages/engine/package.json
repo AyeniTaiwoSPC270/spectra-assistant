@@ -1,0 +1,15 @@
+{
+  "name": "@spectra/code-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The Spectra coding engine: agent loop, tools, permissions and sessions. No dependency on the rest of Spectra.",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "better-sqlite3": "^12.10.1"
+  }
+}
