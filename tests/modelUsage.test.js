@@ -102,7 +102,7 @@ test("the app can read usage per model, numbers only", async () => {
   });
 });
 
-test("a run that ends settles its leftover steps, and nothing else is touched", () => {
+test("a cancelled run settles its leftover steps, a failed one keeps them for a retry, and nothing else is touched", () => {
   const db = open();
   const run = (state) =>
     db
@@ -116,9 +116,14 @@ test("a run that ends settles its leftover steps, and nothing else is touched", 
   step(ending, 2, "active");
   step(ending, 3, "pending");
   step(going, 1, "pending");
-  db.prepare("UPDATE runs SET state = 'failed' WHERE id = ?").run(ending);
+  const failing = run("running");
+  step(failing, 1, "active");
+  step(failing, 2, "pending");
+  db.prepare("UPDATE runs SET state = 'cancelled' WHERE id = ?").run(ending);
+  db.prepare("UPDATE runs SET state = 'failed' WHERE id = ?").run(failing);
   const states = (id) => db.prepare("SELECT status FROM run_steps WHERE run_id = ? ORDER BY seq").all(id).map((row) => row.status);
   assert.deepEqual(states(ending), ["done", "skipped", "skipped"]);
+  assert.deepEqual(states(failing), ["active", "pending"]);
   assert.deepEqual(states(going), ["pending"]);
 });
 

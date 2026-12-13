@@ -99,6 +99,9 @@ test("a legacy database with duplicate chat_log rows still migrates", () => {
         ts INTEGER NOT NULL
       );
       CREATE TABLE chat_access (jid TEXT PRIMARY KEY);
+      -- Version 16 created these, so a version 19 database has them.
+      CREATE TABLE runs (id INTEGER PRIMARY KEY AUTOINCREMENT, state TEXT NOT NULL DEFAULT 'queued');
+      CREATE TABLE run_steps (id INTEGER PRIMARY KEY AUTOINCREMENT, run_id INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', started_at INTEGER);
       CREATE TABLE provider_routes (task TEXT PRIMARY KEY, models TEXT NOT NULL, updated_at INTEGER NOT NULL);
       INSERT INTO chat_log(jid, msg_id, text, ts) VALUES
         ('1203@g.us', 'M1', 'older copy', 1),
