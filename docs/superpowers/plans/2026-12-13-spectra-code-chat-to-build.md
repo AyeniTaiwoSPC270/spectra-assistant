@@ -3907,3 +3907,17 @@ Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>"
 - Task 1 is the riskiest: a moved file that quietly depended on its old location (a test reading a sibling file by path, a `import.meta.url` lookup). The same-pass-count check after every task is the guard.
 - Windows: the shell tool shells out through bash; the e2e test in Task 6 is where that shows up. Report it rather than working around it.
 - The shell classifier (`classify` in `shell.js`) has its own list of secret-looking words; a build command that mentions one may be refused. The live test in Task 10 is where this would surface.
+
+## Corrections found while executing (2026-12-13)
+
+The plan above was written before any code ran. These things in it were wrong, and the code reflects the fixes:
+
+- **Test commands:** `node --test packages/engine/test/` does not work on Node 24 (a directory is treated as a file). Use a glob: `node --test "packages/engine/test/*.test.js"`.
+- **`.gitignore` hid every new test.** The repo has a bare `test/` rule, so `packages/engine/test`, `apps/cli/test` and `apps/web/test` were never committed until `.gitignore` re-included them (`!/packages/engine/test/`, `!/apps/*/test/`). Anyone adding a test folder here must check `git status` shows it.
+- **Test helpers must snapshot messages.** The loop passes its live `conversation` array to the model, so a fake provider has to copy `request.messages` when called, or later assertions see a grown array.
+- **A write with no check is nudged once.** A test that lets a write succeed and then ends the turn must script one more reply for the "run your checks" nudge.
+- **Store files must not live in the project folder** in tests: they make an empty folder look used and change how a request is classified.
+- **`wantsDefaults`** now matches "just build a todo app" (`just (build|make|create) (it|this|me|a|an|the)`), not only "just build it".
+- **Terminal input** goes through a line queue instead of `rl.question`, which drops piped lines and anything typed while a turn runs. Boolean flags (`--ui`, `--yolo`) have their own parser so they cannot swallow the folder argument.
+- **Streaming text** is deduplicated in the CLI from Task 7 on (the loop already streams through `onText`), so Task 9 became tests only.
+- **`SPECTRA_CODE_NO_BROWSER=1`** stops `--ui` opening a browser.
