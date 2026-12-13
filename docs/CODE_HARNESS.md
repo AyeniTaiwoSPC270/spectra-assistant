@@ -6,11 +6,13 @@ and tell you honestly whether the change was verified. Everything happens inside
 
 ## Starting
 
+The commands below drive the server-bound harness, so they carry `--legacy` (or `--server <url> --token <t>`). Plain `spectra-code` is the standalone tool; see `docs/SPECTRA_CODE.md`.
+
 ```
-node bin/spectra-code.js ~/work/spectra-assistant
-node bin/spectra-code.js ~/work/repo --mode acceptEdits
-node bin/spectra-code.js ~/work/repo --print "fix the failing add test"
-node bin/spectra-code.js ~/work/repo --resume 12
+node bin/spectra-code.js --legacy ~/work/spectra-assistant
+node bin/spectra-code.js --legacy ~/work/repo --mode acceptEdits
+node bin/spectra-code.js --legacy ~/work/repo --print "fix the failing add test"
+node bin/spectra-code.js --legacy ~/work/repo --resume 12
 ```
 
 `SPECTRA_ROUTE_CODE` must be set, or there is no model for coding. A blank route means
