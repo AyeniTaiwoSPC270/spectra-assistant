@@ -53,7 +53,7 @@ class SpectraApi(
     private val http: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, BriefGateway, VoiceGateway, ShareGateway, PhoneGateway,
-    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway, StudyGateway, PrimaryChannelGateway, TasteGateway, AlarmEventGateway {
+    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway, StudyGateway, PrimaryChannelGateway, TasteGateway, ModelUsageGateway, AlarmEventGateway {
     /** The live stream never times out on reads; the server sends a keep-alive every 25 seconds. */
     private val streamClient = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
 
@@ -373,6 +373,9 @@ class SpectraApi(
         unit(session, "POST", "/api/app/alarm-events", writer.encodeToString(AlarmEventWrite.serializer(), write))
 
     override suspend fun taste(session: Session): ApiResult<TasteResponse> = read(session, "/api/app/taste", TasteResponse.serializer())
+
+    override suspend fun modelUsage(session: Session, days: Int): ApiResult<ModelUsageResponse> =
+        read(session, "/api/app/model-usage?days=$days", ModelUsageResponse.serializer())
 
     override suspend fun primaryChannel(session: Session): ApiResult<PrimaryChannelResponse> =
         read(session, "/api/app/primary-channel", PrimaryChannelResponse.serializer())

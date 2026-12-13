@@ -1,6 +1,7 @@
 import { readData, writeData, isJid } from "../lib/index.js";
 import { explicitLog, print } from "../lib/log.js";
 import store from "../lib/store.js";
+import { jidDecode } from "@whiskeysockets/baileys";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -27,11 +28,13 @@ export const handleMessageRevocation = async (sock, message) => {
     const quotable = Boolean(original?.key?.remoteJid && original?.key?.id);
     let jid;
     if (action === "me") {
-      jid = sock.user.id.split(":")[0] + "@s.whatsapp.net";
+      jid = String(sock.user?.id || "").split(":")[0] + "@s.whatsapp.net";
     } else if (isJid(action)) {
       jid = action;
     }
-    if (!jid) {
+    // Baileys throws deep inside relayMessage when the destination does not decode, which
+    // is what took down a recovery on 9 December. Refuse here, with a plain line instead.
+    if (!jid || !jidDecode(jid)?.user) {
       explicitLog(`No destination for the revoked message ${msgID}, so nothing was resent.`);
       return;
     }

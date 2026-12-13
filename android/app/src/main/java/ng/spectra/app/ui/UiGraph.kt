@@ -34,6 +34,7 @@ interface UiGraph {
     val studyFactory: ViewModelProvider.Factory
     val primaryChannelFactory: ViewModelProvider.Factory
     val tasteFactory: ViewModelProvider.Factory
+    val modelUsageFactory: ViewModelProvider.Factory
     val agentFactory: ViewModelProvider.Factory
     val feedFactory: ViewModelProvider.Factory
     val libraryFactory: ViewModelProvider.Factory

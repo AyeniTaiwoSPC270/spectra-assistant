@@ -109,6 +109,9 @@ class TestGraph(
     override val tasteFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ng.spectra.app.ui.me.TasteViewModel(object : ng.spectra.app.data.TasteGateway {
         override suspend fun taste(session: ng.spectra.app.data.Session) = ng.spectra.app.data.ApiResult.Failed(ng.spectra.app.data.FailureKind.Server, "not in tests")
     }, sessions) } }
+    override val modelUsageFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ng.spectra.app.ui.me.ModelUsageViewModel(object : ng.spectra.app.data.ModelUsageGateway {
+        override suspend fun modelUsage(session: ng.spectra.app.data.Session, days: Int) = ng.spectra.app.data.ApiResult.Failed(ng.spectra.app.data.FailureKind.Server, "not in tests")
+    }, sessions) } }
     override val primaryChannelFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ng.spectra.app.ui.me.PrimaryChannelViewModel(object : ng.spectra.app.data.PrimaryChannelGateway {
         override suspend fun primaryChannel(session: ng.spectra.app.data.Session) = ng.spectra.app.data.ApiResult.Failed(ng.spectra.app.data.FailureKind.Server, "not in tests")
         override suspend fun setPrimaryChannel(session: ng.spectra.app.data.Session, channel: String) = ng.spectra.app.data.ApiResult.Failed(ng.spectra.app.data.FailureKind.Server, "not in tests")
