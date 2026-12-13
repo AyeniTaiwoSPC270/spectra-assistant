@@ -11,6 +11,8 @@ data class ModelUsageDto(
     val failed: Int = 0,
     val tokensIn: Long = 0,
     val tokensOut: Long = 0,
+    val audioSeconds: Long = 0,
+    val chars: Long = 0,
     val costUsd: Double = 0.0,
     val spendKnown: Boolean = true,
 )
@@ -21,6 +23,8 @@ data class ModelUsageTotalDto(
     val failed: Int = 0,
     val tokensIn: Long = 0,
     val tokensOut: Long = 0,
+    val audioSeconds: Long = 0,
+    val chars: Long = 0,
     val costUsd: Double = 0.0,
     val spendKnown: Boolean = true,
 )

@@ -27,8 +27,14 @@ fun ModelUsageSection(ui: ModelUsageUi) {
         }
         usage.items.forEach { row ->
             SText("${row.provider} · ${row.model}", style = Spectra.type.bodySmall)
+            // A voice model is counted in what it heard or said, a chat model in tokens.
+            val amount = when {
+                row.audioSeconds > 0 -> "${row.audioSeconds}s heard"
+                row.chars > 0 -> "${tokenCount(row.chars)} characters spoken"
+                else -> "${tokenCount(row.tokensIn)} in · ${tokenCount(row.tokensOut)} out"
+            }
             SText(
-                "${tokenCount(row.tokensIn)} in · ${tokenCount(row.tokensOut)} out · ${spendText(row.costUsd, row.spendKnown)}" +
+                "$amount · ${spendText(row.costUsd, row.spendKnown)}" +
                     if (row.failed > 0) " · ${row.failed} failed" else "",
                 style = Spectra.type.bodySmall,
                 color = c.inkSoft,
