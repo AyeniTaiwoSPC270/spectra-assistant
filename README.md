@@ -157,6 +157,10 @@ Handy commands once she's up: `/help`, `/status`, `/usage`, `/goals`, `/goal <th
 
 More: [`docs/TOOLBOOK.md`](docs/TOOLBOOK.md) (every command and tool), [`docs/OPERATIONS.md`](docs/OPERATIONS.md) (running, backups, credentials), [`docs/AUTONOMY.md`](docs/AUTONOMY.md) (how long jobs stay safe), [`docs/INTEGRATIONS_SETUP.md`](docs/INTEGRATIONS_SETUP.md), [`docs/CODE_HARNESS.md`](docs/CODE_HARNESS.md).
 
+## Spectra Code: build apps by chatting
+
+A separate tool that runs on your own computer with your own model key. Type an idea in a terminal or a browser window, answer a few questions, approve a plan, and it builds the project and runs a check. It needs no Spectra server. It is new, and it can make mistakes: see [`docs/SPECTRA_CODE.md`](docs/SPECTRA_CODE.md) for how to start it and what it will and will not do.
+
 ---
 
 ## Honest status
@@ -165,6 +169,7 @@ Spectra is a **solo, vibe-coded, work-in-progress project** that is used every d
 
 - ✅ **Solid and in daily use:** chat on WhatsApp and Telegram, memory, reminders, documents, pictures, slides, groups, web research, long jobs, the coding harness.
 - 🧪 **Built and tested, not yet proven on real hardware:** must-wake-me alarm escalation, phone control, the Windows PC helper, the Take-control viewer, Fish voice on WhatsApp's voice-note format.
+- 🧪 **Spectra Code (the standalone build tool):** tested end to end with a scripted model, not yet used for a real build with a live model. It has no live preview yet.
 - 🧰 **Needs helper programs on the server:** media conversion (ffmpeg), scans and OCR (Tesseract), Office to PDF (LibreOffice), link downloads (yt-dlp).
 - 🚧 **Not built:** a wake word, a refined brand mark for Spectra herself, and learning your taste from a folder of references.
 - ⚠️ **Free models are free for a reason.** They run out, get slow, and sometimes answer with nothing. Spectra falls back and tells you; pay for a route if you need her reliable.
