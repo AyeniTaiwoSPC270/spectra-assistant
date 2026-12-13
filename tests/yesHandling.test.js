@@ -58,3 +58,19 @@ test("a command that is never allowed is refused even when it is only being held
   assert.equal(result.code, "REFUSED_UNSAFE");
   assert.deepEqual(tools.listPending(), []);
 });
+
+test("she is told not to say a setup already works because of how a sentence could be read", async () => {
+  const { chat } = await import("../lib/spectra/brain.js");
+  const db = open();
+  let system = "";
+  const provider = {
+    async generate(request) {
+      system = request.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
+      return { text: "Okay.", toolCalls: [], model: "mock/model", usage: null };
+    },
+  };
+  await chat({ text: "Serious with space desk I can view it", db, provider, now: () => NOW, timezone: "Africa/Lagos" });
+  assert.match(system, /installed, connected, running or showing on his phone, PC, accounts or screens/);
+  assert.match(system, /I ask which instead of picking one/);
+  assert.match(system, /When he says 'I didn't say that', I stop/);
+});
