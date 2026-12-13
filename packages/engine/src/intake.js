@@ -11,7 +11,7 @@ const BUILD_LIKE = new RegExp(
   `\\b(build|make|create|design|develop|generate|scaffold|code|write|spin up)\\b[^.?!]{0,60}\\b(${THINGS})\\b|^\\s*(i want|i need|i['’]d like)\\s+(a|an|to build|to make)\\b`,
   "i",
 );
-const DEFAULTS = /\b(just build it|no questions|use (the )?defaults|don'?t ask)\b/i;
+const DEFAULTS = /\b(just (build|make|create) (it|this|me|a|an|the)|no questions|use (the )?defaults|don'?t ask)\b/i;
 
 export function inspectFolder(root, readDir = readdirSync) {
   let entries = [];
