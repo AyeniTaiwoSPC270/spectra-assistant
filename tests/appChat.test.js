@@ -66,7 +66,7 @@ test("a topic message is saved at once, and her reply when the turn ends", async
     await chatApp.idle();
     assert.deepEqual(lines(db, id).map((m) => `${m.role}: ${m.text}`), ["user: Plan Saturday.", "assistant: reply to Plan Saturday."]);
     assert.equal(chatApp.working().size, 0);
-    assert.deepEqual(turns[0].thread, { id, name: "errands", agent: null });
+    assert.deepEqual(turns[0].thread, { id, name: "errands", kind: "channel", agent: null });
     assert.deepEqual(events.map((e) => [e.type, e.channelId, e.role]), [
       ["channel_message", String(id), "user"],
       ["channel_message", String(id), "assistant"],
