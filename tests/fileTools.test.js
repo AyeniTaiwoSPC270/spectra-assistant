@@ -71,10 +71,22 @@ test("the picture tool hands every picture it makes to the keeper, even before a
     String(url).includes("/images")
       ? new Response(JSON.stringify({ data: [{ b64_json: PNG.toString("base64"), media_type: "image/png" }] }), { status: 200, headers: { "content-type": "application/json" } })
       : new Response("nope", { status: 500 });
-  const tools = createImageTools({ env: { OPENROUTER_API_KEY: "k" }, fetchImpl, now: () => Date.UTC(2026, 11, 13), keep: (file) => kept.push(file) });
+  const tools = createImageTools({
+    env: { OPENROUTER_API_KEY: "k" },
+    fetchImpl,
+    now: () => Date.UTC(2026, 11, 13),
+    keep: (file) => {
+      kept.push(file);
+      return "stored-id-1";
+    },
+  });
   const result = await tools.execute("generate_image", { prompt: "A black tiger, misty forest!", aspect: "portrait" });
-  assert.equal(result.ok, false, "no host took it, so she cannot send a link");
-  assert.equal(kept.length, 1, "but the picture itself is kept");
+  // No host took the upload, but her own copy exists, so the picture is not lost and she can send it.
+  assert.equal(result.ok, true);
+  assert.equal(result.localFileId, "stored-id-1");
+  assert.deepEqual(result.images, []);
+  assert.equal(result.imageUrl, undefined);
+  assert.equal(kept.length, 1, "the picture itself is kept");
   assert.equal(kept[0].name, "spectra-2026-12-13-a-black-tiger-misty-forest.png");
   assert.equal(kept[0].mime, "image/png");
   assert.equal(kept[0].summary, "A black tiger, misty forest!");
@@ -90,7 +102,20 @@ test("the picture tool hands every picture it makes to the keeper, even before a
       throw new Error("disk full");
     },
   });
-  assert.equal((await failing.execute("generate_image", { prompt: "x cat" })).ok, true);
+  const worked = await failing.execute("generate_image", { prompt: "x cat" });
+  assert.equal(worked.ok, true);
+  assert.equal(worked.imageUrl, "https://files.catbox.moe/a.png");
+  assert.equal(worked.localFileId, undefined, "no copy, so no local id to send from");
+
+  // With no copy and no host there is genuinely nothing to send, and she says so.
+  const nothing = createImageTools({
+    env: { OPENROUTER_API_KEY: "k" },
+    fetchImpl: async (url) =>
+      String(url).includes("/images")
+        ? new Response(JSON.stringify({ data: [{ b64_json: PNG.toString("base64") }] }), { status: 200 })
+        : new Response("no", { status: 500 }),
+  });
+  assert.equal((await nothing.execute("generate_image", { prompt: "x cat" })).ok, false);
 });
 
 test("a whole turn: she looks up what she made and sends the picture again, and the app shows the stored file without a copy", async () => {
