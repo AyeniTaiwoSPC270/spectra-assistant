@@ -1,5 +1,6 @@
 import { WRITE_TOOLS, decide, isMcpTool } from "./permissions.js";
 import { classify, shellToolDefinitions } from "./shell.js";
+import { ASK_TOOL, PLAN_TOOL, interviewToolDefinitions, validatePlan, validateQuestions } from "./interview.js";
 import { isHeavyCommand } from "./queue.js";
 import { KEEP_MESSAGES, MAX_EVENTS, MAX_TOKENS_ESTIMATE, compactEvents, estimateTokens, eventsInTail, trimConversation } from "./compact.js";
 
@@ -30,7 +31,38 @@ export function isVerificationCommand(command) {
 const runCommandDefinition = shellToolDefinitions.find((tool) => tool.function.name === "run_command");
 
 export function createCodeLoop({ provider, tools, sessions, shell, db = null, now = Date.now, checkpoints = null, queue = null, hooks = null, mcp = null, auditFn = () => {} }) {
-  async function executeOne({ session, mode, rules, approve, call, root, allowed }) {
+  async function handleAsk({ session, args, ask }) {
+    const checked = validateQuestions(args);
+    if (!checked.ok) return { ok: false, code: "BAD_QUESTIONS", message: checked.message };
+    if (!ask) return { ok: false, code: "NO_ONE_TO_ASK", message: "Nobody can answer questions in this session. Choose sensible defaults and say what you chose." };
+    sessions.append(session.id, { kind: "question", tool: ASK_TOOL, args: { questions: checked.questions } });
+    const answers = await ask(checked.questions);
+    if (!Array.isArray(answers)) return { ok: false, code: "NO_ANSWER", message: "He did not answer. Stop and wait for him." };
+    sessions.append(session.id, { kind: "answer", tool: ASK_TOOL, args: { answers } });
+    return { ok: true, answers };
+  }
+
+  async function handlePlan({ session, args, reviewPlan, state }) {
+    const checked = validatePlan(args);
+    if (!checked.ok) return { ok: false, code: "BAD_PLAN", message: checked.message };
+    if (!reviewPlan) return { ok: false, code: "NO_ONE_TO_ASK", message: "Nobody can review a plan in this session. Say what you will do and go ahead only if your mode allows it." };
+    sessions.append(session.id, { kind: "plan", tool: PLAN_TOOL, args: checked.plan });
+    const review = (await reviewPlan(checked.plan)) ?? { decision: "cancel" };
+    sessions.append(session.id, { kind: "plan_review", tool: PLAN_TOOL, verdict: review.decision });
+    if (review.decision === "approve") {
+      if (state.mode === "plan") {
+        state.mode = "acceptEdits";
+        sessions.touch(session.id, { mode: state.mode });
+      }
+      return { ok: true, approved: true, message: "He approved the plan. Build it now: write the files, run the build or test command, and report what it printed." };
+    }
+    if (review.decision === "edit")
+      return { ok: false, code: "PLAN_REVISE", message: `He wants changes before approving: ${String(review.feedback || "revise it").slice(0, 600)}. Submit a revised plan.` };
+    state.cancelled = true;
+    return { ok: false, code: "PLAN_CANCELLED", message: "He cancelled. Stop now and say so in one line." };
+  }
+
+  async function executeOne({ session, state, rules, approve, ask, reviewPlan, call, root, allowed }) {
     const name = call?.function?.name;
     let args;
     try {
@@ -44,12 +76,14 @@ export function createCodeLoop({ provider, tools, sessions, shell, db = null, no
       sessions.append(session.id, { kind: "tool_call", tool: name, verdict: "deny", resultCode: "NOT_ALLOWED" });
       return { ok: false, code: "NOT_ALLOWED", message: "This session was not given that tool." };
     }
+    if (name === ASK_TOOL) return handleAsk({ session, args, ask });
+    if (name === PLAN_TOOL) return handlePlan({ session, args, reviewPlan, state });
     // A server tool that is not on offer (MCP off, or the server never connected) is simply unknown.
     if (isMcpTool(name) && !mcp?.handles(name)) {
       sessions.append(session.id, { kind: "tool_call", tool: name, verdict: "deny", resultCode: "UNKNOWN_TOOL" });
       return { ok: false, code: "UNKNOWN_TOOL", message: `There is no tool named ${String(name).slice(0, 60)}.` };
     }
-    const verdict = decide({ mode, tool: name, command: args?.command, relative: args?.path, rules, readOnlyServers: mcp?.readOnlyServers ?? [] });
+    const verdict = decide({ mode: state.mode, tool: name, command: args?.command, relative: args?.path, rules, readOnlyServers: mcp?.readOnlyServers ?? [] });
     sessions.append(session.id, { kind: "tool_call", tool: name, verdict, args });
     // The event log is for this session; the audit table is where everything else lives.
     // Only the tool and the verdict go in: arguments stay in the session's own hash.
@@ -143,14 +177,19 @@ export function createCodeLoop({ provider, tools, sessions, shell, db = null, no
       root = null,
       toolNames = null,
       approve = async () => false,
+      ask = null,
+      reviewPlan = null,
+      onText = null,
       isCancelled = () => false,
     }) {
       session.changed = false;
       session.checkpointed = false;
       session.lastWriteAt = 0;
       session.verifiedAt = 0;
+      const state = { mode, cancelled: false };
       const allowed = toolNames ? new Set(toolNames) : null;
-      const offered = [...tools.definitions, ...(runCommandDefinition ? [runCommandDefinition] : []), ...(mcp?.definitions() ?? [])];
+      const interview = interviewToolDefinitions.filter((tool) => (tool.function.name === ASK_TOOL ? Boolean(ask) : Boolean(reviewPlan)));
+      const offered = [...tools.definitions, ...(runCommandDefinition ? [runCommandDefinition] : []), ...(mcp?.definitions() ?? []), ...interview];
       // A restricted session is only shown, and only able to call, the tools it was given.
       const definitions = allowed ? offered.filter((tool) => allowed.has(tool.function.name)) : offered;
       let conversation = [...messages, { role: "user", content: goal }];
@@ -198,13 +237,13 @@ export function createCodeLoop({ provider, tools, sessions, shell, db = null, no
       };
 
       while (iterations < maxIterations) {
-        if (isCancelled()) return finish("cancelled", "I stopped when he asked me to.");
+        if (isCancelled() || state.cancelled) return finish("cancelled", "I stopped when he asked me to.");
         if (now() - startedAt > wallClockMs) return finish("capped", "I ran out of time for this turn.");
         if (cost >= costCapUsd) return finish("capped", "I reached the cost cap for this turn.");
         iterations += 1;
         await compactIfNeeded();
 
-        const reply = await provider.generate({ task: "code", system, messages: conversation, tools: definitions, maxTokens });
+        const reply = await provider.generate({ task: "code", system, messages: conversation, tools: definitions, maxTokens, onText });
         cost += Number(reply?.costUsd ?? 0) || 0;
         const calls = normaliseCalls(reply?.toolCalls, iterations);
         if (typeof reply?.text === "string") text = reply.text;
@@ -213,7 +252,7 @@ export function createCodeLoop({ provider, tools, sessions, shell, db = null, no
           if (session.changed && session.verifiedAt < session.lastWriteAt) {
             conversation.push({ role: "assistant", content: reply?.text ?? "" });
             conversation.push({ role: "user", content: NUDGE });
-            const retried = await provider.generate({ task: "code", system, messages: conversation, tools: definitions, maxTokens });
+            const retried = await provider.generate({ task: "code", system, messages: conversation, tools: definitions, maxTokens, onText });
             cost += Number(retried?.costUsd ?? 0) || 0;
             iterations += 1;
             if (typeof retried?.text === "string") text = retried.text;
@@ -221,7 +260,7 @@ export function createCodeLoop({ provider, tools, sessions, shell, db = null, no
             if (retryCalls.length) {
               conversation.push({ role: "assistant", content: retried?.text ?? "", tool_calls: retryCalls });
               for (const call of retryCalls) {
-                const result = await executeOne({ session, mode, rules, approve, call, root, allowed });
+                const result = await executeOne({ session, state, rules, approve, ask, reviewPlan, call, root, allowed });
                 conversation.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result).slice(0, 20_000) });
               }
               continue;
@@ -237,7 +276,7 @@ export function createCodeLoop({ provider, tools, sessions, shell, db = null, no
           tool_calls: calls,
         });
         for (const call of calls) {
-          const result = await executeOne({ session, mode, rules, approve, call, root, allowed });
+          const result = await executeOne({ session, state, rules, approve, ask, reviewPlan, call, root, allowed });
           conversation.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result).slice(0, 20_000) });
         }
       }
