@@ -11,6 +11,7 @@ import ng.spectra.app.data.ApiResult
 import ng.spectra.app.data.BadgeDto
 import ng.spectra.app.data.ChannelDto
 import ng.spectra.app.data.FailureKind
+import ng.spectra.app.data.FakeChatsGateway
 import ng.spectra.app.data.FakeGateway
 import ng.spectra.app.data.HomeResponse
 import ng.spectra.app.data.InMemoryTokenStore
@@ -56,11 +57,11 @@ class AppRootTest {
         listOf(ChannelDto("general", "#general", null, "Say hello whenever you like.", BadgeDto("needs", "Needs you"), "needs")),
     )
 
-    private fun start(sessions: SessionManager, gateway: FakeGateway, team: FakeTeamGateway = FakeTeamGateway(), work: FakeWorkGateway = FakeWorkGateway()) {
+    private fun start(sessions: SessionManager, gateway: FakeGateway, team: FakeTeamGateway = FakeTeamGateway(), work: FakeWorkGateway = FakeWorkGateway(), chats: FakeChatsGateway = FakeChatsGateway()) {
         compose.setContent {
             CompositionLocalProvider(LocalCharacterClock provides 640f) {
                 SpectraTheme(dark = false, bundledFonts = ShotSettings.BUNDLED_FONTS) {
-                    AppRoot(TestGraph(sessions, gateway, team, work))
+                    AppRoot(TestGraph(sessions, gateway, team, work, chatsGateway = chats))
                 }
             }
         }
@@ -73,9 +74,12 @@ class AppRootTest {
     }
 
     @Test
-    fun aPairedPhoneStartsOnHomeWithHerGreeting() {
+    fun aPairedPhoneStartsOnTheNewChatScreenAndTodayIsOneTapAway() {
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
+        compose.onNodeWithText("What can I do for you?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Message").assertIsDisplayed()
+        compose.goToday()
         compose.onNodeWithText("Morning. You slept, I worked. Just one thing needs you.").assertIsDisplayed()
         compose.onNodeWithText("#general").assertIsDisplayed()
     }
@@ -84,8 +88,7 @@ class AppRootTest {
     fun theTeamTabIsEmptyAtFirstAndTheChatTabIsGeneral() {
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
-        compose.onNodeWithText("Work").performClick()
-        compose.waitForIdle()
+        compose.goTasks()
         compose.onNodeWithText("Team").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Just me for now").assertIsDisplayed()
@@ -93,8 +96,7 @@ class AppRootTest {
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Message").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").assertDoesNotExist()
-        compose.onNodeWithText("Home").performClick()
-        compose.waitForIdle()
+        compose.goToday()
         compose.onNodeWithText("#general").assertIsDisplayed()
     }
 
@@ -102,8 +104,7 @@ class AppRootTest {
     fun workHoldsAnArtifactsSectionWithNoWayBackBecauseItIsATab() {
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
-        compose.onNodeWithText("Work").performClick()
-        compose.waitForIdle()
+        compose.goTasks()
         compose.onNodeWithText("Artifacts").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Back").assertDoesNotExist()
@@ -123,8 +124,7 @@ class AppRootTest {
         )
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))), team)
         compose.waitForIdle()
-        compose.onNodeWithText("Work").performClick()
-        compose.waitForIdle()
+        compose.goTasks()
         compose.onNodeWithText("Team").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("analyst").assertIsDisplayed()
@@ -152,6 +152,7 @@ class AppRootTest {
         }
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))), work = work)
         compose.waitForIdle()
+        compose.goToday()
         compose.onNodeWithText("Everything she's doing").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("NEEDS YOU").assertIsDisplayed()
@@ -160,8 +161,7 @@ class AppRootTest {
         compose.onNodeWithText("Approve").performClick()
         compose.waitForIdle()
         assertEquals(listOf("action" to true), work.decisions.map { it.first.kind to it.second })
-        compose.onNodeWithText("Home").performClick()
-        compose.waitForIdle()
+        compose.goToday()
         compose.onNodeWithText("#general").assertIsDisplayed()
     }
 
@@ -173,6 +173,7 @@ class AppRootTest {
         }
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))), work = work)
         compose.waitForIdle()
+        compose.goToday()
         compose.onNodeWithText("New task").performClick()
         compose.waitForIdle()
         compose.onNodeWithContentDescription("What should she get done?").performTextInput("Sort the invoices")
@@ -195,8 +196,7 @@ class AppRootTest {
         }
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), gateway, work = work)
         compose.waitForIdle()
-        compose.onNodeWithText("Chat").performClick()
-        compose.waitForIdle()
+        compose.openMain()
         compose.onNodeWithText("Task #12 · Working").assertIsDisplayed()
         compose.onNodeWithText("Task #12 · Working").performClick()
         compose.waitForIdle()
@@ -210,7 +210,7 @@ class AppRootTest {
     fun aRevokedTokenSendsHimBackToPairing() {
         val store = InMemoryTokenStore().also { it.save(session) }
         val sessions = SessionManager(store)
-        start(sessions, FakeGateway(homeScript = listOf(ApiResult.Failed(FailureKind.Unauthorized, "no"))))
+        start(sessions, FakeGateway(), chats = FakeChatsGateway().apply { failWith = ApiResult.Failed(FailureKind.Unauthorized, "no") })
         compose.waitForIdle()
         assertNull(sessions.session.value)
         compose.onNodeWithText("Pair with Spectra").assertIsDisplayed()
@@ -230,6 +230,7 @@ class AppRootTest {
         gateway.pages["7"] = mutableListOf(MessageDto(1, "assistant", null, "Hello from jobs", 1))
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), gateway)
         compose.waitForIdle()
+        compose.goToday()
         compose.onNodeWithText("#jobs").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Hello from jobs").assertIsDisplayed()
@@ -239,38 +240,41 @@ class AppRootTest {
     }
 
     @Test
-    fun theMeTabShowsTheSettingsAndOpensWhatSheRemembersAndWhatSheAskedThePhone() {
+    fun settingsListsItsPagesAndWhatSheRemembersAndWhatSheAskedThePhoneAreOneStepIn() {
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
-        compose.onNodeWithText("You").performClick()
-        compose.waitForIdle()
+        compose.openSettings()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.settingsPage("Voice")
         compose.onNodeWithText("VOICE").assertIsDisplayed()
-        compose.onNodeWithText("Show advanced settings").performScrollTo().performClick()
+        // Back from a page goes to the list of pages.
+        compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Pixel").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.settingsPage("Privacy and memory")
         compose.onNodeWithText("See what she remembers").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("THINGS YOU TOLD ME").assertIsDisplayed()
+        // Back from what Settings opened returns to Settings, not to the chat.
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("VOICE").assertIsDisplayed()
-        compose.onNodeWithText("See what she asked your phone").performScrollTo().performClick()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.settingsPage("Privacy and memory")
+        compose.onNodeWithText("See the log").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Nothing yet").assertIsDisplayed()
         compose.onNodeWithContentDescription("Back").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("VOICE").assertIsDisplayed()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
     }
 
     @Test
-    fun unpairingFromTheMeTabAsksFirstAndThenSendsHimBackToPairing() {
+    fun unpairingFromSettingsAsksFirstAndThenSendsHimBackToPairing() {
         val sessions = SessionManager(InMemoryTokenStore().also { it.save(session) })
         start(sessions, FakeGateway(homeScript = listOf(ApiResult.Ok(home))))
         compose.waitForIdle()
-        compose.onNodeWithText("You").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText("Show advanced settings").performScrollTo().performClick()
-        compose.waitForIdle()
+        compose.openSettings()
+        compose.settingsPage("Account")
         compose.onNodeWithText("Unpair this phone").performScrollTo().performClick()
         compose.waitForIdle()
         assertEquals("asking changes nothing yet", session, sessions.session.value)
@@ -286,6 +290,7 @@ class AppRootTest {
         gateway.pages["general"] = mutableListOf(MessageDto(1, "assistant", null, "Hello from general", 1))
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), gateway)
         compose.waitForIdle()
+        compose.goToday()
         compose.onNodeWithText("#general").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Hello from general").assertIsDisplayed()
@@ -296,6 +301,7 @@ class AppRootTest {
         val gateway = FakeGateway(homeScript = listOf(ApiResult.Ok(homeWithJobs)))
         start(SessionManager(InMemoryTokenStore().also { it.save(session) }), gateway)
         compose.waitForIdle()
+        compose.goToday()
         compose.onNodeWithText("New channel").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Create").assertIsDisplayed()

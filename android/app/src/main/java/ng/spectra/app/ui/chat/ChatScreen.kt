@@ -74,15 +74,27 @@ fun ChatScreen(
     onStopLive: () -> Unit = {},
     attach: AttachUi? = null,
     attachActions: AttachActions = AttachActions(),
+    /** When set, the bar's left button opens the drawer instead of going back. */
+    onMenu: (() -> Unit)? = null,
 ) {
     // The message being held, whose menu is open.
     var menu by remember { mutableStateOf<ChatMessage?>(null) }
     Box(modifier.fillMaxSize().background(Spectra.colors.ground)) {
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         SpectrumBar()
-        ChatTopBar(ui, onBack)
+        ChatTopBar(ui, onBack, onMenu)
+        if (ui.incognito) {
+            SText(
+                "Incognito. Not saved to your history or memory.",
+                Modifier.fillMaxWidth().background(Spectra.colors.primary.copy(alpha = 0.12f)).padding(horizontal = Space.gutter, vertical = 6.dp),
+                style = Spectra.type.bodySmall,
+                color = Spectra.colors.primary,
+            )
+        }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
+                ui.incognito && ui.loadFailed && ui.messages.isEmpty() ->
+                    EmptyState("This chat ended", "Incognito chats are dropped when the server restarts or after two idle hours. Start a new one from the menu.", Modifier.align(Alignment.Center), CharState.Asleep)
                 ui.loadFailed && ui.messages.isEmpty() ->
                     EmptyState("No signal", Lines.unreachable(FailureKind.Unreachable), Modifier.align(Alignment.Center), CharState.Oops)
                 ui.loading -> Spectre(CharState.Thinking, 96.dp, Modifier.align(Alignment.Center))
@@ -111,13 +123,18 @@ fun ChatScreen(
 }
 
 @Composable
-private fun ChatTopBar(ui: ChatUi, onBack: () -> Unit) {
+private fun ChatTopBar(ui: ChatUi, onBack: () -> Unit, onMenu: (() -> Unit)?) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = Space.gutter).heightIn(min = 56.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (ui.canGoBack) {
+        if (onMenu != null) {
+            Box(
+                Modifier.size(Space.touch).pressable(onMenu, SemanticsRole.Button).semantics { contentDescription = "Open menu" },
+                contentAlignment = Alignment.Center,
+            ) { ng.spectra.app.ui.chats.GlyphIcon(ng.spectra.app.ui.chats.Glyph.Menu, Spectra.colors.ink) }
+        } else if (ui.canGoBack) {
             Box(
                 Modifier.size(Space.touch).pressable(onBack, SemanticsRole.Button).semantics { contentDescription = "Back" },
                 contentAlignment = Alignment.Center,

@@ -83,18 +83,7 @@ fun MeScreen(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = Space.gutter, end = Space.gutter, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Section("Appearance") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ChoiceChip("Phone", state.theme == ThemeMode.System, { actions.onTheme(ThemeMode.System) })
-                        ChoiceChip("Light", state.theme == ThemeMode.Light, { actions.onTheme(ThemeMode.Light) })
-                        ChoiceChip("Dark", state.theme == ThemeMode.Dark, { actions.onTheme(ThemeMode.Dark) })
-                    }
-                    SText(
-                        if (state.theme == ThemeMode.System) "Following your phone's light or dark setting." else "Always ${state.theme.name.lowercase()}, whatever the phone does.",
-                        style = Spectra.type.bodySmall,
-                        color = Spectra.colors.inkSoft,
-                    )
-                }
+                AppearanceSection(state, actions)
                 VoiceSection(state, actions)
                 UpdatesSection(state, actions)
                 extra?.invoke()
@@ -140,7 +129,23 @@ fun MeScreen(
 }
 
 @Composable
-private fun VoiceSection(state: MeViewModel.State, actions: MeActions) {
+internal fun AppearanceSection(state: MeViewModel.State, actions: MeActions) {
+    Section("Appearance") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChip("Phone", state.theme == ThemeMode.System, { actions.onTheme(ThemeMode.System) })
+            ChoiceChip("Light", state.theme == ThemeMode.Light, { actions.onTheme(ThemeMode.Light) })
+            ChoiceChip("Dark", state.theme == ThemeMode.Dark, { actions.onTheme(ThemeMode.Dark) })
+        }
+        SText(
+            if (state.theme == ThemeMode.System) "Following your phone's light or dark setting." else "Always ${state.theme.name.lowercase()}, whatever the phone does.",
+            style = Spectra.type.bodySmall,
+            color = Spectra.colors.inkSoft,
+        )
+    }
+}
+
+@Composable
+internal fun VoiceSection(state: MeViewModel.State, actions: MeActions) {
     val c = Spectra.colors
     Section("Voice") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,7 +172,7 @@ private fun VoiceSection(state: MeViewModel.State, actions: MeActions) {
 }
 
 @Composable
-private fun UpdatesSection(state: MeViewModel.State, actions: MeActions) {
+internal fun UpdatesSection(state: MeViewModel.State, actions: MeActions) {
     val c = Spectra.colors
     Section("Updates") {
         SpectraSwitch(
@@ -189,7 +194,7 @@ private fun UpdatesSection(state: MeViewModel.State, actions: MeActions) {
 }
 
 @Composable
-private fun PowersSection(state: MeViewModel.State, actions: MeActions) {
+internal fun PowersSection(state: MeViewModel.State, actions: MeActions) {
     Section("What she can reach on this phone") {
         PowerRows(state.powers, actions.onPower, actions.onFix)
         TextAction("See what she asked your phone", actions.onOpenPhoneLog)
@@ -202,7 +207,7 @@ private fun PowersSection(state: MeViewModel.State, actions: MeActions) {
 }
 
 @Composable
-private fun ThisPhoneSection(state: MeViewModel.State, actions: MeActions) {
+internal fun ThisPhoneSection(state: MeViewModel.State, actions: MeActions) {
     val c = Spectra.colors
     Section("This phone") {
         SText(state.deviceName.ifBlank { "This phone" }, style = Spectra.type.heading)

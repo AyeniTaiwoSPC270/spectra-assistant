@@ -53,7 +53,7 @@ class SpectraApi(
     private val http: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, BriefGateway, VoiceGateway, ShareGateway, PhoneGateway,
-    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway, StudyGateway, PrimaryChannelGateway, TasteGateway, ModelUsageGateway, AlarmEventGateway {
+    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway, StudyGateway, PrimaryChannelGateway, TasteGateway, ModelUsageGateway, AlarmEventGateway, ChatsGateway {
     /** The live stream never times out on reads; the server sends a keep-alive every 25 seconds. */
     private val streamClient = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
 
@@ -114,6 +114,25 @@ class SpectraApi(
 
     override suspend fun markRead(session: Session, channelId: String, through: Long): ApiResult<Unit> =
         unit(session, "POST", "/api/app/channels/$channelId/read", json.encodeToString(ReadRequest.serializer(), ReadRequest(through)))
+
+    // --- chats ---
+
+    override suspend fun chats(session: Session, query: String): ApiResult<List<ChatSummaryDto>> =
+        read(session, "/api/app/chats", ChatsResponse.serializer()) { url ->
+            if (query.isNotBlank()) url.addQueryParameter("q", query.trim().take(200))
+        }.map { it.items }
+
+    override suspend fun createChat(session: Session, incognito: Boolean): ApiResult<ChatCreatedDto> =
+        write(session, "POST", "/api/app/chats", writer.encodeToString(CreateChatRequest.serializer(), CreateChatRequest(incognito)), ChatCreatedDto.serializer())
+
+    override suspend fun renameChat(session: Session, id: String, title: String): ApiResult<ChatPatchedDto> =
+        write(session, "PATCH", "/api/app/chats/${URLEncoder.encode(id, "UTF-8")}", writer.encodeToString(PatchChatRequest.serializer(), PatchChatRequest(title = title)), ChatPatchedDto.serializer())
+
+    override suspend fun pinChat(session: Session, id: String, pinned: Boolean): ApiResult<ChatPatchedDto> =
+        write(session, "PATCH", "/api/app/chats/${URLEncoder.encode(id, "UTF-8")}", writer.encodeToString(PatchChatRequest.serializer(), PatchChatRequest(pinned = pinned)), ChatPatchedDto.serializer())
+
+    override suspend fun deleteChat(session: Session, id: String): ApiResult<Unit> =
+        unit(session, "DELETE", "/api/app/chats/${URLEncoder.encode(id, "UTF-8")}")
 
     override suspend fun teammates(session: Session): ApiResult<List<AgentDto>> =
         read(session, "/api/agents", AgentsResponse.serializer()).map { it.items }

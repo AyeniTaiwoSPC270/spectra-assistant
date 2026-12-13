@@ -17,6 +17,12 @@ interface UiGraph {
     val homeFactory: ViewModelProvider.Factory
     val newChannelFactory: ViewModelProvider.Factory
     fun chatFactory(target: ChatTarget): ViewModelProvider.Factory
+
+    /** The history in the drawer: list, search, rename, pin, delete, start a chat. */
+    val chatsFactory: ViewModelProvider.Factory
+
+    /** What the phone remembers about the owner for display: their name and whether the greeting uses it. */
+    val preferences: ng.spectra.app.data.Preferences
     val teamFactory: ViewModelProvider.Factory
     val workFactory: ViewModelProvider.Factory
     fun runDetailFactory(id: Long): ViewModelProvider.Factory

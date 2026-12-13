@@ -306,7 +306,18 @@ class AppGraph(context: Context) : UiGraph {
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {
         initializer {
-            ChatViewModel(chatRepository, sessions, target.channelId, target.title, target.teammate, canGoBack = target.channelId != "general")
+            ChatViewModel(
+                chatRepository, sessions, target.channelId, target.title, target.teammate,
+                canGoBack = target.channelId != "general",
+                incognito = target.incognito,
+                firstMessage = target.firstMessage,
+            )
         }
+    }
+
+    override val preferences: Preferences get() = prefs
+
+    override val chatsFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { ng.spectra.app.ui.chats.ChatsViewModel(api, sessions) }
     }
 }

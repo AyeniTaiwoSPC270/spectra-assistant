@@ -70,7 +70,7 @@ Point her at a repository and she works like a coding agent: reads the code, edi
 Give her a goal ("research three options and compare them", "fix this failing build") and she plans it, shows you the plan, then works through it for hours if she has to. She reports milestones, pauses and asks when she's stuck, and has hard limits on time, steps and spend.
 
 ### 📱 Your phone and PC (opt-in, visible, never secret)
-- A **native Android app**: chat, a Library of everything she's made, a Team of helper agents, a Study area, a live view of her virtual computer, alarms, and a "Model usage" screen showing tokens and spend per model.
+- A **native Android app** shaped like a chat assistant: it opens on a greeting and a message box, **New chat** starts a separate conversation, a drawer holds your history (search, rename, pin, delete) and an **incognito** mode that saves nothing to your history or her memory. Also a Library of everything she's made, a Team of helper agents, a Study area, a live view of her virtual computer, alarms, and Settings with Account, Usage (tokens and spend per model), Appearance, Capabilities, Privacy and more. The shared stream she also keeps on WhatsApp and Telegram is the pinned "Main" chat.
 - **Phone control** and a **Windows PC helper**: she can open apps, type and tap, but only when you switch it on, with a visible indicator and a Stop button. Payments, passwords and banking apps are permanently off-limits.
 
 ### 🧑‍🤝‍🧑 Group chats

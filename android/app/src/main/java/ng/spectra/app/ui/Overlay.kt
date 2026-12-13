@@ -24,6 +24,7 @@ sealed interface Overlay {
     data class CodeSession(val id: Long) : Overlay
     data object Routines : Overlay
     data object Agent : Overlay
+    data object Settings : Overlay
     data class Chat(val target: ChatTarget) : Overlay
 }
 
@@ -40,6 +41,18 @@ private val TAGS = mapOf<String, Overlay>(
     "code" to Overlay.Code,
     "routines" to Overlay.Routines,
     "agent" to Overlay.Agent,
+    "settings" to Overlay.Settings,
+)
+
+/**
+ * The chat on screen, saved across rotation and process death as id, title, incognito and teammate. The first message
+ * is not saved: it was sent once, and a restored screen must not send it again. Null is the New chat screen.
+ */
+val ChatTargetSaver: Saver<ChatTarget?, Any> = listSaver(
+    save = { target -> if (target == null) emptyList() else target.fields() + target.incognito },
+    restore = { saved ->
+        chatFrom(saved.take(5))?.let { it.copy(incognito = saved.getOrNull(5) as? Boolean ?: false) }
+    },
 )
 
 /** A chat target as five saveable values: channel, title, teammate name (empty for none), shape, hue. */

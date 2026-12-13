@@ -47,7 +47,16 @@ import ng.spectra.app.ui.chat.ChatScreen
 import ng.spectra.app.ui.chat.LocalFileSaver
 import ng.spectra.app.ui.chat.downloadSaver
 import ng.spectra.app.ui.chat.ChatViewModel
-import ng.spectra.app.ui.components.BottomNav
+import ng.spectra.app.ui.chats.ChatHistory
+import ng.spectra.app.ui.chats.ChatsUi
+import ng.spectra.app.ui.chats.ChatsViewModel
+import ng.spectra.app.ui.chats.DrawerActions
+import ng.spectra.app.ui.chats.DrawerContent
+import ng.spectra.app.ui.chats.DrawerLayer
+import ng.spectra.app.ui.chats.NewChatScreen
+import ng.spectra.app.ui.chats.ShellBar
+import ng.spectra.app.ui.me.SettingsLinks
+import ng.spectra.app.ui.me.SettingsRoute
 import ng.spectra.app.ui.components.ChannelRowModel
 import ng.spectra.app.ui.components.EmptyState
 import ng.spectra.app.ui.components.Tab
@@ -114,7 +123,15 @@ import ng.spectra.app.ui.work.WorkUi
 import ng.spectra.app.ui.work.WorkViewModel
 
 /** Which chat is open: #general (the Chat tab) or a topic channel pushed over Home. */
-data class ChatTarget(val channelId: String, val title: String, val teammate: TeammateModel?)
+data class ChatTarget(
+    val channelId: String,
+    val title: String,
+    val teammate: TeammateModel?,
+    /** An incognito chat: kept in the server's memory only. */
+    val incognito: Boolean = false,
+    /** What was typed on the New chat screen, sent once as soon as the chat is open. Never saved across a restart. */
+    val firstMessage: String? = null,
+)
 
 val GeneralChat = ChatTarget("general", "#general", null)
 
@@ -139,19 +156,36 @@ fun AppRoot(graph: UiGraph, launch: LaunchRequest? = null, onLaunchHandled: () -
 }
 
 /**
- * The tabs, with one screen that can be pushed over them (see [Overlay]). Back peels it off; tapping a
- * tab clears it. A task opened from Everything or from a chat goes back to that screen.
+ * One chat at a time, with a drawer from the left that holds New chat, the other places in the app and the history of
+ * chats. The opening screen is New chat. Today, Tasks and the rest show over the same drawer; Back or the bar at the
+ * bottom returns to the chat. One screen at a time can be pushed over all of it (see [Overlay]).
  */
 @Composable
 private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: () -> Unit) {
-    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
-    var advancedOpen by rememberSaveable { mutableStateOf(false) }
-    // "Revise this" on an Artifact: the start of a message waiting in the Chat box. He finishes it and sends it.
+    var tab by rememberSaveable { mutableStateOf(Tab.Chat) }
+    // "Revise this" on an Artifact: the start of a message waiting in the Main chat's box. He finishes it and sends it.
     var reviseDraft by remember { mutableStateOf<String?>(null) }
     var overlay by rememberSaveable(stateSaver = OverlaySaver) { mutableStateOf<Overlay?>(null) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    // The chat on screen. Null is the New chat screen: nothing exists on the server until the first message is sent.
+    var chat by rememberSaveable(stateSaver = ChatTargetSaver) { mutableStateOf<ChatTarget?>(null) }
+    var incognitoNext by rememberSaveable { mutableStateOf(false) }
+    // A screen opened from Settings goes back to Settings, not to the chat.
+    var fromSettings by rememberSaveable { mutableStateOf(false) }
+    val chats: ChatsViewModel = viewModel(factory = graph.chatsFactory)
+    val chatsUi by chats.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { chats.load() }
+    LaunchedEffect(drawerOpen) { if (drawerOpen) chats.load() }
+    LaunchedEffect(overlay) { if (overlay == null) fromSettings = false }
+    val peel: () -> Unit = { overlay = if (fromSettings) Overlay.Settings else null }
+    val openFromSettings: (Overlay) -> Unit = {
+        fromSettings = true
+        overlay = it
+    }
     val revise: (ng.spectra.app.data.LibraryItemDto) -> Unit = {
         reviseDraft = it.reviseDraft()
         overlay = null
+        chat = GeneralChat
         tab = Tab.Chat
     }
     // A way in from outside (a notification, the widget, the tile): peel the overlay off, then show what it asked for.
@@ -161,10 +195,39 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
         when (launch) {
             LaunchRequest.Work -> tab = Tab.Work
             is LaunchRequest.Run -> overlay = Overlay.Run(launch.id)
-            LaunchRequest.Ask -> tab = Tab.Chat
+            LaunchRequest.Ask -> {
+                tab = Tab.Chat
+                chat = null
+            }
         }
         onLaunchHandled()
     }
+    val goChat: (ChatTarget?) -> Unit = {
+        drawerOpen = false
+        overlay = null
+        tab = Tab.Chat
+        chat = it
+    }
+    val drawerActions = DrawerActions(
+        onNewChat = { goChat(null) },
+        onOpenChat = { row -> goChat(if (row.main) GeneralChat else ChatTarget(row.id, row.title, null)) },
+        onQuery = chats::onQuery,
+        onLibrary = { drawerOpen = false; overlay = Overlay.Library },
+        onScheduled = { drawerOpen = false; overlay = Overlay.Routines },
+        onToday = { drawerOpen = false; overlay = null; tab = Tab.Home },
+        onTasks = { drawerOpen = false; overlay = null; tab = Tab.Work },
+        onIdeas = { drawerOpen = false; overlay = Overlay.Feed },
+        onComputer = { drawerOpen = false; overlay = Overlay.Computer },
+        onCode = { drawerOpen = false; overlay = Overlay.Code },
+        onSettings = { drawerOpen = false; overlay = Overlay.Settings },
+        onRename = { row, title -> chats.rename(row.id, title) },
+        onPin = { row, pinned -> chats.pin(row.id, pinned) },
+        onDelete = { row -> chats.delete(row.id) { if (chat?.channelId == row.id) chat = null } },
+        onDismissNotice = chats::dismissNotice,
+    )
+    // From a screen that is not a chat, Back returns to the chat.
+    BackHandler(enabled = overlay == null && tab != Tab.Chat) { tab = Tab.Chat }
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val current = overlay) {
@@ -179,37 +242,53 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     BackHandler { overlay = null }
                     WorkRoute(graph, onBack = { overlay = null }, onOpenRun = { overlay = Overlay.Run(it, back = Overlay.Work) })
                 }
-                Overlay.Brief -> {
+                Overlay.Settings -> {
                     BackHandler { overlay = null }
-                    BriefRoute(graph, onBack = { overlay = null })
+                    SettingsRoute(
+                        graph,
+                        onBack = { overlay = null },
+                        links = SettingsLinks(
+                            onOpenMemory = { openFromSettings(Overlay.Memory) },
+                            onOpenPhoneLog = { openFromSettings(Overlay.PhoneLog) },
+                            onOpenBrief = { openFromSettings(Overlay.Brief) },
+                            onOpenControl = { openFromSettings(Overlay.Control) },
+                            onOpenApps = { openFromSettings(Overlay.Apps) },
+                            onOpenAgent = { openFromSettings(Overlay.Agent) },
+                            onOpenCode = { openFromSettings(Overlay.Code) },
+                        ),
+                    )
+                }
+                Overlay.Brief -> {
+                    BackHandler(onBack = peel)
+                    BriefRoute(graph, onBack = peel)
                 }
                 Overlay.Memory -> {
-                    BackHandler { overlay = null }
-                    MemoryRoute(graph, onBack = { overlay = null })
+                    BackHandler(onBack = peel)
+                    MemoryRoute(graph, onBack = peel)
                 }
                 Overlay.PhoneLog -> {
-                    BackHandler { overlay = null }
-                    PhoneLogRoute(graph, onBack = { overlay = null })
+                    BackHandler(onBack = peel)
+                    PhoneLogRoute(graph, onBack = peel)
                 }
                 is Overlay.Chat -> {
                     BackHandler { overlay = null }
                     ChatRoute(graph, current.target, onBack = { overlay = null }, onOpenRun = { overlay = Overlay.Run(it, back = current) })
                 }
                 Overlay.Control -> {
-                    BackHandler { overlay = null }
-                    ControlRoute(graph, onBack = { overlay = null })
+                    BackHandler(onBack = peel)
+                    ControlRoute(graph, onBack = peel)
                 }
                 Overlay.Apps -> {
-                    BackHandler { overlay = null }
-                    AppsRoute(graph, onBack = { overlay = null })
+                    BackHandler(onBack = peel)
+                    AppsRoute(graph, onBack = peel)
                 }
                 Overlay.Routines -> {
                     BackHandler { overlay = null }
                     RoutinesRoute(graph, onBack = { overlay = null }, onOpenRun = { overlay = Overlay.Run(it, back = Overlay.Routines) })
                 }
                 Overlay.Agent -> {
-                    BackHandler { overlay = null }
-                    AgentRoute(graph, onBack = { overlay = null }, onOpenMemory = { overlay = Overlay.Memory })
+                    BackHandler(onBack = peel)
+                    AgentRoute(graph, onBack = peel, onOpenMemory = { overlay = Overlay.Memory })
                 }
                 Overlay.Feed -> {
                     BackHandler { overlay = null }
@@ -224,8 +303,8 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     ComputerRoute(graph, onBack = { overlay = null }, onOpenRoutines = { overlay = Overlay.Routines })
                 }
                 Overlay.Code -> {
-                    BackHandler { overlay = null }
-                    CodeRoute(graph, onBack = { overlay = null }, onOpenSession = { overlay = Overlay.CodeSession(it) })
+                    BackHandler(onBack = peel)
+                    CodeRoute(graph, onBack = peel, onOpenSession = { overlay = Overlay.CodeSession(it) })
                 }
                 is Overlay.CodeSession -> {
                     BackHandler { overlay = Overlay.Code }
@@ -234,7 +313,7 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                 null -> when (tab) {
                     Tab.Home -> HomeRoute(
                         graph,
-                        onOpen = { row -> if (row.id == "general") tab = Tab.Chat else overlay = Overlay.Chat(ChatTarget(row.id, row.name, row.teammate)) },
+                        onOpen = { row -> if (row.id == "general") goChat(GeneralChat) else overlay = Overlay.Chat(ChatTarget(row.id, row.name, row.teammate)) },
                         onWork = { tab = Tab.Work },
                         onOpenRun = { overlay = Overlay.Run(it) },
                         onIdeas = { overlay = Overlay.Feed },
@@ -246,37 +325,92 @@ private fun MainShell(graph: UiGraph, launch: LaunchRequest?, onLaunchHandled: (
                     Tab.Work -> WorkTab(
                         graph,
                         onOpenRun = { overlay = Overlay.Run(it) },
-                        onAvatar = { tab = Tab.Chat },
+                        onAvatar = { goChat(GeneralChat) },
                         onRevise = revise,
                     )
-                    Tab.You -> MeRoute(
-                        graph,
-                        onAvatar = { tab = Tab.Chat },
-                        onOpenMemory = { overlay = Overlay.Memory },
-                        onOpenPhoneLog = { overlay = Overlay.PhoneLog },
-                        onOpenBrief = { overlay = Overlay.Brief },
-                        onOpenControl = { overlay = Overlay.Control },
-                        onOpenApps = { overlay = Overlay.Apps },
-                        onOpenAgent = { overlay = Overlay.Agent },
-                        advanced = advancedOpen,
-                        onAdvanced = { advancedOpen = it },
-                    )
-                    Tab.Chat -> ChatRoute(
-                        graph,
-                        GeneralChat,
-                        onBack = {},
-                        onOpenRun = { overlay = Overlay.Run(it) },
-                        draft = reviseDraft,
-                        onDraftUsed = { reviseDraft = null },
-                    )
+                    // The old You tab became Settings, which is pushed over the chat; this only sends a stale tab there.
+                    Tab.You -> LaunchedEffect(Unit) {
+                        tab = Tab.Chat
+                        overlay = Overlay.Settings
+                    }
+                    Tab.Chat -> {
+                        val target = chat
+                        if (target == null) {
+                            NewChatRoute(
+                                graph,
+                                chats,
+                                chatsUi,
+                                incognito = incognitoNext,
+                                onToggleIncognito = { incognitoNext = !incognitoNext },
+                                onMenu = { drawerOpen = true },
+                                onCreated = { created ->
+                                    chat = created
+                                    incognitoNext = false
+                                },
+                            )
+                        } else {
+                            ChatRoute(
+                                graph,
+                                target,
+                                onBack = {},
+                                onOpenRun = { overlay = Overlay.Run(it) },
+                                draft = reviseDraft.takeIf { target.channelId == "general" },
+                                onDraftUsed = { reviseDraft = null },
+                                onMenu = { drawerOpen = true },
+                            )
+                        }
+                    }
                 }
             }
         }
-        BottomNav(tab, onSelect = {
-            overlay = null
-            tab = it
-        })
+        // Today and Tasks have no menu button of their own, so they get a slim bar back to the drawer and the chat.
+        if (overlay == null && tab != Tab.Chat) ShellBar(onMenu = { drawerOpen = true }, onChat = { goChat(chat) })
     }
+    DrawerLayer(open = drawerOpen, onClose = { drawerOpen = false }) {
+        val prefs = graph.preferences
+        DrawerContent(
+            chatsUi,
+            selectedId = if (overlay == null && tab == Tab.Chat) (chat?.channelId) else null,
+            name = prefs.displayName,
+            actions = drawerActions,
+        )
+    }
+    }
+}
+
+/** The New chat screen: what she says to you, and the first message that starts a chat. */
+@Composable
+private fun NewChatRoute(
+    graph: UiGraph,
+    chats: ChatsViewModel,
+    chatsUi: ChatsUi,
+    incognito: Boolean,
+    onToggleIncognito: () -> Unit,
+    onMenu: () -> Unit,
+    onCreated: (ChatTarget) -> Unit,
+) {
+    var busy by remember { mutableStateOf(false) }
+    val prefs = graph.preferences
+    val hour = remember { java.time.LocalTime.now().hour }
+    NewChatScreen(
+        greeting = ChatHistory.greeting(hour, ChatHistory.firstName(prefs.displayName), prefs.personalGreeting),
+        incognito = incognito,
+        busy = busy,
+        notice = chatsUi.notice,
+        onToggleIncognito = onToggleIncognito,
+        onMenu = onMenu,
+        onSend = { text ->
+            busy = true
+            chats.dismissNotice()
+            chats.create(
+                incognito,
+                onFailed = { busy = false },
+            ) { created ->
+                busy = false
+                onCreated(ChatTarget(created.id, created.title, null, created.incognito, firstMessage = text))
+            }
+        },
+    )
 }
 
 @Composable
@@ -328,7 +462,7 @@ private fun HomeRoute(
 }
 
 @Composable
-private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, onOpenRun: (Long) -> Unit, draft: String? = null, onDraftUsed: () -> Unit = {}) {
+private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, onOpenRun: (Long) -> Unit, draft: String? = null, onDraftUsed: () -> Unit = {}, onMenu: (() -> Unit)? = null) {
     val vm: ChatViewModel = viewModel(key = "chat:${target.channelId}", factory = graph.chatFactory(target))
     val ui by vm.ui.collectAsStateWithLifecycle()
     // A message waiting for him from "Revise this": placed in the box, never sent for him.
@@ -387,6 +521,7 @@ private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, on
         onStop = vm::stop,
         onRetry = vm::retry,
         onBack = onBack,
+        onMenu = onMenu,
         runs = runs,
         onOpenRun = onOpenRun,
         voice = voiceState,

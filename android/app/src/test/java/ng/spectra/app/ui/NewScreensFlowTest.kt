@@ -122,6 +122,8 @@ class NewScreensFlowTest {
             }
         }
         compose.waitForIdle()
+        // The app opens on New chat; these flows start from Today, where the shortcuts are.
+        compose.goToday()
     }
 
     private fun back() {
@@ -192,37 +194,37 @@ class NewScreensFlowTest {
     }
 
     @Test
-    fun meReachesControlAppsAndHerPersonalityAndWhatIsChangedReachesTheServer() {
+    fun settingsReachesControlAppsAndHerPersonalityAndWhatIsChangedReachesTheServer() {
         start()
-        tapTab("You")
-        compose.onNodeWithText("Show advanced settings").performScrollTo().performClick()
-        compose.waitForIdle()
+        compose.openSettings()
+        compose.settingsPage("Capabilities")
         tap("Rules and reset")
         compose.onNodeWithText("Send a message").assertIsDisplayed()
         tap("Hand off")
         assertEquals(listOf("send_message" to "handoff"), control.rulesSet)
         back()
 
+        // Back from a screen Settings opened lands on the list of pages again.
+        compose.settingsPage("Connections")
         tap("Connect apps")
         compose.onNodeWithText("Mail").assertIsDisplayed()
         tap("Draft only")
         assertEquals(listOf("mail" to "draft"), control.ceilingsSet)
         back()
 
-        tap("Shape her personality")
+        compose.settingsPage("Personality")
         compose.onNodeWithText("She is Spectra. The rest of her you can shape.").assertIsDisplayed()
         compose.onNodeWithContentDescription("How she is").performTextReplacement("Warm and patient.")
         tap("Save")
         assertEquals(listOf("Warm and patient."), agent.personas)
         back()
-        // Back on the Me tab, below the fold.
-        compose.onNodeWithText("Rules and reset").assertExists()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
     }
 
     @Test
     fun theChatOffersToAttachAndTheMenuListsTheFourWays() {
         start()
-        tapTab("Chat")
+        compose.openMain()
         tapTab("Attach a picture, file or voice note")
         compose.onNodeWithText("Photo from gallery").assertIsDisplayed()
         compose.onNodeWithText("Take a photo").assertIsDisplayed()

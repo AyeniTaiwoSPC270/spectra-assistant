@@ -23,6 +23,9 @@ class ChatViewModel(
     private val title: String,
     private val teammate: TeammateModel?,
     private val canGoBack: Boolean,
+    private val incognito: Boolean = false,
+    /** What was typed on the New chat screen: sent once, as soon as this chat is open. */
+    private var firstMessage: String? = null,
 ) : ViewModel() {
     private val composer = MutableStateFlow("")
     private var open: ChatChannel? = null
@@ -37,6 +40,10 @@ class ChatViewModel(
         val session = sessions.session.value ?: return@channelFlow
         val opened = repository.open(session, channelId, this)
         open = opened
+        firstMessage?.let {
+            firstMessage = null
+            opened.send(it)
+        }
         try {
             combine(opened.state.onEach { if (it.signedOut) sessions.clear() }, composer) { state, text -> toUi(state, text) }
                 .collect { send(it) }
@@ -77,5 +84,6 @@ class ChatViewModel(
         avatar = if (state.waiting) CharState.Thinking else CharState.Idle,
         progress = state.progress,
         reveal = state.reveal,
+        incognito = incognito,
     )
 }

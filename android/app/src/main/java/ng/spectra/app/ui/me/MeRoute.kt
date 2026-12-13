@@ -38,28 +38,32 @@ private fun permissionFor(power: Power): String? = when (power) {
 
 private fun plural(count: Int, one: String, many: String) = if (count == 1) "1 $one" else "$count $many"
 
-private fun memoryLine(ui: MemoryUi): String = when {
+internal fun memoryLine(ui: MemoryUi): String = when {
     ui !is MemoryUi.Ready -> "What she has kept about you, and where each thing came from."
     ui.counts.told == 0 && ui.counts.auto == 0 -> "She is not holding on to anything about you yet."
     else -> "${plural(ui.counts.told, "thing", "things")} you told her, ${ui.counts.auto} she picked up on her own."
 }
 
-/** The Me tab. It carries out what only an Activity can: asking for a permission, or sending him to a settings page. */
+/** What the screens that show phone settings need: the state read back from the phone, and what each control does. */
+internal class MeHost(val state: MeViewModel.State, val actions: MeActions)
+
+/**
+ * The part of the old Me tab that only an Activity can do: asking for a permission, or sending the owner to a
+ * settings page. Both the Me tab and the new Settings screens use it, so there is one place that does it.
+ */
 @Composable
-fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOpenPhoneLog: () -> Unit, onOpenBrief: () -> Unit = {}, onOpenControl: () -> Unit = {}, onOpenApps: () -> Unit = {}, onOpenAgent: () -> Unit = {}, advanced: Boolean = false, onAdvanced: (Boolean) -> Unit = {}) {
+internal fun rememberMeHost(
+    graph: UiGraph,
+    onAvatar: () -> Unit = {},
+    onOpenMemory: () -> Unit = {},
+    onOpenPhoneLog: () -> Unit = {},
+    onOpenBrief: () -> Unit = {},
+    onOpenControl: () -> Unit = {},
+    onOpenApps: () -> Unit = {},
+    onOpenAgent: () -> Unit = {},
+): MeHost {
     val vm: MeViewModel = viewModel(factory = graph.meFactory)
     val state by vm.state.collectAsStateWithLifecycle()
-    val pinVm: PrimaryChannelViewModel = viewModel(factory = graph.primaryChannelFactory)
-    val pinUi by pinVm.ui.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { pinVm.load() }
-    val tasteVm: TasteViewModel = viewModel(factory = graph.tasteFactory)
-    val tasteUi by tasteVm.ui.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { tasteVm.load() }
-    val usageVm: ModelUsageViewModel = viewModel(factory = graph.modelUsageFactory)
-    val usageUi by usageVm.ui.collectAsStateWithLifecycle()
-    LaunchedEffect(Unit) { usageVm.load() }
-    val memory: MemoryViewModel = viewModel(factory = graph.memoryFactory)
-    val memoryUi by memory.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var asked by remember { mutableStateOf<String?>(null) }
 
@@ -89,34 +93,54 @@ fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOp
         }
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
+
+    val actions = MeActions(
+        onAvatar = onAvatar,
+        onVoiceMode = vm::setVoiceMode,
+        onTheme = vm::setTheme,
+        onSpeakReplies = vm::setSpeakReplies,
+        onPlansFirst = vm::setPlansFirst,
+        onListen = vm::setListen,
+        onNotificationSettings = {
+            open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        },
+        onKeepListening = { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
+        onPower = vm::setPower,
+        onFix = vm::fix,
+        onOpenPhoneLog = onOpenPhoneLog,
+        onOpenMemory = onOpenMemory,
+        onOpenBrief = onOpenBrief,
+        onOpenControl = onOpenControl,
+        onOpenApps = onOpenApps,
+        onOpenAgent = onOpenAgent,
+        onAskUnpair = vm::askUnpair,
+        onCancelUnpair = vm::cancelUnpair,
+        onConfirmUnpair = vm::confirmUnpair,
+    )
+    return MeHost(state, actions)
+}
+
+/** The Me tab. It carries out what only an Activity can: asking for a permission, or sending him to a settings page. */
+@Composable
+fun MeRoute(graph: UiGraph, onAvatar: () -> Unit, onOpenMemory: () -> Unit, onOpenPhoneLog: () -> Unit, onOpenBrief: () -> Unit = {}, onOpenControl: () -> Unit = {}, onOpenApps: () -> Unit = {}, onOpenAgent: () -> Unit = {}, advanced: Boolean = false, onAdvanced: (Boolean) -> Unit = {}) {
+    val host = rememberMeHost(graph, onAvatar, onOpenMemory, onOpenPhoneLog, onOpenBrief, onOpenControl, onOpenApps, onOpenAgent)
+    val pinVm: PrimaryChannelViewModel = viewModel(factory = graph.primaryChannelFactory)
+    val pinUi by pinVm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { pinVm.load() }
+    val tasteVm: TasteViewModel = viewModel(factory = graph.tasteFactory)
+    val tasteUi by tasteVm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { tasteVm.load() }
+    val usageVm: ModelUsageViewModel = viewModel(factory = graph.modelUsageFactory)
+    val usageUi by usageVm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { usageVm.load() }
+    val memory: MemoryViewModel = viewModel(factory = graph.memoryFactory)
+    val memoryUi by memory.ui.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { memory.load() }
 
     MeScreen(
-        state,
+        host.state,
         memoryLine(memoryUi),
-        MeActions(
-            onAvatar = onAvatar,
-            onVoiceMode = vm::setVoiceMode,
-            onTheme = vm::setTheme,
-            onSpeakReplies = vm::setSpeakReplies,
-            onPlansFirst = vm::setPlansFirst,
-            onListen = vm::setListen,
-            onNotificationSettings = {
-                open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
-            },
-            onKeepListening = { open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
-            onPower = vm::setPower,
-            onFix = vm::fix,
-            onOpenPhoneLog = onOpenPhoneLog,
-            onOpenMemory = onOpenMemory,
-            onOpenBrief = onOpenBrief,
-            onOpenControl = onOpenControl,
-            onOpenApps = onOpenApps,
-            onOpenAgent = onOpenAgent,
-            onAskUnpair = vm::askUnpair,
-            onCancelUnpair = vm::cancelUnpair,
-            onConfirmUnpair = vm::confirmUnpair,
-        ),
+        host.actions,
         advanced = advanced,
         onAdvanced = onAdvanced,
         extra = {

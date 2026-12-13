@@ -19,6 +19,8 @@ data class ChatUi(
     val progress: String? = null,
     /** The key of the reply to type in because it just arrived. */
     val reveal: String? = null,
+    /** An incognito chat: not saved to his history or her memory. The screen says so under the title. */
+    val incognito: Boolean = false,
 ) {
     val canSend: Boolean get() = composer.isNotBlank()
 }

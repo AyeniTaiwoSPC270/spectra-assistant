@@ -38,6 +38,8 @@ interface Preferences {
     var listenForUpdates: Boolean // on by default: the foreground connection that lets her message first
     var lastNoticeId: Long // the newest notice this phone has dealt with
     var askedForNotifications: Boolean // the permission prompt is shown once, not at every start
+    var displayName: String // what the greeting and the drawer call the owner; blank by default
+    var personalGreeting: Boolean // on by default: "Good morning, Taiwo" rather than "Good morning"
     var themeMode: ThemeMode // follows the phone by default
     val themeFlow: StateFlow<ThemeMode> // so the screen changes the moment it is chosen
     fun powerOn(power: Power): Boolean
@@ -53,6 +55,8 @@ class InMemoryPreferences : Preferences {
             theme.value = value
         }
 
+    override var displayName = ""
+    override var personalGreeting = true
     override var voiceMode = VoiceMode.Tap
     override var speakReplies = false
     override var plansFirst = true
@@ -80,6 +84,14 @@ class SharedPreferencesStore(context: Context) : Preferences {
             prefs.edit().putString(THEME, value.name).apply()
             theme.value = value
         }
+
+    override var displayName: String
+        get() = prefs.getString(DISPLAY_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(DISPLAY_NAME, value.trim().take(40)).apply()
+
+    override var personalGreeting: Boolean
+        get() = prefs.getBoolean(PERSONAL_GREETING, true)
+        set(value) = prefs.edit().putBoolean(PERSONAL_GREETING, value).apply()
 
     override var voiceMode: VoiceMode
         get() = prefs.getString(VOICE_MODE, null)?.let { name -> VoiceMode.entries.firstOrNull { it.name == name } } ?: VoiceMode.Tap
@@ -112,6 +124,8 @@ class SharedPreferencesStore(context: Context) : Preferences {
     }
 
     private companion object {
+        const val DISPLAY_NAME = "display_name"
+        const val PERSONAL_GREETING = "personal_greeting"
         const val VOICE_MODE = "voice_mode"
         const val THEME = "theme_mode"
         const val SPEAK = "speak_replies"

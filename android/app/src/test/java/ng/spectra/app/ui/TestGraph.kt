@@ -86,6 +86,7 @@ class TestGraph(
     private val permissions: FakePermissions = FakePermissions(),
     val link: FakeLinkSwitch = FakeLinkSwitch(),
     val phoneLog: PhoneActivityLog = PhoneActivityLog(null),
+    val chatsGateway: ng.spectra.app.data.FakeChatsGateway = ng.spectra.app.data.FakeChatsGateway(),
 ) : UiGraph {
     override val pairFactory: ViewModelProvider.Factory = viewModelFactory { initializer { PairViewModel(gateway, sessions, "Test phone") } }
     override val homeFactory: ViewModelProvider.Factory = viewModelFactory { initializer { HomeViewModel(HomeRepository(gateway), sessions) { 8 } } }
@@ -133,6 +134,12 @@ class TestGraph(
     }
 
     override fun chatFactory(target: ChatTarget): ViewModelProvider.Factory = viewModelFactory {
-        initializer { ChatViewModel(ChatRepository(gateway), sessions, target.channelId, target.title, target.teammate, target.channelId != "general") }
+        initializer { ChatViewModel(ChatRepository(gateway), sessions, target.channelId, target.title, target.teammate, target.channelId != "general", target.incognito, target.firstMessage) }
+    }
+
+    override val preferences: Preferences get() = prefs
+
+    override val chatsFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { ng.spectra.app.ui.chats.ChatsViewModel(chatsGateway, sessions, searchDelayMs = 0) }
     }
 }

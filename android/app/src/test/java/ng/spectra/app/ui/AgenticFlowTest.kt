@@ -122,8 +122,9 @@ class AgenticFlowTest {
             }
         }
         compose.waitForIdle()
+        compose.goToday()
 
-        // Home has her greeting, the channels and the new task button.
+        // Today has her greeting, the channels and the new task button.
         compose.onNodeWithText("Morning. You slept, I worked. Just one thing needs you.").assertIsDisplayed()
         compose.onNodeWithText("New task").assertIsDisplayed()
 
@@ -139,10 +140,10 @@ class AgenticFlowTest {
         tap("Everything she's doing")
         compose.onNodeWithText("NEEDS YOU").assertIsDisplayed()
         compose.onNodeWithText("Plan: Sort the invoices").assertIsDisplayed()
-        tap("Home")
+        compose.goToday()
 
         // Her chat message that started the task carries a chip, and the chip opens that task.
-        tap("Chat")
+        compose.openMain()
         compose.onNodeWithText("Task #12", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Task #12", substring = true).performClick()
         compose.waitForIdle()
@@ -150,7 +151,7 @@ class AgenticFlowTest {
         back()
 
         // The Team tab makes a teammate.
-        tap("Work")
+        compose.goTasks()
         tap("Team")
         compose.onNodeWithText("Just me for now").assertIsDisplayed()
         tap("New teammate")
@@ -159,19 +160,24 @@ class AgenticFlowTest {
         tap("Save")
         assertEquals(listOf("scout"), team.created.map { it.name })
 
-        // The Me tab changes settings that other screens read straight away.
-        tap("You")
-        compose.onNodeWithText("Show advanced settings").performScrollTo().performClick()
+        // Settings change what other screens read straight away.
+        compose.openSettings()
+        compose.settingsPage("Capabilities")
         compose.onNodeWithText("Set alarms").performScrollTo().performClick()
-        compose.onNodeWithText("Live").performScrollTo().performClick()
         compose.onNodeWithText("Show me the plan before a task starts").performScrollTo().performClick()
+        compose.waitForIdle()
+        back()
+        compose.settingsPage("Voice")
+        compose.onNodeWithText("Live").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue(prefs.powerOn(Power.Alarms))
         assertEquals(VoiceMode.Live, prefs.voiceMode)
         assertFalse(prefs.plansFirst)
+        back()
+        back()
 
         // So the next task starts without a plan review: the setting reached the New task card.
-        tap("Home")
+        compose.goToday()
         startATask("Book the venue")
         assertEquals("Book the venue" to false, work.started.last())
     }
