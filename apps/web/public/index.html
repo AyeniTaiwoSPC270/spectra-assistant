@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spectra Code</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header>
+    <strong>Spectra Code</strong>
+    <span id="folder"></span>
+    <span class="grow"></span>
+    <span id="model"></span>
+    <select id="mode" aria-label="Mode">
+      <option value="manual">Ask first</option>
+      <option value="acceptEdits">Edits allowed</option>
+      <option value="plan">Plan only</option>
+      <option value="auto">Auto</option>
+    </select>
+  </header>
+  <main>
+    <section id="chat">
+      <div id="log" role="log" aria-live="polite"></div>
+      <div id="prompt" hidden></div>
+      <form id="form">
+        <textarea id="input" rows="2" placeholder="Describe what you want to build, or what to change…" autofocus></textarea>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="yolo"> just build it, no questions</label>
+          <span class="grow"></span>
+          <button type="button" id="stop" hidden>Stop</button>
+          <button type="submit" id="send">Send</button>
+        </div>
+      </form>
+    </section>
+    <aside>
+      <nav>
+        <button data-tab="files" class="on">Files</button>
+        <button data-tab="diff">Diff</button>
+        <button data-tab="preview">Preview</button>
+      </nav>
+      <div id="files" class="pane"><ul id="tree"></ul><pre id="viewer"></pre></div>
+      <div id="diff" class="pane" hidden><pre id="diffText"></pre></div>
+      <div id="preview" class="pane" hidden><p class="muted">A live preview of what it builds is coming in the next step. For now, run the project yourself and open it in your browser.</p></div>
+    </aside>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
