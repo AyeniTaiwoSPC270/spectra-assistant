@@ -127,6 +127,19 @@ test("a cancelled run settles its leftover steps, a failed one keeps them for a 
   assert.deepEqual(states(going), ["pending"]);
 });
 
+test("the usage tool and the /usage command both list each model's tokens and spend", async () => {
+  const { handleDirectCommand } = await import("../lib/spectra/commands.js");
+  const { executeAction } = await import("../lib/spectra/actions.js");
+  const db = open();
+  recordModelCall(db, { route: "anthropic:claude-haiku-5-5", result: { usage: { prompt_tokens: 2000, completion_tokens: 500 }, costUsd: 0.004 }, now: Date.now(), env: {} });
+  const reply = await handleDirectCommand({ command: "usage", args: ["7"], db, now: Date.now(), timezone: "Africa/Lagos", transport: "whatsapp" });
+  assert.match(String(reply), /anthropic claude-haiku-5-5: 2\.0k in, 500 out, \$0\.0040/);
+  assert.match(String(reply), /Total, last 7 days/);
+  // The tool the model calls when he asks in plain words says the same.
+  const result = executeAction({ db, name: "usage_status", args: {}, now: Date.now(), timezone: "Africa/Lagos" });
+  assert.match(result.text, /anthropic claude-haiku-5-5: 2\.0k in, 500 out/);
+});
+
 test("an out-of-credit route is named plainly, not as a generic failure", () => {
   assert.match(describeReplyFailure({ code: "HTTP_402" }), /out of credit/);
   assert.match(describeReplyFailure({ status: 402 }), /\/usage/);
