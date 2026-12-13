@@ -108,7 +108,8 @@ class AppGraph(context: Context) : UiGraph {
     val api = SpectraApi(http)
     private val gateway: SpectraGateway = api
     private val homeRepository = HomeRepository(gateway)
-    private val chatRepository = ChatRepository(gateway)
+    private val modelPickStore = ng.spectra.app.data.ModelPickStore()
+    private val chatRepository = ChatRepository(gateway, pick = modelPickStore::sendPick)
 
     override val pairFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { PairViewModel(gateway, sessions, Build.MODEL?.takeIf { it.isNotBlank() } ?: "Android phone") }
@@ -266,6 +267,12 @@ class AppGraph(context: Context) : UiGraph {
 
     override val tasteFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { ng.spectra.app.ui.me.TasteViewModel(api, sessions) }
+    }
+    override val providerUsageFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { ng.spectra.app.ui.me.ProviderUsageViewModel(api, sessions) }
+    }
+    override val modelPickFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { ng.spectra.app.ui.chat.ModelPickViewModel(modelPickStore, api, sessions) }
     }
     override val modelUsageFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer { ng.spectra.app.ui.me.ModelUsageViewModel(api, sessions) }

@@ -47,6 +47,8 @@ import ng.spectra.app.ui.chat.ChatScreen
 import ng.spectra.app.ui.chat.LocalFileSaver
 import ng.spectra.app.ui.chat.downloadSaver
 import ng.spectra.app.ui.chat.ChatViewModel
+import ng.spectra.app.ui.chat.ModelPickActions
+import ng.spectra.app.ui.chat.ModelPickViewModel
 import ng.spectra.app.ui.chats.ChatHistory
 import ng.spectra.app.ui.chats.ChatsUi
 import ng.spectra.app.ui.chats.ChatsViewModel
@@ -392,7 +394,12 @@ private fun NewChatRoute(
     var busy by remember { mutableStateOf(false) }
     val prefs = graph.preferences
     val hour = remember { java.time.LocalTime.now().hour }
+    val pickVm: ModelPickViewModel = viewModel(factory = graph.modelPickFactory)
+    val pick by pickVm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { pickVm.load() }
     NewChatScreen(
+        modelPick = pick,
+        modelActions = ModelPickActions(pickVm::show, pickVm::select, pickVm::setEffort, pickVm::hide),
         greeting = ChatHistory.greeting(hour, ChatHistory.firstName(prefs.displayName), prefs.personalGreeting),
         incognito = incognito,
         busy = busy,
@@ -465,6 +472,9 @@ private fun HomeRoute(
 private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, onOpenRun: (Long) -> Unit, draft: String? = null, onDraftUsed: () -> Unit = {}, onMenu: (() -> Unit)? = null) {
     val vm: ChatViewModel = viewModel(key = "chat:${target.channelId}", factory = graph.chatFactory(target))
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val pickVm: ModelPickViewModel = viewModel(factory = graph.modelPickFactory)
+    val pick by pickVm.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { pickVm.load() }
     // A message waiting for him from "Revise this": placed in the box, never sent for him.
     LaunchedEffect(draft) {
         if (draft != null) {
@@ -522,6 +532,8 @@ private fun ChatRoute(graph: UiGraph, target: ChatTarget, onBack: () -> Unit, on
         onRetry = vm::retry,
         onBack = onBack,
         onMenu = onMenu,
+        modelPick = pick,
+        modelActions = ModelPickActions(pickVm::show, pickVm::select, pickVm::setEffort, pickVm::hide),
         runs = runs,
         onOpenRun = onOpenRun,
         voice = voiceState,

@@ -76,6 +76,9 @@ fun ChatScreen(
     attachActions: AttachActions = AttachActions(),
     /** When set, the bar's left button opens the drawer instead of going back. */
     onMenu: (() -> Unit)? = null,
+    /** The model chosen for his messages, shown under the box; null hides the picker (a phone that has none). */
+    modelPick: ModelPickUi? = null,
+    modelActions: ModelPickActions = ModelPickActions(),
 ) {
     // The message being held, whose menu is open.
     var menu by remember { mutableStateOf<ChatMessage?>(null) }
@@ -114,10 +117,11 @@ fun ChatScreen(
                 }
             }
         }
-        Composer(ui, onText, onSend, onStop, voice, onMic, attach, attachActions)
+        Composer(ui, onText, onSend, onStop, voice, onMic, attach, attachActions, modelPick, modelActions)
     }
     voice?.live?.let { LiveVoiceOverlay(it, onStopLive, Modifier.statusBarsPadding()) }
     if (attach?.menuOpen == true) AttachMenu(attachActions)
+    if (modelPick?.open == true) ModelPicker(modelPick, modelActions.onSelect, modelActions.onEffort, modelActions.onClose)
     menu?.let { held -> MessageMenu(menuContent(held), onDismiss = { menu = null }) }
     }
 }
@@ -168,40 +172,51 @@ private fun Composer(
     onMic: () -> Unit,
     attach: AttachUi?,
     attachActions: AttachActions,
+    modelPick: ModelPickUi?,
+    modelActions: ModelPickActions,
 ) {
     val c = Spectra.colors
     Column(Modifier.fillMaxWidth().background(c.ground)) {
     voice?.message?.let { SText(it, Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp), style = Spectra.type.bodySmall, color = c.inkSoft) }
     attach?.let { AttachBar(it, attachActions, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp)) }
-    Row(
-        // The bar is the ground colour so the surface-coloured field and Stop button stand out from it.
-        Modifier.fillMaxWidth().background(c.ground).navigationBarsPadding().padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.Bottom,
+    Column(
+        // The bar is the ground colour so the surface-coloured box stands out from it.
+        Modifier.fillMaxWidth().background(c.ground).navigationBarsPadding().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
     ) {
-        BasicTextField(
-            value = ui.composer,
-            onValueChange = onText,
-            maxLines = 4,
-            textStyle = Spectra.type.body.copy(color = c.ink),
-            cursorBrush = SolidColor(c.primary),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier.weight(1f).semantics { contentDescription = "Message" },
-            decorationBox = { inner ->
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = Space.touch).spectraCard(Spectra.shapes.medium).padding(horizontal = 16.dp, vertical = 12.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    if (ui.composer.isEmpty()) SText("Message", color = c.inkSoft)
-                    inner()
+        Column(Modifier.fillMaxWidth().spectraCard(Spectra.shapes.card).padding(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 8.dp)) {
+            BasicTextField(
+                value = ui.composer,
+                onValueChange = onText,
+                maxLines = 6,
+                textStyle = Spectra.type.body.copy(color = c.ink),
+                cursorBrush = SolidColor(c.primary),
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Message" },
+                decorationBox = { inner ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 10.dp), contentAlignment = Alignment.CenterStart) {
+                        if (ui.composer.isEmpty()) SText("How can I help you today?", color = c.inkSoft)
+                        inner()
+                    }
+                },
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (attach != null) {
+                    Box(
+                        Modifier.size(Space.touch).pressable(attachActions.onOpenMenu, SemanticsRole.Button).semantics { contentDescription = "Add" },
+                        contentAlignment = Alignment.Center,
+                    ) { ng.spectra.app.ui.chats.GlyphIcon(ng.spectra.app.ui.chats.Glyph.Plus, c.inkSoft) }
                 }
-            },
-        )
-        voice?.let { SpectraButton(micLabel(it), onMic, kind = ButtonKind.Secondary, enabled = !it.transcribing) }
-        if (ui.waiting) SpectraButton("Stop", onStop, kind = ButtonKind.Secondary)
-        // A picture or file can go with no words at all; a voice note being recorded cannot go yet.
-        val canSend = (ui.canSend || attach?.attachment != null) && attach?.sending != true && attach?.recording != true
-        SpectraButton("Send", onSend, enabled = canSend)
+                Box(Modifier.weight(1f))
+                voice?.let { SpectraButton(micLabel(it), onMic, kind = ButtonKind.Secondary, enabled = !it.transcribing) }
+                if (ui.waiting) SpectraButton("Stop", onStop, kind = ButtonKind.Secondary)
+                // A picture or file can go with no words at all; a voice note being recorded cannot go yet.
+                val canSend = (ui.canSend || attach?.attachment != null) && attach?.sending != true && attach?.recording != true
+                SpectraButton("Send", onSend, enabled = canSend)
+            }
+        }
+        if (modelPick != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { ModelChip(modelPick, modelActions.onOpen) }
+        }
     }
     }
 }

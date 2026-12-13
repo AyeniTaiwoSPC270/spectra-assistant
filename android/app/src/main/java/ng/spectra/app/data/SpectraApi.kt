@@ -44,6 +44,9 @@ interface SpectraGateway {
     fun events(session: Session): Flow<ServerEvent>
     suspend fun messages(session: Session, channelId: String, beforeId: Long? = null, afterId: Long? = null, limit: Int = 50): ApiResult<MessagesResponse>
     suspend fun send(session: Session, channelId: String, text: String): ApiResult<SendResponse>
+
+    /** The same, with the model he picked in the message box. A gateway that does not know models sends it plainly. */
+    suspend fun send(session: Session, channelId: String, text: String, pick: SendPick): ApiResult<SendResponse> = send(session, channelId, text)
     suspend fun createChannel(session: Session, name: String, agent: String?): ApiResult<ChannelCreated>
     suspend fun markRead(session: Session, channelId: String, through: Long): ApiResult<Unit>
     suspend fun teammates(session: Session): ApiResult<List<AgentDto>>
@@ -53,7 +56,7 @@ class SpectraApi(
     private val http: OkHttpClient,
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : SpectraGateway, NoticeGateway, WorkGateway, TeamGateway, MemoryGateway, BriefGateway, VoiceGateway, ShareGateway, PhoneGateway,
-    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway, StudyGateway, PrimaryChannelGateway, TasteGateway, ModelUsageGateway, AlarmEventGateway, ChatsGateway {
+    ControlGateway, LibraryGateway, FeedGateway, ComputerGateway, RoutinesGateway, AgentGateway, CodeGateway, StudyGateway, PrimaryChannelGateway, TasteGateway, ModelUsageGateway, ModelPickGateway, ProviderUsageGateway, AlarmEventGateway, ChatsGateway {
     /** The live stream never times out on reads; the server sends a keep-alive every 25 seconds. */
     private val streamClient = http.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
 
@@ -100,8 +103,10 @@ class SpectraApi(
             afterId?.let { url.addQueryParameter("afterId", it.toString()) }
         }
 
-    override suspend fun send(session: Session, channelId: String, text: String): ApiResult<SendResponse> =
-        write(session, "POST", "/api/app/channels/$channelId/messages", json.encodeToString(SendRequest.serializer(), SendRequest(text)), SendResponse.serializer())
+    override suspend fun send(session: Session, channelId: String, text: String): ApiResult<SendResponse> = send(session, channelId, text, SendPick())
+
+    override suspend fun send(session: Session, channelId: String, text: String, pick: SendPick): ApiResult<SendResponse> =
+        write(session, "POST", "/api/app/channels/$channelId/messages", writer.encodeToString(SendRequest.serializer(), SendRequest(text, pick.model, pick.effort)), SendResponse.serializer())
 
     override suspend fun createChannel(session: Session, name: String, agent: String?): ApiResult<ChannelCreated> =
         write(
@@ -395,6 +400,15 @@ class SpectraApi(
 
     override suspend fun modelUsage(session: Session, days: Int): ApiResult<ModelUsageResponse> =
         read(session, "/api/app/model-usage?days=$days", ModelUsageResponse.serializer())
+
+    override suspend fun chatModels(session: Session): ApiResult<ChatModelsResponse> =
+        read(session, "/api/app/models", ChatModelsResponse.serializer())
+
+    override suspend fun providerUsage(session: Session, days: Int): ApiResult<ProviderUsageResponse> =
+        read(session, "/api/app/model-usage/providers?days=$days", ProviderUsageResponse.serializer())
+
+    override suspend fun requestLog(session: Session, provider: String, model: String): ApiResult<RequestLogResponse> =
+        read(session, "/api/app/model-usage/requests?provider=${java.net.URLEncoder.encode(provider, "UTF-8")}&model=${java.net.URLEncoder.encode(model, "UTF-8")}", RequestLogResponse.serializer())
 
     override suspend fun primaryChannel(session: Session): ApiResult<PrimaryChannelResponse> =
         read(session, "/api/app/primary-channel", PrimaryChannelResponse.serializer())

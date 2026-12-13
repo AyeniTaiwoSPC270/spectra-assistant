@@ -41,6 +41,12 @@ interface UiGraph {
     val primaryChannelFactory: ViewModelProvider.Factory
     val tasteFactory: ViewModelProvider.Factory
     val modelUsageFactory: ViewModelProvider.Factory
+
+    /** The model chosen in the message box, and the list to choose from. */
+    val modelPickFactory: ViewModelProvider.Factory
+
+    /** Usage per provider, with quotas and each model's requests. */
+    val providerUsageFactory: ViewModelProvider.Factory
     val agentFactory: ViewModelProvider.Factory
     val feedFactory: ViewModelProvider.Factory
     val libraryFactory: ViewModelProvider.Factory

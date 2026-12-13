@@ -59,7 +59,7 @@ data class MessageDto(val id: Long, val role: String, val agent: String? = null,
 data class MessagesResponse(val items: List<MessageDto>, val hasMore: Boolean = false)
 
 @Serializable
-data class SendRequest(val text: String)
+data class SendRequest(val text: String, val model: String? = null, val effort: String? = null)
 
 @Serializable
 data class SendResponse(val accepted: Boolean = true, val messageId: Long? = null)

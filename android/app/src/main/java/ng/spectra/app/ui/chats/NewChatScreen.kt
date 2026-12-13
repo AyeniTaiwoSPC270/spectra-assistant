@@ -32,6 +32,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ng.spectra.app.ui.characters.CharState
+import ng.spectra.app.ui.chat.ModelChip
+import ng.spectra.app.ui.chat.ModelPickActions
+import ng.spectra.app.ui.chat.ModelPicker
+import ng.spectra.app.ui.chat.ModelPickUi
 import ng.spectra.app.ui.characters.Spectre
 import ng.spectra.app.ui.components.SText
 import ng.spectra.app.ui.components.SpectraButton
@@ -57,6 +61,8 @@ fun NewChatScreen(
     onMenu: () -> Unit,
     onSend: (String) -> Unit,
     modifier: Modifier = Modifier,
+    modelPick: ModelPickUi? = null,
+    modelActions: ModelPickActions = ModelPickActions(),
 ) {
     val c = Spectra.colors
     var text by rememberSaveable { mutableStateOf("") }
@@ -125,9 +131,13 @@ fun NewChatScreen(
                     )
                     SpectraButton("Send", { onSend(text.trim()) }, enabled = text.isNotBlank() && !busy)
                 }
+                if (modelPick != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { ModelChip(modelPick, modelActions.onOpen) }
+                }
                 notice?.let { SText(it, Modifier.padding(top = 10.dp), style = Spectra.type.bodySmall, color = c.needs, textAlign = TextAlign.Center) }
             }
             Box(Modifier.navigationBarsPadding().size(12.dp))
         }
+        if (modelPick?.open == true) ModelPicker(modelPick, modelActions.onSelect, modelActions.onEffort, modelActions.onClose)
     }
 }

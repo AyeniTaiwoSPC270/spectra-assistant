@@ -103,19 +103,20 @@ private fun AccountPage(graph: UiGraph, host: MeHost) {
 
 @Composable
 private fun UsagePage(graph: UiGraph) {
-    val vm: ModelUsageViewModel = viewModel(factory = graph.modelUsageFactory)
+    val vm: ProviderUsageViewModel = viewModel(factory = graph.providerUsageFactory)
     val ui by vm.ui.collectAsStateWithLifecycle()
-    var days by remember { mutableIntStateOf(30) }
+    var days by remember { mutableIntStateOf(7) }
     LaunchedEffect(days) { vm.load(days) }
     Section("Window") {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChip("Today", days == 1, { days = 1 })
             ChoiceChip("7 days", days == 7, { days = 7 })
             ChoiceChip("30 days", days == 30, { days = 30 })
         }
-        SText("Counts only: tokens in and out, and spend. No words from any chat are stored here.", style = Spectra.type.bodySmall, color = Spectra.colors.inkSoft)
+        SText("Every model she calls, including memory search and re-ranking. Counts only: no words from any chat are stored here.", style = Spectra.type.bodySmall, color = Spectra.colors.inkSoft)
     }
-    if (ui is ModelUsageUi.Ready) {
-        ModelUsageSection(ui)
+    if (ui.usage != null) {
+        ProviderUsageSection(ui, onToggle = vm::toggle)
     } else {
         Section("Model usage") { SText("Usage is not available right now.", style = Spectra.type.bodySmall, color = Spectra.colors.inkSoft) }
     }

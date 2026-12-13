@@ -53,9 +53,11 @@ class ChatRepository(
     private val pollMs: Long = 30_000,
     private val debounceMs: Long = 300,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The model he has picked in the message box, read when a message is sent. */
+    private val pick: () -> SendPick = { SendPick() },
 ) {
     fun open(session: Session, channelId: String, scope: CoroutineScope): ChatChannel =
-        ChatChannel(gateway, session, channelId, scope, pollMs, debounceMs, clock)
+        ChatChannel(gateway, session, channelId, scope, pollMs, debounceMs, clock, pick)
 }
 
 /**
@@ -71,6 +73,7 @@ class ChatChannel internal constructor(
     private val pollMs: Long,
     private val debounceMs: Long,
     private val clock: () -> Long,
+    private val pick: () -> SendPick = { SendPick() },
 ) {
     private val mutable = MutableStateFlow(ChatState())
     val state: StateFlow<ChatState> = mutable.asStateFlow()
@@ -119,7 +122,7 @@ class ChatChannel internal constructor(
     }
 
     private suspend fun deliver(message: ChatMessage) {
-        when (val result = gateway.send(session, channelId, message.text)) {
+        when (val result = gateway.send(session, channelId, message.text, pick())) {
             is ApiResult.Ok -> wake.trySend(Unit)
             is ApiResult.Failed -> {
                 if (result.kind == FailureKind.Unauthorized) return signOut()

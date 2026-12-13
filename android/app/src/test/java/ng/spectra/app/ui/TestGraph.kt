@@ -110,6 +110,13 @@ class TestGraph(
     override val tasteFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ng.spectra.app.ui.me.TasteViewModel(object : ng.spectra.app.data.TasteGateway {
         override suspend fun taste(session: ng.spectra.app.data.Session) = ng.spectra.app.data.ApiResult.Failed(ng.spectra.app.data.FailureKind.Server, "not in tests")
     }, sessions) } }
+    override val providerUsageFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ng.spectra.app.ui.me.ProviderUsageViewModel(object : ng.spectra.app.data.ProviderUsageGateway {
+        override suspend fun providerUsage(session: ng.spectra.app.data.Session, days: Int) = ng.spectra.app.data.ApiResult.Failed(ng.spectra.app.data.FailureKind.Server, "not in tests")
+        override suspend fun requestLog(session: ng.spectra.app.data.Session, provider: String, model: String) = ng.spectra.app.data.ApiResult.Failed(ng.spectra.app.data.FailureKind.Server, "not in tests")
+    }, sessions) } }
+    override val modelPickFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ng.spectra.app.ui.chat.ModelPickViewModel(ng.spectra.app.data.ModelPickStore(), object : ng.spectra.app.data.ModelPickGateway {
+        override suspend fun chatModels(session: ng.spectra.app.data.Session) = ng.spectra.app.data.ApiResult.Failed(ng.spectra.app.data.FailureKind.Server, "not in tests")
+    }, sessions) } }
     override val modelUsageFactory: ViewModelProvider.Factory = viewModelFactory { initializer { ng.spectra.app.ui.me.ModelUsageViewModel(object : ng.spectra.app.data.ModelUsageGateway {
         override suspend fun modelUsage(session: ng.spectra.app.data.Session, days: Int) = ng.spectra.app.data.ApiResult.Failed(ng.spectra.app.data.FailureKind.Server, "not in tests")
     }, sessions) } }
