@@ -7,6 +7,9 @@ package-lock.json
 *session
 session/
 test/
+# The standalone engine and its apps keep their tests next to the code.
+!/packages/engine/test/
+!/apps/*/test/
 database/
 temp/
 tmp/
