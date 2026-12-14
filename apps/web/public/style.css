@@ -40,3 +40,9 @@ nav button.on { border-color: var(--accent); }
 pre { white-space: pre-wrap; word-break: break-word; font: 12px/1.45 ui-monospace, monospace; margin: 0; }
 [hidden] { display: none !important; }
 @media (max-width: 800px) { main { grid-template-columns: 1fr; } aside { display: none; } }
+#previewBar { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+#previewUrl { font: 13px ui-monospace, monospace; overflow: hidden; text-overflow: ellipsis; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--soft); display: inline-block; }
+.dot.ready { background: var(--ok); } .dot.starting { background: var(--warn); } .dot.failed { background: #d33; }
+#previewFrame { width: 100%; height: calc(100% - 90px); min-height: 320px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+#previewLog { max-height: 40%; overflow: auto; margin-top: 8px; padding: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }

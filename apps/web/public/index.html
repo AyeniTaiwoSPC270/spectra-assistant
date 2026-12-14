@@ -41,7 +41,20 @@
       </nav>
       <div id="files" class="pane"><ul id="tree"></ul><pre id="viewer"></pre></div>
       <div id="diff" class="pane" hidden><pre id="diffText"></pre></div>
-      <div id="preview" class="pane" hidden><p class="muted">A live preview of what it builds is coming in the next step. For now, run the project yourself and open it in your browser.</p></div>
+      <div id="preview" class="pane" hidden>
+        <div id="previewBar">
+          <span id="previewDot" class="dot" title="idle"></span>
+          <span id="previewUrl" class="muted">no preview running</span>
+          <span class="grow"></span>
+          <button type="button" id="previewReload">Reload</button>
+          <button type="button" id="previewOpen">Open</button>
+          <button type="button" id="previewStop">Stop</button>
+          <button type="button" id="previewLogs">Logs</button>
+        </div>
+        <p id="previewMsg" class="muted">Ask for a web app and the preview appears here once it is running. A running preview only means the page answers, not that it is right.</p>
+        <iframe id="previewFrame" title="Preview of the project" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" hidden></iframe>
+        <pre id="previewLog" hidden></pre>
+      </div>
     </aside>
   </main>
   <script src="/app.js"></script>

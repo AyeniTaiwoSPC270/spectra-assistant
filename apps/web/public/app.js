@@ -117,11 +117,63 @@ function setRunning(on) {
   $("stop").hidden = !on;
 }
 
+// The preview is model-written code, so it is framed only at a local address and always in a sandboxed iframe.
+const LOCAL_URL = /^http:\/\/127\.0\.0\.1:\d+$/;
+let previewUrl = null;
+let logsOpen = false;
+
+async function refreshPreviewLog() {
+  if (!logsOpen) return;
+  const detail = await (await api("/api/preview")).json();
+  $("previewLog").textContent = detail.log.join("\n") || "no output yet";
+}
+
+function renderPreview(preview) {
+  const state = preview?.state ?? "idle";
+  const url = preview?.url && LOCAL_URL.test(preview.url) ? preview.url : null;
+  $("previewDot").className = `dot ${state}`;
+  $("previewDot").title = state;
+  $("previewUrl").textContent = url ?? "no preview running";
+  const frame = $("previewFrame");
+  if (state === "ready" && url) {
+    if (previewUrl !== url) frame.src = url;
+    previewUrl = url;
+    frame.hidden = false;
+    $("previewMsg").textContent = "Running: the page answers. That does not mean it is right.";
+  } else {
+    previewUrl = null;
+    frame.removeAttribute("src");
+    frame.hidden = true;
+    $("previewMsg").textContent =
+      state === "failed" ? `The preview failed: ${preview.reason || "unknown reason"}. Open Logs for the last output.`
+      : state === "starting" ? "Starting the preview…"
+      : state === "stopped" ? "The preview is stopped."
+      : "Ask for a web app and the preview appears here once it is running. A running preview only means the page answers, not that it is right.";
+    if (state === "failed") { logsOpen = true; $("previewLog").hidden = false; }
+  }
+  refreshPreviewLog();
+}
+
+$("previewReload").addEventListener("click", () => { if (previewUrl) $("previewFrame").src = previewUrl; });
+$("previewOpen").addEventListener("click", () => { if (previewUrl) window.open(previewUrl, "_blank", "noopener"); });
+$("previewStop").addEventListener("click", async () => { await post("/api/preview/stop"); });
+$("previewLogs").addEventListener("click", () => {
+  logsOpen = !logsOpen;
+  $("previewLog").hidden = !logsOpen;
+  refreshPreviewLog();
+});
+
 function listen() {
   const source = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
   source.onmessage = (message) => {
     const data = JSON.parse(message.data);
     if (data.type === "event") {
+      if (data.event.kind === "preview") {
+        const state = data.event.resultCode;
+        renderPreview({ state, url: data.event.args?.url, reason: data.event.args?.reason });
+        if (state === "ready") { showTab("preview"); add("note", `preview running at ${data.event.args?.url}`); }
+        return;
+      }
       const line = describe(data.event);
       if (line) add("tool", line);
     } else if (data.type === "text") {
@@ -156,12 +208,11 @@ $("input").addEventListener("keydown", (event) => {
 });
 $("stop").addEventListener("click", () => post("/api/stop"));
 $("mode").addEventListener("change", (event) => post("/api/mode", { mode: event.target.value }));
-document.querySelectorAll("nav button").forEach((b) =>
-  b.addEventListener("click", () => {
-    document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x === b));
-    for (const id of ["files", "diff", "preview"]) $(id).hidden = id !== b.dataset.tab;
-  }),
-);
+function showTab(name) {
+  document.querySelectorAll("nav button").forEach((x) => x.classList.toggle("on", x.dataset.tab === name));
+  for (const id of ["files", "diff", "preview"]) $(id).hidden = id !== name;
+}
+document.querySelectorAll("nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 
 (async () => {
   const state = await (await api("/api/state")).json();
@@ -170,6 +221,7 @@ document.querySelectorAll("nav button").forEach((b) =>
   $("mode").value = state.mode;
   if (state.prompt) showPrompt(state.prompt);
   setRunning(state.running);
+  renderPreview(state.preview);
   listen();
   refreshSide();
 })();
