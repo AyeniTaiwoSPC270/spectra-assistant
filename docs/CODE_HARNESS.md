@@ -87,7 +87,7 @@ passing test or build followed. It is never worded as success.
 node bin/spectra-code.js demo --server https://host --token <paired token> --print "fix the add test"
 ```
 
-`SPECTRA_CODE_SERVER` and `SPECTRA_CODE_TOKEN` work instead of the flags. The argument is the
+`SPECTRA_CODE_SERVER` and `SPECTRA_CODE_TOKEN` can stand in for `--server` and `--token`, but only when you also pass `--legacy` (or `--server`); on their own they no longer switch the launcher to this mode. The argument is the
 repository's folder name on the server. In this mode the CLI opens no database and needs no model
 route of its own: it starts the session, prints events as they happen, asks `[y/N]` for each approval
 and reports how the session ended. Without `--server` it runs locally exactly as before.

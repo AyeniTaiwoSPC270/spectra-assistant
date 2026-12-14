@@ -1,10 +1,12 @@
 #!/usr/bin/env node
-// With --server, --legacy or SPECTRA_CODE_SERVER the old Spectra-server-bound script runs; everything else
-// is the standalone tool, which needs no server and keeps its own sessions in ~/.spectra-code.
-const argv = process.argv.slice(2);
-const wantsServerScript = argv.includes("--server") || argv.includes("--legacy") || Boolean(process.env.SPECTRA_CODE_SERVER);
+// With --server or --legacy the old Spectra-server-bound script runs; everything else is the standalone
+// tool, which needs no server and keeps its own sessions in ~/.spectra-code. A SPECTRA_CODE_SERVER setting
+// alone does not switch scripts (it only supplies the URL once --legacy is given).
+import { wantsLegacy } from "../apps/cli/dispatch.js";
 
-if (wantsServerScript) {
+const argv = process.argv.slice(2);
+
+if (wantsLegacy(argv)) {
   await import("./spectra-code-server.js");
 } else {
   const { main } = await import("../apps/cli/main.js");
