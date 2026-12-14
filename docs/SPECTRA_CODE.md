@@ -19,7 +19,11 @@ node bin/spectra-code.js --yolo           # build without the questions
 
 You can pass a folder as the last argument. With `npm link` the command is just `spectra-code`.
 
-The first run asks for a provider, a model and a key. `/setup` changes them later.
+The first run asks for a provider, a model and a key. `/setup` changes them later. The model question wants a model name (for example `claude-haiku-5-5`), not the key; a key typed there is refused.
+
+The folder must already exist. Only `--legacy` or `--server` starts the old server-bound script; a leftover `SPECTRA_CODE_SERVER` setting does not.
+
+**Windows:** commands run through Git Bash. Install Git for Windows; the tool finds `bash.exe` in its usual folders even when it is not on your PATH (or set `SPECTRA_SHELL_BIN` to a `bash.exe`). Without it no command can run, so nothing can be marked verified.
 
 ## Models: bring your own key
 
