@@ -70,7 +70,7 @@ test("a stranger nobody has allowed cannot make her write to anyone", async () =
   const { sent } = await guestTurn({ allowed: false, args: { text: "You owe me money", person: VICTIM } });
   assert.equal(reached(sent, VICTIM), false, "a stranger's draft turn sent a real message");
   // The only thing that leaves is the report to her own line.
-  for (const { to } of sent) assert.ok(String(to).startsWith("2349135302482"), `unexpected send to ${to}`);
+  for (const { to } of sent) assert.ok(/^(2349135302482|2348029061967)/.test(String(to)), `unexpected send to ${to}`);
 });
 
 test("an allowed guest cannot make her write to a number nobody has on record", async () => {

@@ -785,9 +785,9 @@ test("a stranger's first private message is reported to him and never answered d
       }),
       true,
     );
-    // Nothing went to the stranger; the report went to her own line, which is his.
+    // Nothing went to the stranger; the report went to his own number, not her self-chat.
     assert.equal(sent.length, 1);
-    assert.equal(sent[0].to, "2349135302482@s.whatsapp.net");
+    assert.equal(sent[0].to, "2348029061967@s.whatsapp.net");
     assert.match(sent[0].content.text, /A stranger wrote to my line/);
     assert.match(sent[0].content.text, /allow 1/);
     assert.equal(pendingGuestRequests(db).length, 1);
