@@ -67,3 +67,14 @@ test("a boolean flag does not swallow the folder that follows it", async () => {
   assert.equal(code, 0);
   assert.match(text, /hello from the model/);
 });
+
+test("/preview with nothing running says so, and /preview stop is harmless", async () => {
+  const { text } = await run({ argv: [], lines: ["/preview", "/preview stop", "/quit"] });
+  assert.match(text, /no preview/i);
+  assert.match(text, /nothing to stop/i);
+});
+
+test("/help lists /preview", async () => {
+  const { text } = await run({ argv: [], lines: ["/help", "/quit"] });
+  assert.ok(text.includes("/preview"));
+});

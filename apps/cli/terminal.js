@@ -23,6 +23,11 @@ export function formatEvent(event) {
     }
     return null;
   }
+  if (event.kind === "preview") {
+    if (event.resultCode === "ready") return `· preview ready: ${event.args?.url ?? ""}`;
+    if (event.resultCode === "failed") return `· preview failed: ${event.args?.reason ?? "unknown reason"}`;
+    return null;
+  }
   return null;
 }
 

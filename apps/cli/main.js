@@ -9,6 +9,7 @@ const HELP = [
   "/plan            switch to plan mode: it will propose before it changes anything",
   "/undo            put the files back as they were before the last turn (needs a git repo with a commit)",
   "/diff            show what changed in git",
+  "/preview         show the running preview and its recent output; /preview stop stops it",
   "/model           show the model; /model <name> to change it for this session",
   "/resume          list recent sessions for this folder",
   "/setup           change provider, model or key",
@@ -157,6 +158,20 @@ export async function main(argv, { input = process.stdin, output = process.stdou
       continue;
     }
     if (text === "/diff") { say(driver.diffStat() || "no changes (git diff is empty or this is not a git repository)"); continue; }
+    if (text === "/preview" || text === "/preview stop") {
+      const preview = driver.preview;
+      const shot = preview.snapshot();
+      if (text === "/preview stop") {
+        if (shot.state === "ready" || shot.state === "starting" || shot.state === "failed") {
+          preview.stop();
+          say("preview stopped");
+        } else say("nothing to stop");
+        continue;
+      }
+      if (shot.state === "idle" || shot.state === "stopped") say("no preview is running. Ask for a web app, or have it start one.");
+      else say([`preview ${shot.state}${shot.url ? `: ${shot.url}` : ""}${shot.reason ? ` (${shot.reason})` : ""}`, ...preview.logTail(20)].join("\n"));
+      continue;
+    }
     if (text === "/undo") {
       const undone = driver.undo();
       say(undone.ok ? `put ${undone.files} files back${undone.removed?.length ? `, removed ${undone.removed.length} new ones` : ""}` : `${undone.message || "could not undo"} (undo needs a git repository with at least one commit)`);

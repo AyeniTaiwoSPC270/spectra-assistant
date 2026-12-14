@@ -53,3 +53,10 @@ test("abortPrompt answers a waiting prompt with null", async () => {
   assert.equal(await waiting, null);
   terminal.close();
 });
+
+test("preview events print the address when ready and the reason when failed, and nothing else", () => {
+  assert.equal(formatEvent({ kind: "preview", resultCode: "ready", args: { url: "http://127.0.0.1:5173" } }), "· preview ready: http://127.0.0.1:5173");
+  assert.equal(formatEvent({ kind: "preview", resultCode: "failed", args: { reason: "Nothing answered" } }), "· preview failed: Nothing answered");
+  assert.equal(formatEvent({ kind: "preview", resultCode: "starting", args: { url: "http://127.0.0.1:5173" } }), null);
+  assert.equal(formatEvent({ kind: "preview", resultCode: "stopped", args: {} }), null);
+});
