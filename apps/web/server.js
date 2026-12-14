@@ -132,7 +132,12 @@ export async function startWebServer({ root, driverFactory, port = 0, token = ra
 
     try {
       if (req.method === "GET" && url.pathname === "/api/state")
-        return send(res, 200, { root, mode: driver.mode, label: driver.label ?? "", running, history: history.slice(-200), prompt: currentPrompt() });
+        return send(res, 200, { root, mode: driver.mode, label: driver.label ?? "", running, history: history.slice(-200), prompt: currentPrompt(), preview: driver.preview?.snapshot() ?? null });
+
+      if (req.method === "GET" && url.pathname === "/api/preview") {
+        const shot = driver.preview?.snapshot() ?? { state: "idle", url: null, kind: null, reason: "" };
+        return send(res, 200, { ...shot, log: driver.preview?.logTail(200) ?? [] });
+      }
 
       if (req.method === "GET" && url.pathname === "/api/events") {
         res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive" });
@@ -188,6 +193,10 @@ export async function startWebServer({ root, driverFactory, port = 0, token = ra
             prompt.resolve(prompt.type === "approval" ? false : prompt.type === "plan" ? { decision: "cancel" } : null);
             closePrompt(prompt.id);
           }
+          return send(res, 200, { ok: true });
+        }
+        if (url.pathname === "/api/preview/stop") {
+          driver.preview?.stop();
           return send(res, 200, { ok: true });
         }
         if (url.pathname === "/api/mode") {

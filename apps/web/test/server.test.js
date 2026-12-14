@@ -22,6 +22,12 @@ function fakeDriver(front, calls) {
     stop() { calls.push("stop"); },
     setMode(mode) { this.mode = mode; calls.push(`mode:${mode}`); },
     diffStat: () => " a.js | 1 +",
+    preview: {
+      state: { state: "ready", url: "http://127.0.0.1:5173", kind: "dev-script", reason: "" },
+      snapshot() { return this.state; },
+      logTail: () => ["ready in 300 ms"],
+      stop() { calls.push("preview-stop"); this.state = { state: "stopped", url: null, kind: null, reason: "" }; return { ok: true }; },
+    },
     close() {},
   };
 }
@@ -176,6 +182,54 @@ test("the event stream also accepts the token in the query, because a browser Ev
     await response.body.cancel();
     assert.equal((await fetch(`${t.server.url}/api/events?token=nope`)).status, 403);
     assert.equal((await fetch(`${t.server.url}/api/state?token=${t.server.token}`)).status, 403);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("state carries the preview, and /api/preview returns it with the log", async () => {
+  const t = await boot();
+  try {
+    const state = await (await t.call("/api/state")).json();
+    assert.equal(state.preview.state, "ready");
+    assert.equal(state.preview.url, "http://127.0.0.1:5173");
+    const detail = await (await t.call("/api/preview")).json();
+    assert.deepEqual(detail.log, ["ready in 300 ms"]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("POST /api/preview/stop stops it, and needs the token", async () => {
+  const t = await boot();
+  try {
+    assert.deepEqual(await (await t.call("/api/preview/stop", { method: "POST", body: {} })).json(), { ok: true });
+    assert.ok(t.calls.includes("preview-stop"));
+    const noToken = await fetch(`${t.server.url}/api/preview/stop`, { method: "POST" });
+    assert.equal(noToken.status, 403);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+test("preview events pass through the event stream like any other event", async () => {
+  const t = await boot();
+  try {
+    const seen = new Promise((resolve) => {
+      const req = http.get({ host: "127.0.0.1", port: t.server.port, path: `/api/events?token=${t.server.token}` }, (res) => {
+        let text = "";
+        res.on("data", (chunk) => {
+          text += chunk;
+          if (text.includes('"kind":"preview"')) {
+            req.destroy();
+            resolve(text);
+          }
+        });
+      });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    t.front().onEvent({ sessionId: 1, seq: 9, kind: "preview", resultCode: "ready", args: { url: "http://127.0.0.1:5173" } });
+    assert.match(await seen, /"resultCode":"ready"/);
   } finally {
     await t.cleanup();
   }
