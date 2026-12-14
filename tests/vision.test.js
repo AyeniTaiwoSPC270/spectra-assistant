@@ -98,3 +98,23 @@ test("too big, empty and unreadable each fail with their own name", async () => 
     return true;
   });
 });
+
+test("when every vision model is rate limited she waits a moment and tries the chain again", async () => {
+  let calls = 0;
+  const fetchImpl = async (url, init) => {
+    calls += 1;
+    // The first pass (two models) is refused; the second pass gets through.
+    if (calls <= 2) return { ok: false, status: 429, async json() { return {}; }, async text() { return ""; } };
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { model: JSON.parse(init.body).model, choices: [{ message: { content: "A printed table of names." } }] };
+      },
+    };
+  };
+  const vision = createVision({ env: ENV, fetchImpl, retryWaitMs: 1 });
+  const result = await vision.describe(Buffer.from("jpeg-bytes"), { mimetype: "image/jpeg" });
+  assert.equal(result.text, "A printed table of names.");
+  assert.equal(calls, 3);
+});
