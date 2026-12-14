@@ -1,3 +1,4 @@
+import { statSync } from "node:fs";
 import path from "node:path";
 import { MODES, createDriver, createFileAudit, createModel, defaultHome, isConfigured, loadConfig, openStore } from "../../packages/engine/src/index.js";
 import { createTerminal } from "./terminal.js";
@@ -39,11 +40,31 @@ function parseArgs(argv) {
   return { options, target: args.find((arg) => !arg.startsWith("--")) ?? null };
 }
 
+/** Why a folder argument cannot be used, in words, or null when it is fine. */
+function folderProblem(target) {
+  if (/[\r\n\t]/.test(target))
+    return "That folder path has a line break or tab in it (it probably wrapped when it was copied). Type it on one line, or cd into the folder and run this without a path.";
+  let info;
+  try {
+    info = statSync(path.resolve(target));
+  } catch {
+    return `That folder does not exist: ${target}\nCreate it first (for example: mkdir "<folder>"), or cd into an existing folder and run this without a path.`;
+  }
+  return info.isDirectory() ? null : `That is not a folder: ${target}`;
+}
+
 export async function main(argv, { input = process.stdin, output = process.stdout, env = process.env, home = defaultHome(env), cwd = process.cwd(), createModelImpl = createModel } = {}) {
   const { options, target } = parseArgs(argv);
   const root = path.resolve(target ?? cwd);
   const terminal = createTerminal({ input, output });
   const say = (text) => terminal.write(text);
+
+  const problem = target === null ? null : folderProblem(target);
+  if (problem) {
+    say(problem);
+    terminal.close();
+    return 1;
+  }
 
   let config = loadConfig({ home, env });
   if (typeof options.model === "string") config = { ...config, model: options.model };

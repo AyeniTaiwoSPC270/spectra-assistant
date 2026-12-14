@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -77,4 +77,31 @@ test("/preview with nothing running says so, and /preview stop is harmless", asy
 test("/help lists /preview", async () => {
   const { text } = await run({ argv: [], lines: ["/help", "/quit"] });
   assert.ok(text.includes("/preview"));
+});
+
+test("a folder that does not exist is said so plainly, not as a raw mkdir error", async () => {
+  const missing = path.join(os.tmpdir(), `spectra-code-no-such-folder-${process.pid}-${Date.now()}`);
+  const { code, text } = await run({ argv: [missing] });
+  assert.equal(code, 1);
+  assert.match(text, /does not exist/i);
+  assert.match(text, /mkdir|create/i);
+  assert.ok(!/ENOENT/.test(text));
+});
+
+test("a folder path with a line break in it is explained (it wrapped when copied)", async () => {
+  const { code, text } = await run({ argv: ["C:\Users\me\n  Desktop\try"] });
+  assert.equal(code, 1);
+  assert.match(text, /line break/i);
+});
+
+test("a path that is a file, not a folder, is refused plainly", async () => {
+  const file = path.join(os.tmpdir(), `spectra-code-a-file-${process.pid}.txt`);
+  writeFileSync(file, "x");
+  try {
+    const { code, text } = await run({ argv: [file] });
+    assert.equal(code, 1);
+    assert.match(text, /not a folder/i);
+  } finally {
+    rmSync(file, { force: true });
+  }
 });
