@@ -233,6 +233,8 @@ test("status reports the http status of the running preview", async () => {
     const manager = createPreviewManager({ root: p.dir, ...f.options });
     await manager.start();
     const status = await manager.status();
+    // The loop logs a result without ok:true as a failure, so a successful look must say ok.
+    assert.equal(status.ok, true);
     assert.equal(status.running, true);
     assert.equal(status.httpStatus, 500);
     assert.equal(status.url, "http://127.0.0.1:5555");

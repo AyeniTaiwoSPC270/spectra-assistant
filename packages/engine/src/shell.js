@@ -17,8 +17,27 @@ const MAX_MODEL_CHARS = 8000;
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TIMEOUT_MS = 600_000;
 const APPROVAL_TTL_MS = 30 * 60_000;
-// bash everywhere it is bash; on Windows the Git Bash one that is on PATH.
-const SHELL_BIN = process.env.SPECTRA_SHELL_BIN || (process.platform === "win32" ? "bash" : "/bin/bash");
+/**
+ * Which bash runs commands: SPECTRA_SHELL_BIN if set, /bin/bash on Linux and Mac, and on Windows the Git Bash
+ * in its usual install folders (a normal PowerShell rarely has it on PATH), else whatever `bash` is on PATH.
+ */
+export function defaultShellBin(env = process.env, platform = process.platform, exists = existsSync) {
+  if (env.SPECTRA_SHELL_BIN) return env.SPECTRA_SHELL_BIN;
+  if (platform !== "win32") return "/bin/bash";
+  const roots = [env.ProgramFiles, env["ProgramFiles(x86)"], env.LOCALAPPDATA && `${env.LOCALAPPDATA}\\Programs`].filter(Boolean);
+  for (const root of roots) {
+    const candidate = `${root}\\Git\\bin\\bash.exe`;
+    if (exists(candidate)) return candidate;
+  }
+  return "bash";
+}
+
+/** A command that could not even start, said so that a missing Git Bash on Windows points at its fix. */
+export function spawnFailureMessage(error, platform = process.platform) {
+  if (error?.code === "ENOENT" && platform === "win32")
+    return "That command could not start because bash was not found. Install Git for Windows (it includes Git Bash), or set SPECTRA_SHELL_BIN to the full path of a bash.exe.";
+  return `That command could not start: ${error?.message ?? error}`;
+}
 
 // Never, whatever he says: these can take the host or the whole project with them.
 const NEVER = [
@@ -130,8 +149,8 @@ const CHILD_ENV_KEYS = [
  * workspace and nothing else (OPERATIONS.md, "Shell user"). -n means a missing sudo rule
  * fails the command instead of waiting for a password.
  */
-export function shellInvocation(command, env = process.env, platform = process.platform, keep = []) {
-  const bin = env.SPECTRA_SHELL_BIN || SHELL_BIN;
+export function shellInvocation(command, env = process.env, platform = process.platform, keep = [], exists = existsSync) {
+  const bin = defaultShellBin(env, platform, exists);
   const user = String(env.SPECTRA_SHELL_USER || "").trim();
   if (user && /^[a-z_][a-z0-9_-]{0,31}$/.test(user) && platform !== "win32")
     return {
@@ -231,7 +250,7 @@ export function createShellTools({ env = process.env, db = null, now = Date.now 
           detached: true,
         });
       } catch (error) {
-        resolve({ ok: false, code: "SPAWN_FAILED", message: `That command could not start: ${error.message}` });
+        resolve({ ok: false, code: "SPAWN_FAILED", message: spawnFailureMessage(error) });
         return;
       }
       let stdout = "";
@@ -253,7 +272,7 @@ export function createShellTools({ env = process.env, db = null, now = Date.now 
       });
       child.on("error", (error) => {
         clearTimeout(timer);
-        resolve({ ok: false, code: "SPAWN_FAILED", message: `That command could not start: ${error.message}` });
+        resolve({ ok: false, code: "SPAWN_FAILED", message: spawnFailureMessage(error) });
       });
       child.on("close", (code, signal) => {
         clearTimeout(timer);

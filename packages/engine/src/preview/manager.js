@@ -194,6 +194,8 @@ export function createPreviewManager({
     const mine = current;
     const running = Boolean(mine && !mine.exited);
     return {
+      // Looking worked even when nothing is running; the loop logs a result without ok:true as a failure.
+      ok: true,
       running,
       ready: snap.state === "ready" && running,
       url: mine?.url ?? null,
