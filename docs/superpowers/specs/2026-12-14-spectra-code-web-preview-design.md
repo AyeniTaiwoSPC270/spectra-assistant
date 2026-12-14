@@ -1,6 +1,6 @@
 # Spectra Code: web preview (sub-project 2 of 6)
 
-Date: 2026-12-14. Status: design approved in conversation, spec awaiting owner review.
+Date: 2026-12-14. Status: built on branch `feat/spectra-code-preview` (plan: `plans/2026-12-14-spectra-code-web-preview.md`); the live test with a real model is still the owner's to do.
 
 Builds on `2026-12-13-spectra-code-chat-to-build-design.md` (sub-project 1, merged and deployed as `6093d1e`). The order of the six sub-projects is unchanged: 1 chat-to-build core (done), **2 web preview (this spec)**, 3 scripts/APIs/bots, 4 Android builds, 5 phone remote, 6 ship it.
 
@@ -85,7 +85,9 @@ New engine module `packages/engine/src/preview/manager.js` with a helper `previe
 
 A proxy, anything that reads browser-side errors, backends and bots (sub-project 3), Android (4), the phone remote (5), opening a browser automatically, and more than one preview per session.
 
-## Open items to settle in the plan, not here
+## Open items, as settled in the plan
 
-- Exact detection of other frameworks' port flags beyond Vite and Next (the environment fallback covers the rest; the plan decides whether a third explicit case is worth adding).
-- How the iframe sandbox attribute is tuned once a real Vite app has been seen running in it.
+- Other frameworks' port flags: only Vite and Next get explicit flags; everything else gets `HOST` and `PORT` in the environment. No third case was added.
+- The iframe sandbox attribute (`allow-scripts allow-same-origin allow-forms allow-popups`) is still to be tuned once a real Vite app has been seen running in it (the owner's live test).
+- Refinement: a project that declares dependencies but has no `node_modules` is refused before starting (`DEPS_MISSING`) instead of starting and showing the log.
+- Observed on the owner's Windows machine: `npm` alone takes about 11 seconds to start, so the 30-second readiness limit leaves less room than expected for a slow first start. Watch this in the live test.

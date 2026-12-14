@@ -59,13 +59,26 @@ Always refused, in every mode: writes into `.git`, `node_modules` and `.spectra`
 
 ## Terminal commands
 
-`/help` `/mode [name]` `/plan` `/undo` `/diff` `/model [name]` `/resume` `/setup` `/quit`. Ctrl-C stops the current turn; press it twice to leave.
+`/help` `/mode [name]` `/plan` `/undo` `/diff` `/preview [stop]` `/model [name]` `/resume` `/setup` `/quit`. Ctrl-C stops the current turn; press it twice to leave.
 
 `/undo` puts the files back as they were before the last turn. It needs a git repository with at least one commit.
 
 ## The browser window
 
-`--ui` serves a page on `127.0.0.1` only, with a random token in its address so no other web page can drive it. It shows the chat (with the question, plan and approval cards), a file list and viewer, a diff, and a mode picker. The Preview tab is a placeholder.
+`--ui` serves a page on `127.0.0.1` only, with a random token in its address so no other web page can drive it. It shows the chat (with the question, plan and approval cards), a file list and viewer, a diff, and a mode picker, and a Preview tab (see below).
+
+## Preview
+
+For a web project, the agent can start a preview so you can see what it built.
+
+- **What it runs.** If `package.json` has a `dev` script, it runs `npm run dev` on a free port on this computer. If there is no such script but there is an `index.html`, it serves that folder with a small built-in server. The agent never chooses the command or the port.
+- **It asks first.** In "Ask first" and "Edits allowed" modes you are asked before a preview starts ("Always this session" makes that one click). In Auto it just starts. Plan-only mode refuses it. Looking at the preview's status and stopping it never ask.
+- **It never installs anything.** If the project's dependencies are missing, it says so and the agent runs the install command (which does ask) first.
+- **Local only.** The preview listens on `127.0.0.1`. The Preview tab shows it in a sandboxed frame, with Reload, Open (in a new tab), Stop and Logs.
+- **In the terminal** it prints `· preview ready: http://127.0.0.1:…`. `/preview` shows its state and last output; `/preview stop` stops it. It does not open a browser for you.
+- **Stopping.** A preview stops when you press Stop, when the session ends, on Ctrl-C and when the program exits. The whole process tree is stopped, not only the first process.
+
+What the preview does not tell you: "running" means the page answered, not that it is right. The agent sees dev-server output (compile errors) and the page's HTTP status, but not errors that happen only inside the browser, so a blank page caused by a script error in the page can look fine to it. "Verified" still means only that a build or test command passed after the last change.
 
 ## What it stores, and where
 
@@ -76,7 +89,7 @@ Always refused, in every mode: writes into `.git`, `node_modules` and `.spectra`
 
 ## Limits, stated plainly
 
-- No live preview yet. Run what it builds yourself.
+- The preview covers projects with a `dev` script and plain HTML folders only, one preview per session. Backends, bots and Android apps are not previewed yet. It cannot see errors that only appear in the browser.
 - The cost cap does not apply to your own key (the tool cannot price the calls). The step cap (120 by default) and the time cap (30 minutes) do.
 - Language servers, hooks and MCP are off in this tool.
 - It can be wrong. Read the diff before you rely on anything it wrote.

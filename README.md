@@ -169,7 +169,7 @@ Spectra is a **solo, vibe-coded, work-in-progress project** that is used every d
 
 - ✅ **Solid and in daily use:** chat on WhatsApp and Telegram, memory, reminders, documents, pictures, slides, groups, web research, long jobs, the coding harness.
 - 🧪 **Built and tested, not yet proven on real hardware:** must-wake-me alarm escalation, phone control, the Windows PC helper, the Take-control viewer, Fish voice on WhatsApp's voice-note format.
-- 🧪 **Spectra Code (the standalone build tool):** tested end to end with a scripted model, not yet used for a real build with a live model. It has no live preview yet.
+- 🧪 **Spectra Code (the standalone build tool):** tested end to end with a scripted model, not yet used for a real build with a live model. It can start a local preview of a web project and show it in its window, but that preview has only been tested with a scripted model and fake and real test servers, not viewed with a real build; "running" means the page answers, not that it is right.
 - 🧰 **Needs helper programs on the server:** media conversion (ffmpeg), scans and OCR (Tesseract), Office to PDF (LibreOffice), link downloads (yt-dlp).
 - 🚧 **Not built:** a wake word, a refined brand mark for Spectra herself, and learning your taste from a folder of references.
 - ⚠️ **Free models are free for a reason.** They run out, get slow, and sometimes answer with nothing. Spectra falls back and tells you; pay for a route if you need her reliable.
