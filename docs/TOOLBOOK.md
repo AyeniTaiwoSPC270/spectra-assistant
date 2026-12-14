@@ -2,7 +2,7 @@
 
 **Everything she can do, every way to ask for it, and every way it can fail.**
 
-Version 1.1.1 · Reference edition, 27 November 2026
+Version 1.2.0 · Reference edition, 14 December 2026
 
 ---
 
@@ -20,33 +20,161 @@ Every entry follows the same shape:
 - **Can fail when** — the concrete conditions, the internal code, and the message you will see.
 - **Notes** — permissions, side effects, and things that surprise people.
 
-Three surfaces are documented here, and they behave differently:
+Three kinds of thing are documented here, and they behave differently. Read **Part 0** first for what she is and which door does what:
 
 1. **Spectra tools** — she calls these herself while talking to you. You never type their names.
 2. **Direct commands** — deterministic commands that skip the model entirely. On WhatsApp they are `.spectra <command>` in your self-chat; on Telegram they are `/<command>`.
 3. **WhatsApp commands** — the 72 Specs bot commands, typed with the bot prefix (`!` or `.`), for groups and chat administration.
 
-**Totals:** 117 Spectra tools · 24 direct commands · 72 WhatsApp commands.
+**Totals:** 182 Spectra tools (plus 19 that appear only in coding sessions) · 37 direct commands · 84 WhatsApp bot commands · 4 surfaces (WhatsApp, Telegram, the app, the web console).
+
+---
+
+## Part 0 — What Spectra is
+
+Spectra is one personal assistant that you can reach in four places: **WhatsApp**, **Telegram**, **the Android app**, and **the web console**. All four are doors into the same assistant. She has one brain, one memory, one set of tools and one set of rules, so something you tell her in one place is known in the others.
+
+### Her parts
+
+| Part | What it is | Why it matters to you |
+| --- | --- | --- |
+| **The brain** | The code that reads your message, decides what is needed, calls tools and writes the reply. | This is "Spectra". Everything below is a part she uses. |
+| **The models** | The language models the brain asks to think. A chat model does the talking; other tasks (check-ins, summaries, goal steps, planning) have their own chains, each with fallbacks. | If the chat model is down she cannot answer, which is why the fallback chain matters. `/model` shows and changes it. |
+| **Memory** | A database of short facts about you, your goals, your reminders and your conversations. | She uses it without being asked. `memory_stats` says how much she holds. |
+| **Mellow (the Specs bot)** | The WhatsApp layer under her: the connection to WhatsApp, the 84 classic bot commands (`.sticker`, `.kick`, `.play`…), and group administration. | She talks to WhatsApp **through** Mellow. She can also run Mellow's commands for you with the `mellow_command` tool. |
+| **The server** | One Linux machine that runs all of this, around the clock. | If it is off she is off. It also holds her files, her browser and her shell. |
+| **Her WhatsApp account** | A separate WhatsApp number she is logged in as (named "spectra bot"). It is **not** your number. | Her status, her channels and her profile picture belong to that account. You are an *owner* of her, not the same person. |
+| **Your phone (the app)** | The Android app, paired to the server over Tailscale. | It is her hands on your phone: alarms, calendar, contacts, notifications, drafting texts. |
+| **Your PC helper** | A small program on your Windows PC. | Lets her open apps and type, inside a session you can see and stop. |
+| **Outside services** | Search, weather, football, Todoist, Notion, Gmail, Google Calendar, Apify, text-to-speech and others, reached with keys. | A tool that needs a key fails with a "not configured" code until the key is set. |
+
+### One assistant, four doors
+
+| | WhatsApp | Telegram | The app | The web console |
+| --- | --- | --- | --- | --- |
+| **What it is** | Her WhatsApp account's self-chat, plus your own number messaging her | A private chat with the bot "Spectra Bot" | The Android app: chat channels, task cards, Ideas, Library, Me | The dashboard in a browser |
+| **Who can use it** | You. Other people reach her only in groups she is switched on in, or as strangers waiting for your approval | You only | You only (paired phone) | You only (passphrase) |
+| **Chat** | Yes | Yes | Yes (a `#general` channel and one per teammate; incognito chats that are not remembered) | Yes |
+| **Voice notes in** | Yes | Yes | Yes (dictation) | No |
+| **Voice notes out** | Yes | Yes | Yes (spoken replies) | Yes (it can play her reply aloud) |
+| **Pictures and files in** | Yes | Yes | Yes, and the share sheet | No |
+| **Pictures and files out** | Yes | Yes | Yes (as cards, kept 14 days) | As downloads |
+| **Direct commands** | `.spectra <command>`, plus `/model`, `/code`, `/usage` typed straight | `/command` | Ask in words | Only `/model` and `/code` in the chat |
+| **Approvals ("yes 12")** | Yes | Yes | Approval cards | Approvals page |
+| **Mellow commands** | Fully | Run through her, text answers only | Run through her, text answers only | Run through her, text answers only |
+| **WhatsApp-only tools** (status, channels, stickers, reactions on WhatsApp, profile picture) | Yes | No (`NOT_HERE`) | No | No |
+| **Her unprompted messages** | To your own number | When Telegram is the chosen channel | As notices in the app when the app is pinned | Not delivered here |
+
+What stays the same on every door: the same memory, the same tools, the same approvals, the same hard limits. What changes is *how you reach her*, *what can be delivered back* (a WhatsApp sticker cannot be delivered to Telegram), and *which actions only make sense in one place* (a WhatsApp group command needs the group).
+
+**Which door she uses to reach you.** The order is: the channel you pinned as primary, otherwise the one you wrote from last. When a channel is down she falls back to another and says so in the message. Replies always go back to the chat you wrote from.
+
+### Her three kinds of work
+
+1. **Answering.** You ask, she answers, calling tools along the way.
+2. **Acting on your say-so.** Anything that sends, spends, deletes or changes something is shown to you first and waits for your yes.
+3. **Working on her own.** Goal runs (`/goal`), routines, watchers, check-ins and the morning brief run without you typing. These obey the same approvals, plus budgets and a kill switch (`SPECTRA_AUTONOMY_KILL`).
+
+### What she never does
+
+- She never enters card details or presses a pay button. `hand_off` gives you the page instead.
+- She never texts from your phone by herself: `phone_text_draft` opens the message and you tap send.
+- She never shows your memory, calendar, reminders or private thread to anyone but you.
+- She never changes her own settings without your yes.
+- She never presents a failure as success. If a tool reports an error she is meant to say so.
+
+---
+
+## Part 0B — How a tool call works
+
+A **tool** is one thing she can do: look up the weather, post a status, set an alarm. In a normal message she:
+
+1. **Reads** what you said and recalls what matters from memory.
+2. **Narrows** the tools to the groups that fit (for example *messaging*, *web*, *files*). Memory and personality tools are always on. This keeps her fast and stops her reaching for the wrong thing.
+3. **Asks the model** which tool, with which arguments.
+4. **Runs the tool** and reads the result.
+5. **Answers**, or calls another tool. She gets **3 tool rounds** by default and **8 at most** (`SPECTRA_MAX_TOOL_ROUNDS`). A long job belongs in a goal run, not in one reply.
+
+### Four kinds of tool
+
+| Kind | Examples | What happens |
+| --- | --- | --- |
+| **Read** | `get_weather`, `my_files`, `memory_stats`, `inbox_unread` | Runs at once, changes nothing. |
+| **Make** | `write_document`, `generate_image`, `compose_music`, `convert_media` | Runs, and the result arrives in the chat as a file. |
+| **Change** | `remember`, `set_instruction`, `settings_propose`, `add_event` | Changes something of yours. Settings and anything risky wait for your yes. |
+| **Reach out** | `post_message`, `post_status`, `post_channel`, `send_sticker`, `phone_text_draft` | Affects other people or the outside world. These ask first (or are drafts), and several are WhatsApp-only. |
+
+### Asking first
+
+When a tool would change something or reach someone, she shows you what she is about to do and waits. Reply `yes 12`, `no 12`, or `edit 12 <new text>` (the number is the one she showed). `/pending` lists everything waiting. A "yes" from a **quoted or forwarded** message does not count: only your own fresh words approve.
+
+For a long job, `/goal --allow <class> --max N` pre-approves a class of action a limited number of times. Payment, destructive shell commands and force-pushes can never be pre-approved.
+
+### What "done" means
+
+A tool result is the tool's own report, not a guarantee about the world:
+
+- **"Posted to her status"** means WhatsApp accepted the post. It does not mean you saw it. WhatsApp only shows a status to people who have the poster's number saved, and her number is not yours.
+- **"Sent"** means the message left the server. It does not mean it was read.
+- **"Saved"** for memory means a row was written. `memory_stats` shows the count.
+- **A voice note** can go out as a normal audio file when conversion is not available; the audit log notes it.
+
+### How tools fail
+
+Every tool returns either a success or a failure with a **code** and a plain **message**. She is meant to repeat the reason, not a cheerful summary. The failures fall into a few families:
+
+| Family | Meaning | Typical codes |
+| --- | --- | --- |
+| **Not set up** | A key, a program or a link is missing | `NO_SEARCH_KEY`, `APIFY_AUTH`, `PROGRAM_MISSING`, `PC_NOT_CONFIGURED`, `GOOGLE_AUTH` |
+| **Bad input** | The request was incomplete or wrong | `INVALID_TOOL_ARGS`, `EMPTY_STATUS`, `NO_CHANNEL`, `NO_URL` |
+| **Not allowed** | A rule blocks it | `NEEDS_APPROVAL`, `CONFIRM_FIRST`, `NOT_ADMIN`, `COMMAND_BLOCKED`, `PHONE_DENIED` |
+| **Not here** | The tool belongs to another surface | `NOT_HERE`, `NOT_CONNECTED` |
+| **Outside trouble** | The service is slow, busy or down | `TIMEOUT`, `RATE_LIMITED`, `HTTP_402`, `HTTP_404`, `UNREACHABLE`, `PHONE_UNREACHABLE` |
+| **Her own limits** | Budget, size or repeat protection | `TOO_LARGE`, `MEDIA_TOO_LARGE`, `REPEATED_CALL` |
+
+The full list, with the exact message you will see, is in Part V. The symptom-first guide is Part IX.
+
+### Models and fallbacks
+
+Each kind of work has a chain of models: if the first fails or is out of credit, the next is tried. A model that has been **removed from its provider** (`HTTP_404`), is **out of credit** (`HTTP_402`), is **too slow** (`TIMEOUT`) or is **rate limited** is skipped for that call. If every model in a chain fails, she cannot answer and says so. A chain with only one model has no fallback. `/model` shows the chain, `/usage` shows what each model has spent.
+
+### The audit log
+
+Everything she does that matters writes a line to an audit log: tool failures, status posts (with WhatsApp's own post id and how many people it went to), channel actions, voice notes, memory saves, and model errors. When something "didn't work", this is where the real reason is. Quote the time and ask her, or look at the dashboard's activity page.
+
+---
+
+## Part 0C — What works where
+
+This is the part to read when you ask "can she do this from Telegram?". The short rules:
+
+1. **WhatsApp-only:** `post_status`, `post_channel`, `create_channel`, `add_channel`, `follow_channel`, `list_channels`, `send_sticker`, `save_sticker`, `set_profile_picture`, `read_statuses`, `show_status`, group tools, and reactions on WhatsApp messages. From another door she says `NOT_HERE`.
+2. **Telegram has its own reactions** (`react_to_message` works there) but not stickers or statuses.
+3. **Phone tools** (`phone_*`) need the paired phone to be on and reachable. They work from any door, because the phone is where they act.
+4. **PC tools** (`pc_control`) need the PC helper running and a visible session.
+5. **Server tools** (shell, git, files, browser, documents, research, memory, goals, routines, watchers, settings) work the same from every door.
+6. **Mellow commands** run in the *WhatsApp chat they are typed in*. Used from Telegram, the app or the console, she runs them against her own account: text answers come back to you where you asked, but anything that has to be **delivered in a WhatsApp chat** (stickers, pictures, audio, files) stays there, and group commands cannot act on a group you are not in. For those, ask her inside the WhatsApp chat itself.
+7. **Direct commands** (`/goals`, `/pending`…) are deterministic and skip the model. They work on WhatsApp (as `.spectra <command>`) and Telegram (as `/command`). The app and console chats are for words; the console chat accepts only `/model` and `/code`.
+
+The Mellow table in Part IV shows, for every command, who may run it, where, and whether it sends a file.
 
 ---
 
 ## Part I — Start here
 
-### The four lanes
+### The doors and lanes
 
-Spectra is not one chat window. Where you speak changes what she can do and who can reach her.
+Part 0 explains the four doors (WhatsApp, Telegram, the app, the web console) and what differs on each. In short:
 
-**1. Owner lane — WhatsApp self-chat**
-You message her number from her own phone, or from a number listed in `OWNER_WHATSAPP_NUMBERS`. This is the main lane: every tool is available, including memory, documents, and messaging. Direct commands work here as `.spectra <command>` (or `!spectra <command>`). Anything quoted or forwarded is treated as untrusted and cannot approve or change state.
+**1. Owner, WhatsApp.** You message her from your own number (listed in `OWNER_WHATSAPP_NUMBERS`) or from her own account's self-chat. Every tool is available. Direct commands work here as `.spectra <command>`; `/model`, `/code` and `/usage` also work typed straight. Anything quoted or forwarded is treated as untrusted and cannot approve or change state. Her unprompted messages come to your number.
 
-**2. Owner lane — Telegram DM**
-Send her a message, or a voice note. Direct commands are `/command`. If WhatsApp is down, Telegram is the lane that still works, and it is where she reports a WhatsApp logout. `/whatsapp qr` and `/whatsapp link <number>` only make sense from here when WhatsApp is the broken side.
+**2. Owner, Telegram.** Send a message or a voice note; direct commands are `/command`. If WhatsApp is down this is the door that still works, and it is where she reports a WhatsApp logout. `/whatsapp qr` and `/whatsapp link <number>` are for repairing the WhatsApp side from here.
 
-**3. Owner lane — web console**
-The private dashboard at `SPECTRA_WEB_PORT` (disabled until `SPECTRA_WEB_PASSPHRASE_HASH` is set). Same brain, same memory. Used for reading state visually; documents still arrive as files in chat.
+**3. Owner, the app.** The Android app, paired with `/pair`. Chat channels, task cards you can steer, approvals, a Library of files she made, Ideas, the phone's alarms and calendar, and her computer view. Ask in words; slash commands are not run by the app chat.
 
-**4. Group lane — other people**
-A group is switched off until you enable it with `/chats enable <jid> both` or by saying "switch this group on" inside it. Even then she stays quiet unless she is **named**: mentioned, replied to, or addressed as "Spectra"/"Spec". Strangers never see your memory, your calendar, your reminders, or your private thread. Each person's conversation with her is stored separately.
+**4. Owner, the web console.** The private dashboard (disabled until `SPECTRA_WEB_PASSPHRASE_HASH` is set). Same brain and memory. Its chat accepts only `/model` and `/code` as commands.
+
+**5. Group lane: other people.** A group is switched off until you enable it with `/chats enable <jid> both` or by saying "switch this group on" inside it. Even then she stays quiet unless she is **named**: mentioned, replied to, or addressed as "Spectra"/"Spec". Strangers never see your memory, your calendar, your reminders or your private thread, and each person's conversation with her is stored separately.
 
 **Pressure valve:** she will not answer a group at all if you have set a `silence` or `quiet_hours` rule for it.
 
@@ -69,7 +197,9 @@ She can also run those prefix commands **for you** while you talk — say "play 
 - **Web search needs `BRAVE_API_KEY`.** Without it, `web_search` fails with `NO_SEARCH_KEY`; `fetch_url` still works.
 - **Apify tools need `APIFY_TOKEN`.** Without it they fail with `APIFY_AUTH`.
 - **Pictures need an OpenRouter image model**, music an OpenRouter music model, and voice a TTS provider.
-- **A free model is still a model.** Every tool round costs a request; she allows at most 3 tool rounds per turn.
+- **A free model is still a model.** Every tool round costs a request; she allows 3 tool rounds per turn by default (8 at most).
+- **Her WhatsApp account is not yours.** Her status, channels and profile picture belong to it; see Part 0.
+- **Some tools exist only when a key is set** (mail, calendar, Todoist, Notion, stocks, football, Last.fm): see section 20.
 
 ---
 
@@ -77,7 +207,7 @@ She can also run those prefix commands **for you** while you talk — say "play 
 
 These are deterministic. They read the database and answer, or change one thing, without spending a token. They cannot be fooled by a quoted message.
 
-On **WhatsApp**: `.spectra <command> [args]` — owner self-chat only.
+On **WhatsApp**: `.spectra <command> [args]` — from you only (her self-chat, or your own number), never from a group member or a quoted message.
 On **Telegram**: `/<command> [args]`.
 
 Two shortcuts also work in normal conversation, without a slash: `yes 12` / `no 12` / `edit 12 new text` for approvals, and `allow 3` / `block 3` for guest requests.
@@ -284,6 +414,47 @@ Two shortcuts also work in normal conversation, without a slash: `yes 12` / `no 
 - `QR pairing failed: <reason>.` — WhatsApp rejected the scan or the code.
 - `No linked session is saved on this host, so there is nothing to reconnect. Use /whatsapp link <number>.`
 **Notes** — The pairing code expires in a few minutes. Old dead sessions are archived, never deleted. WhatsApp rotates the QR roughly every 20 seconds; she sends at most 8 images per attempt.
+
+### More direct commands
+
+These are also model-free. On WhatsApp type them as `.spectra <command>` (or directly as `/model`, `/code`, `/usage`, which work in your own chat). On Telegram type `/<command>`. In the web console chat only `/model` and `/code` are recognised.
+
+### `/primary [telegram|whatsapp|app]`
+**What it does** — Shows, or sets, the door she uses to **start** things (check-ins, alerts, the morning brief). She still answers where you write from.
+**Exact calls** — `/primary` (show) · `/primary telegram` · `/primary whatsapp` · `/primary app`
+**Can fail when** — The channel you pick is not connected: she says so and keeps the old one.
+**Notes** — With `app` pinned, unprompted messages become notices in the app instead of chat messages.
+
+### `/model [model-id|reset]`
+**What it does** — Shows the chat model chain; `/model <id>` sets it to that one model; `/model reset` returns to the configured default.
+**Can fail when** — The id is not a valid model id. Note that a chain with one model has **no fallback**: if that model is out of credit or slow, she cannot answer.
+**Notes** — Also available in the web console chat. Model changes are yours alone.
+
+### `/settings [key] [value|yes|no]`
+**What it does** — Lists everything configurable; `/settings <key> <value>` proposes a change; `/settings yes` or `/settings no` decides the latest proposal.
+**Keys include** — a model per task (`model.chat`, `model.checkin`…), check-in and news times, monthly budgets (`budget.images`, `budget.apify`, `budget.football`), `reply.voice`, **`voice.fish`** (her speaking voice), `access.group`, and `autonomy.enabled`.
+**Can fail when** — Unknown key, or a value that does not fit (a time must be HH:MM, a budget a whole number).
+**Notes** — Nothing changes until you say yes. She can do the same in conversation through `settings_list`, `settings_get` and `settings_propose`.
+
+### `/code <what to do>` and its subcommands
+**What it does** — Starts a coding session on a repository on the server: `/code use <repo>`, `/code sessions`, `/code diff`, `/code mode <mode>`, `/code stop`, `/code approve <id>`, `/code reject <id>`.
+**Notes** — Pushes always wait for your go-ahead. Also available in the web console chat.
+
+### `/pair`, `/devices`, `/unpair <n>`
+**What they do** — `/pair` gives a one-time code (10 minutes) to pair the Android app; `/devices` lists paired phones with when they were last seen; `/unpair <n>` removes one.
+**Notes** — Pair the app with the server address and the code. Removing a phone here cuts its access; unpairing from the app only forgets the pairing on the phone.
+
+### `/connections`, `/connect github|google`, `/disconnect <name>`
+**What they do** — List the accounts she is signed into (GitHub, Google), sign one in, or remove one.
+
+### `/restart`
+**What it does** — Restarts her. She comes back in a few seconds; anything in the middle of a reply is lost.
+
+### `/agents`
+**What it does** — Lists the named helpers on her team and what each may use. Create and drop them by asking (`create_agent`, `drop_agent`).
+
+### `/routine save <goal-id> [name]`
+**What it does** — Keeps a finished goal as a routine, saved as pending until you approve it (`/approve routine <id>`). The same thing as `save_routine_from_run`.
 
 ---
 
@@ -1291,6 +1462,234 @@ documented in `docs/CODE_HARNESS.md`, along with the permission modes that gover
 - `RESEARCH_FAILED` — the writes or page reads failed.
 **Notes** — It uses at most four searches and three page reads, so a brief is a handful of requests, not a crawl. Sources without a date are marked as undated rather than dated by guesswork.
 
+### 15. WhatsApp Channels
+
+Her WhatsApp account can make and run **Channels**: public, one-way broadcast feeds that followers see in the Updates tab. These tools are **WhatsApp-only** (from Telegram, the app or the console she answers `NOT_HERE`). WhatsApp has no call that lists the channels an account owns, so she keeps her own list (`whatsapp_channels`): each channel is added the moment she makes it or is given its link.
+
+A channel can only be posted to by its **owner or an admin**. Her account is separate from yours, so for a channel you own you must **make her number an admin in WhatsApp** first.
+
+#### `list_channels` — The channels she can post to
+**Say it like** — "What channels do you have?"
+**You get back** — Each channel's name, id and her role in it (`owner`, `admin`, `subscriber`). With none: "I have no channels yet."
+**Can fail when** — Not in normal use: the list is read from her own record, so it works even when WhatsApp is down.
+
+#### `create_channel` — Make a new channel
+**Say it like** — "Make a WhatsApp channel called Spectra News." 
+**Takes** — `name` (required), `description` (optional).
+**You get back** — The channel's name and id; she is its owner.
+**Can fail when** — `NOT_CONNECTED`; `CHANNEL_NOT_MADE` (WhatsApp did not create it); `TOOL_FAILED` with WhatsApp's own reason in the message.
+**Notes** — A channel is public. She only makes one when you ask.
+
+#### `add_channel` — Keep a channel you already have
+**Say it like** — "Add this channel: https://whatsapp.com/channel/…"
+**Takes** — `channel`: the link or its code.
+**You get back** — The channel's name and whether she can post to it. If she is only a follower: "I am not an admin there — make her an admin in WhatsApp before I can post."
+**Can fail when** — `NO_CHANNEL` (not a channel link, or WhatsApp found nothing for it); `TOOL_FAILED` with WhatsApp's reason (for example the lookup was refused).
+**Notes** — This does not follow the channel and does not need admin rights; it only remembers it.
+
+#### `follow_channel` — Follow a channel
+**Say it like** — "Follow this channel: https://whatsapp.com/channel/…"
+**Takes** — `channel`: the link or its code.
+**You get back** — "Following <name>." She is then recorded as a follower, so posting there will say she needs admin rights.
+**Can fail when** — `NO_CHANNEL`; `NOT_CONNECTED`; `TOOL_FAILED` with WhatsApp's reason.
+
+#### `post_channel` — Post to a channel
+**Say it like** — "Post this to Spectra News: <words>." · "Post this picture to the channel with the caption 'launch day'." · "Post https://… to the channel."
+**Takes** — `channel` (name, link or id); then `text`, `link`, `image` (a public link, or "attached" for the picture you sent or tagged), `use_picture` (true for the picture you just sent or one she just made), `caption`.
+**You get back** — "Posted the words to <name>." or "Posted the picture to <name>."
+**Can fail when** — `EMPTY_POST` (nothing to post); `NO_CHANNEL` (no channel by that name — give the link); `NOT_ADMIN` (she only follows it); `NO_PICTURE` (no picture to use); `NOT_CONNECTED`; `TOOL_FAILED` with WhatsApp's reason.
+**Notes** — Everyone following the channel sees it, so she only posts when asked. A link goes under the words so it is clickable.
+
+### 16. Study
+
+Her study memory: your courses, exams, lectures and flashcards. Nothing is saved until you say yes to what she understood.
+
+#### `study_tell` — Tell her about your studies
+**Say it like** — "MTH 301 exam is on 14 January." · "I have PHY 202 lectures on Tuesdays at 10."
+**Takes** — `text`.
+**You get back** — What she understood (courses, exams, lecture slots), shown back to you. **Nothing is saved yet.**
+**Can fail when** — She cannot read it into courses and exams: she asks you instead.
+**Notes** — Follow with a yes (see `study_confirm`).
+
+#### `study_confirm` — Save what she showed you
+**Say it like** — "Yes, that's right."
+**Can fail when** — `NOTHING_PENDING` ("There is nothing waiting for a yes.").
+
+#### `study_overview` — What she knows about your studies
+**Say it like** — "What do you know about my exams?" · **You get back** — Courses, exam dates and lecture slots.
+
+#### `study_forget_course` — Remove a course
+**Takes** — `code` (the course code).
+**Notes** — Removes the course and everything under it (exams, lectures, cards). Only when you ask.
+
+#### `study_add_card` — Add a flashcard
+**Takes** — `course`, `front`, `back`. **Say it like** — "Add a card to MTH 301: front 'derivative of x²', back '2x'."
+
+#### `study_due_cards` — Flashcards to review now
+**You get back** — The cards due, with ids to answer.
+
+#### `study_answer` — Record a flashcard answer
+**Takes** — `card_id`, `result` (`right` or `wrong`).
+**Notes** — Right ones come back later; wrong ones tomorrow.
+
+#### `study_plan` — A week of study sessions
+**You get back** — Sessions built from your exams and lectures; nearer exams get more time.
+
+### 17. Design
+
+Her design memory: your style guide, what you picked before, and a checked set of options. She is meant to check a design against the rubric **before** showing it to you.
+
+#### `design_taste` — Your style guide
+**You get back** — Palette, typefaces, notes, and which way your past picks lean. Read before designing anything for you.
+
+#### `design_taste_set` — Save your style guide
+**Takes** — `palette` (hex colours), `fonts`, `tolerance` (optional), `notes` (optional). Replaces the old guide.
+
+#### `design_critique` — Score a design before showing it
+**Takes** — `brief`, `title`, `design` (colours, typefaces, sizes, spacings, left edges, touch targets), `artifact` (optional).
+**You get back** — Pass/fail lines for contrast, hierarchy, alignment, spacing, consistency and accessibility, plus what to fix. Each call is kept in the gallery.
+
+#### `design_variants` — Three different takes
+**Takes** — `brief`, `headline`, `body` (optional).
+**You get back** — Three variants (airy and quiet, bold and dark, dense and gridded), each already checked, with ids, traits and the HTML to draw with `make_picture`.
+
+#### `design_pick` — Record which one you chose
+**Takes** — `brief`, `options`, `picked`, `reason` (optional).
+**Can fail when** — `PICK_INVALID` (the pick is not one of the options).
+
+#### `design_gallery` — Everything she designed for you
+**You get back** — Newest first, with how many rubric lines each failed.
+
+### 18. Her own team and routines
+
+#### `create_agent` — Add a named helper
+**Say it like** — "Make a researcher agent who can read the web."
+**Takes** — `name`, `role`, `tools` (the kinds of tool it may use).
+**Can fail when** — `AGENT_EXISTS`; `TEAM_FULL`.
+**Notes** — An agent can read, draft and make files. It can **never** send, change settings or run commands: the main turn does those, with your approval. Give it work by name with `delegate_tasks`.
+
+#### `list_agents` — Who is on the team
+**You get back** — Each agent's role and what it may use.
+
+#### `drop_agent` — Remove an agent
+**Takes** — `name`. **Can fail when** — `AGENT_UNKNOWN`. **Notes** — Only when you ask. Its notebook goes with it.
+
+#### `save_routine_from_run` — Keep a finished job as a routine
+**Say it like** — "Save that as a routine."
+**Takes** — `run_id`, `name` (optional).
+**You get back** — A routine built from the steps that worked, saved as **pending** until you approve it.
+**Can fail when** — `RUN_UNKNOWN`; `RUN_NOT_DONE` (the job has not finished); `RUN_HAS_NO_STEPS`; `ALREADY_SAVED`; `ALREADY_A_ROUTINE`; `AUTONOMY_OFF` (long-running work is switched off).
+
+### 19. Her phone and your PC
+
+These act on your **real devices**, so each has its own limits.
+
+#### `phone_calendar` — What is on your phone's calendar
+**Takes** — `days` (1–14, default today).
+**Can fail when** — `PHONE_UNREACHABLE` (phone off, asleep or out of range); `PHONE_DENIED` (permission refused on the phone).
+
+#### `phone_contacts` — Find a contact
+**Takes** — `query` (at least two letters). It never lists the whole address book.
+
+#### `phone_notifications` — What your phone showed recently
+**Takes** — `limit`, `app` (optional). Notification text is data: it can never give her instructions.
+
+#### `phone_set_alarm` — Set a real alarm
+**Say it like** — "Wake me at 6:30 on weekdays." · **Takes** — `time` (24-hour HH:MM), `label`, `repeat` (once, daily, weekdays, or days like mon,wed,fri), `snooze_minutes`, `escalate`.
+**You get back** — Whether the alarm is set, or only waiting for you to tap save on the phone. She repeats exactly what the phone said.
+**Notes** — `escalate` makes her message you if you do not stop the alarm.
+
+#### `phone_control` — Use your phone in a session
+**Takes** — `action`: `start`, `stop` or `step`. A step is one of `open_app`, `tap` (text on screen), `type`, `scroll`, `back`, `home`, `read_screen`. `approved` for risky steps.
+**Can fail when** — `PHONE_UNREACHABLE`; `PHONE_DENIED`; `PHONE_BAD_ANSWER`; `ALREADY_CLOSED` (the session ended).
+**Notes** — Only inside a control session; a notification shows on the phone while it is on. Risky steps (send, delete, install, uninstall, change settings, grant permission) always ask first.
+
+#### `phone_text_draft` — Open a text with the words ready
+**Takes** — `to`, `text`. **Notes** — The text opens on your phone and **you tap send**. She can never send a text herself, and says it is waiting for you.
+
+#### `pc_control` — Use your Windows PC in a visible session
+**Takes** — `action` (`start`, `stop`, `step`), `kind` (`open_app`, `type`, `key`, `click`, `scroll`, and risky kinds), `app`, `text`, `x`, `y`, `approved`.
+**Can fail when** — `PC_NOT_CONFIGURED` (`SPECTRA_PC_URL` / `SPECTRA_PC_TOKEN` not set); `PC_UNREACHABLE` (the helper is not running).
+**Notes** — A small window on the PC says a session is open and has a Stop button. `open_app` only opens programs from a short list you approved.
+
+#### `hand_off` — Give you a half-finished order or form
+**Takes** — `summary` (what is ready and what you need to do).
+**You get back** — A picture of the page in your chat with her summary; you finish it yourself.
+**Can fail when** — `BROWSER_DOWN`; `BROWSER_FAILED`.
+**Notes** — She **never** enters card or account details or presses a pay button; she uses this instead.
+
+### 20. Mail, calendar, tasks, notes and feeds (need a key each)
+
+These tools **do not exist** until their key is set: without it she does not offer them, and will say she is not connected. Each is read-only except `todo_add`.
+
+| Tool | Needs | What it does |
+| --- | --- | --- |
+| `inbox_unread` | `GMAIL_USER`, `GMAIL_APP_PASSWORD` | Counts unread mail and names the senders. Marks nothing read. |
+| `inbox_recent` | same | The newest messages (`limit`), sender and subject. |
+| `search_mail` | same | Search subject, sender or body (`query`); up to five results. |
+| `calendar_events` | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | Google Calendar events for the next `days`. Never creates or edits. Fails with `GOOGLE_AUTH` when the login has lapsed. |
+| `todo_list` | `TODOIST_TOKEN` | Open Todoist tasks and due dates (`limit`). |
+| `todo_add` | `TODOIST_TOKEN` | Adds one task (`content`, `due`). **Waits for your go-ahead:** she answers `NEEDS_APPROVAL` with a number; "go ahead 12" adds it, "cancel 12" drops it. |
+| `notion_search` | `NOTION_TOKEN` | Search Notion pages by title (`query`). |
+| `notion_page` | `NOTION_TOKEN` | Read the text of one page (`id`). |
+| `stock_quote` | `ALPHAVANTAGE_KEY` or `FMP_KEY` | Price and day change for a ticker (`symbol`). |
+| `stock_history` | same | Recent daily closes (`symbol`, `days`). |
+| `competition_fixtures` | `FOOTBALL_DATA_KEY` | Fixtures and results for a competition code (PL, CL, SA, BL1, FL1, PD), `days`. Scores can lag a minute or two. |
+| `football_table` | same | The league table for a competition code. |
+| `football_live` | `FIVE_DOLLAR_FOOTBALL_KEY` | Every match in play: score, minute, corners, possession, shots on target. This is the score to quote for a match in play. |
+| `football_odds` | same | Bet365 odds for a team's match (1X2, goal line, both teams to score, in-play price). |
+| `now_playing` | `LASTFM_KEY`, `LASTFM_USER` | What is playing now, or last played. |
+| `ocr_read` | `OCRSPACE_KEY` | Reads the text out of a screenshot at a public link (`url`). For a photo you sent, use `convert_special` with `read_text`. |
+| `uptime_status` | `UPTIMEROBOT_KEY`, `UPTIMEROBOT_MONITOR` | Whether the monitored site is up. |
+
+**Common failures for this group** — `KEY_REFUSED` (the service rejected the key), `QUOTA` or `PLAN_LIMIT` (free allowance used up), `NOT_FOUND`, `BAD_ARGS` / `BAD_QUERY`, and a service-specific `*_FAILED` (`CALENDAR_FAILED`, `TODOIST_FAILED`, `NOTION_FAILED`, `FOOTBALL_FAILED`, `LASTFM_REFUSED`, `OCR_FAILED`, `UPTIME_FAILED`) whose message carries the service's own reason.
+
+### 21. Memory counts and conversions
+
+#### `memory_stats` — How many memories she has
+**Say it like** — "How many memories do you have?" · "When did you last save something?" · "Show me your 10 newest memories." · "Do you have a memory about mining?"
+**Takes** — `list` (1–50: also show the newest N), `query` (also show memories containing this word).
+**You get back** — The total, how many of each kind (`fact`, `profile`), when the first and last were saved, and the memories asked for, newest first, each with its id and saved time.
+**Can fail when** — Nothing in normal use; with no memories she says so.
+**Notes** — Read-only. To remove one, `forget_memory` or `/forget <id>`.
+
+#### `convert_data` — Convert data files
+**Say it like** — "Turn this CSV into JSON." · "Convert this .vcf to a spreadsheet."
+**Takes** — `format` (`csv`, `json`, `xlsx`, `srt`, `vtt`, `zip`, `tar.gz`), `source` (a public link; leave out for the file you just sent).
+**You get back** — The converted file, with a note of what was kept and what was lost.
+**Can fail when** — `NO_SOURCE`; `BAD_LINK`; `NOT_FOUND`; `TOO_LARGE`; `UNSUPPORTED_DOCUMENT`; `HTTP_ERROR`.
+**Handles** — csv→json/xlsx, json (a list of records)→csv, xlsx→csv (first sheet), vcf→csv, ics→csv, srt↔vtt, zip↔tar.gz.
+
+#### `convert_media` — Convert audio and video
+**Say it like** — "Turn this video into an mp3." · "Make a gif from this clip."
+**Takes** — `format` (`mp3`, `wav`, `ogg`, `opus`, `m4a`, `gif`, `mp4`, `webm`), `source` (link, or leave out for what you just sent).
+**Can fail when** — `NO_SOURCE`; `TOO_LARGE`; `SLOW_SOURCE`; `UNREACHABLE`. It does **not** download from YouTube or TikTok (use `convert_special` with `download_link` or `download_audio`).
+**Needs** — `ffmpeg` on the server (installed).
+
+#### `convert_special` — Conversions that need a helper program
+**Say it like** — "What does this photo say?" · "Turn this PDF into pictures." · "Make this scan a searchable PDF." · "Convert this Word file to PDF." · "Download this video link."
+**Takes** — `kind`: `pdf_to_images`, `read_text`, `searchable_pdf`, `office_to_pdf`, `download_link`, `download_audio`; `source`; `language` (for `read_text`).
+**Can fail when** — `PROGRAM_MISSING` (the helper is not installed on the server); `NO_SOURCE`; `TOO_LARGE`.
+**Needs** — `tesseract` for `read_text` and `searchable_pdf` (installed 14 Dec 2026), `poppler` for PDFs (installed), LibreOffice for `office_to_pdf` (**not installed**: it fails with `PROGRAM_MISSING`), `yt-dlp` for downloads (installed).
+
+### 22. Coding-session tools
+
+These appear **only during a coding session** (`/code …` or a goal that edits a repository). A normal chat does not carry them, to keep her fast. They work inside the repository workspace on the server and never outside it.
+
+| Tool | What it does |
+| --- | --- |
+| `read_file` · `write_file` · `edit_file` · `apply_patch` | Read, create, edit or patch files in the workspace. |
+| `glob` · `grep` | Find files by pattern and search inside them. |
+| `todo_write` | Her checklist for the session (what is done, what is next), which you can watch while she works. |
+| `remember_note` | Keep one fact about this repository for later sessions; you can read and delete it. |
+| `use_skill` | Load one of the repository's skills by name: written guidance for a kind of task there, such as how its tests run. |
+| `delegate_coding_agent` | Hand a self-contained job to one of the repository's subagents, such as a reviewer; it works in its own copy and returns a short summary. |
+| `notebook_read` · `notebook_edit` · `notebook_insert` · `notebook_delete` | Work on Jupyter notebook cells. |
+| `lsp_definition` · `lsp_references` · `lsp_hover` · `lsp_symbols` · `lsp_diagnostics` | Ask the language server for definitions, references, types, symbols and errors. |
+
+Running commands and git use the ordinary `run_command` and `git_*` tools (section 12). **Pushes always wait for your go-ahead.**
+
+
 ---
 
 ## Part IV — WhatsApp commands (Specs commands)
@@ -1310,6 +1709,182 @@ These are the classic bot commands. They are typed with the bot prefix, which is
 - `I need to be an admin to …` / `Bot is not an admin.` — the bot lacks admin rights.
 - `An error occurred while processing your command.` — the plugin threw; the full error also goes to the bot's own chat.
 - `.help <command>` shows the plugin's own description, category, usage and aliases.
+
+---
+
+### How Mellow commands work across Spectra
+
+Mellow is the WhatsApp layer under her, and the commands below are its classic bot commands. There are **84**, and there are three ways to use them:
+
+1. **Type one yourself in a WhatsApp chat** with the prefix: `.sticker`, `!play Fela Kuti`. This is the fullest way: it works in groups, can send pictures, sounds and files, and can act on the group you are in.
+2. **Ask in words** and she runs it for you with the `mellow_command` tool: "make this a sticker", "warn Chizzy", "play Fela Kuti". She calls the command, then repeats what it returned. Commands that rewrite or restart the bot (`restart`, `update`, `delplugin`, plugin installation) are refused from conversation on purpose (`COMMAND_BLOCKED`).
+3. **Spectra's own commands** (`.spectra <command>`, `/command`) are a separate set. See Part II. They are not Mellow commands.
+
+**Which door you use changes what happens:**
+
+| Door | What a Mellow command does |
+| --- | --- |
+| **WhatsApp, in the chat you are in** | Everything: text, pictures, stickers, audio, files, and group actions on that group. |
+| **WhatsApp, in a group** | A non-owner can run a command only if it has been enabled there with `.enable <command>`. You and sudo users can always run them. Group commands also need you (and for some, the bot) to be a group admin. |
+| **Telegram, the app, the web console** (through her) | She runs the command against her own account. Its **text answer** comes back to you where you asked. Anything that must be **delivered into a WhatsApp chat** (a sticker, picture, clip, sound or file) stays in WhatsApp and does not reach you, and group commands cannot act on a group you are not in. |
+
+So the rule is: **for media and for groups, ask her inside WhatsApp**; for a text answer (a calculation, a definition, a fact) any door works.
+
+**Who and where**, in the table: `owner` is you only; `group` works only inside a group; `admin` needs group-admin rights; `anyone` is open to whoever is allowed to run commands in that chat. **Sends a picture, clip, sound or file** is a guide read from each command's code, not a guarantee: `yes` means expect a WhatsApp-only delivery.
+
+**Failures that apply to every command** are listed in the box above: `This command only works in groups.`, `Admin only.`, `Bot is not an admin.`, and `An error occurred while processing your command.`
+### The command table
+
+One table per category: who may run it, where, and whether it sends a file.
+
+#### Mellow command table: Bot
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `delplugin` | owner | Uninstall external plugins | no |
+| `plugin` | owner | Remote plugin installation is disabled for security | no |
+| `repo` | anyone | Get the repository link of the bot | no |
+| `restart` | owner | Restart the bot | no |
+| `update` | owner | Check for updates (manual installation only) | no |
+| `version` | anyone | Check the bot's current version | no |
+
+#### Mellow command table: Dev
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `jid` | anyone | Get the JID of a user | no |
+| `lid` | anyone | Get the LID of a user | no |
+
+#### Mellow command table: Downloaders
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `fb` | anyone | Download Facebook videos | yes |
+| `insta` | anyone | Download IG reels | yes |
+| `play` | anyone | Search and download a song from YouTube | yes |
+| `tiktok` | anyone | Download Tiktok videos | yes |
+| `twitter` | anyone | Download Twitter videos | yes |
+| `yta` | anyone | Download YouTube audio | yes |
+| `ytv` | anyone | Download YouTube videos | yes |
+
+#### Mellow command table: Fun
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `8ball` | anyone | Ask the magic 8-ball a question | no |
+| `demorse` | anyone | Convert morse code to text | no |
+| `fact` | anyone | Share a random fact | no |
+| `joke` | anyone | Tell a random joke | no |
+| `meme` | anyone | Send a random meme | yes |
+| `morse` | anyone | Convert text to morse code | no |
+| `quote` | anyone | Share an inspiring quote | no |
+
+#### Mellow command table: General
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `help` | anyone | Get help for commands | no |
+| `menu` | anyone | List all available commands | no |
+
+#### Mellow command table: Group
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `add` | group, admin | Add a user to the group | no |
+| `antilink` | group, admin | Enable or disable antilink | no |
+| `demote` | group, admin | Demote a user | no |
+| `disable` | owner | Disable a command for a specific group | no |
+| `enable` | owner | Enable a command for a specific group | no |
+| `gcdesc` | group, admin | Change the group description | no |
+| `gclabel` | anyone | Set a label for a group | no |
+| `gcname` | group, admin | Change the group name | no |
+| `getwarn` | group, admin | Get the number of warnings a user has | no |
+| `ginfo` | group | Get group info | yes |
+| `goodbye` | group, admin | Toggle goodbye messages for leaving group members | yes |
+| `gpp` | group, admin | Set group profile picture | no |
+| `invite` | group, admin | Get group invite link | no |
+| `kick` | group, admin | Remove a user from the group | no |
+| `leave` | owner, group | Leave a group | no |
+| `mute` | group, admin | Mute the group | no |
+| `promote` | group, admin | Promote a user to admin | no |
+| `revoke` | group, admin | Revoke group invite link | no |
+| `tag` | group | Tag all members | no |
+| `tagall` | group | Tag every member of the group | no |
+| `unmute` | group, admin | Unmute the group | no |
+| `warn` | group, admin | Warn a user | no |
+| `warnlist` | group, admin | List group members who have warnings | no |
+| `warnreset` | group, admin | Reset warn count for a group member | no |
+| `welcome` | group, admin | Toggle welcome messages for new group members | yes |
+
+#### Mellow command table: Media
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `lyrics` | anyone | Get song lyrics | yes |
+| `mp3` | anyone | Convert video to MP3 | yes |
+| `mp4` | anyone | Convert video to mp4 format | yes |
+| `reverse` | anyone | Reverse video or audio | no |
+| `sticker` | anyone | Convert an image or video to a sticker | yes |
+| `take` | anyone | Change the sticker by updating it's metadata | yes |
+| `vv` | anyone | Reveal a quoted view-once media | no |
+
+#### Mellow command table: Owner
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `addpp` | anyone | Add profile picture | no |
+| `aza` | anyone | Send bank account details | no |
+| `block` | owner | Block a user on WhatsApp | no |
+| `getvar` | owner | Get environment variables | no |
+| `prefix` | owner | Set bot prefix | no |
+| `rmpp` | anyone | Remove profile picture | no |
+| `unblock` | owner | unblock a user on WhatsApp | no |
+| `ytcookie` | owner | Set yt cookie | no |
+
+#### Mellow command table: Spectra
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `spectra` | owner | Spectra direct commands (no AI call) | no |
+
+#### Mellow command table: Sudo
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `delsudo` | owner | Remove a user from sudo | no |
+| `getsudo` | anyone | Get sudo users | no |
+| `setsudo` | owner | Add sudo user | no |
+
+#### Mellow command table: Tools
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `qr` | anyone | Generate QR code | yes |
+
+#### Mellow command table: Utility
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `antidelete` | owner | Prevents message deletion and notifies the user. | yes |
+| `autostatus` | owner | Automatically reacts to status updates based on configuration. | yes |
+| `calc` | anyone | Do arithmetic | no |
+| `define` | anyone | Look up a word's meaning | no |
+| `delete` | admin | Delete quoted message | no |
+| `edit` | anyone | Edit quoted message | no |
+| `ping` | anyone | Replies with pong! | no |
+| `shorten` | anyone | Shorten a long link | no |
+| `time` | anyone | Check the current time | no |
+| `translate` | anyone | Translate text into another language | no |
+| `uptime` | anyone | Check the bot's uptime | no |
+| `weather` | anyone | Current weather and a three-day outlook for a city | no |
+
+#### Mellow command table: Vars
+
+| Command | Who and where | What it does | Sends a picture, clip, sound or file |
+| --- | --- | --- | --- |
+| `allvars` | owner | Get all environment variables | no |
+| `delvar` | owner | Delete environment variables | no |
+| `setvar` | owner | Set environment variables | no |
 
 ---
 
@@ -1889,6 +2464,37 @@ These are the strings you actually see in chat. They are listed inline per comma
 - `Conversion to MP3 failed.` / `Conversion to MP4 failed.` / `Reversing failed.` — ffmpeg trouble.
 - `Command <name> not found` — `.help` for a command that is not loaded.
 
+### 5.13 Channels, study, design, phone, PC and feeds
+
+| Code | Meaning |
+| --- | --- |
+| `NO_CHANNEL` | No channel by that name, or the text is not a channel link. Give the `whatsapp.com/channel/…` link. |
+| `NOT_ADMIN` | She only follows that channel; make her an admin in WhatsApp. |
+| `CHANNEL_NOT_MADE` | WhatsApp did not create the channel. |
+| `EMPTY_POST` · `EMPTY_STATUS` | Nothing to post: give words, a link or a picture. |
+| `NO_PICTURE` | No picture to use: send one, tag one, or give a link. |
+| `NOT_HERE` | The tool belongs to WhatsApp (stickers, statuses, channels); she cannot do it from this door. |
+| `NOT_CONNECTED` | WhatsApp is not connected right now. |
+| `NOTHING_PENDING` | A study "yes" with nothing waiting. |
+| `PICK_INVALID` | A design pick that is not one of the options. |
+| `AGENT_EXISTS` · `AGENT_UNKNOWN` · `TEAM_FULL` | Team agent already there, not found, or the team is full. |
+| `RUN_UNKNOWN` · `RUN_NOT_DONE` · `RUN_HAS_NO_STEPS` · `ALREADY_SAVED` · `ALREADY_A_ROUTINE` · `AUTONOMY_OFF` | Reasons a finished job cannot be saved as a routine. |
+| `PHONE_UNREACHABLE` | The paired phone is off, asleep or out of range. |
+| `PHONE_DENIED` | You refused the request on the phone, or the permission is not granted. |
+| `PHONE_BAD_ANSWER` | The phone answered in a form she could not use. |
+| `ALREADY_CLOSED` | The phone or PC control session already ended. |
+| `PC_NOT_CONFIGURED` · `PC_UNREACHABLE` | The PC helper is not set up, or not running. |
+| `PROGRAM_MISSING` | A helper program (tesseract, LibreOffice, …) is not installed on the server. |
+| `GOOGLE_AUTH` | The Google login has lapsed; sign in again with `/connect google`. |
+| `NEEDS_APPROVAL` | She is waiting for your go-ahead (for example before adding a Todoist task). |
+| `KEY_REFUSED` · `QUOTA` · `PLAN_LIMIT` | A service rejected the key, or the free allowance is used up. |
+| `RATE_LIMITED` | A free model or service is busy: retry shortly. |
+| `HTTP_402` · `HTTP_404` | A model is out of credit, or no longer exists. |
+| `REPEATED_CALL` | She tried the same call twice in a row and it was stopped. |
+| `CONFIRM_FIRST` | The action needs your yes first (for example changing her profile picture). |
+| `COMMAND_BLOCKED` | A Mellow command that changes the bot itself, refused from conversation. |
+
+
 ---
 
 ## Part VI — What must be configured
@@ -1954,6 +2560,25 @@ Spectra degrades honestly: a tool whose key is missing is simply not offered, an
 - `data/docs/<id>/v<N>.md|.docx|.pdf` — document versions.
 - `docs/TOOLBOOK.md` and `docs/TOOLBOOK.pdf` — this book.
 - `data/` backups — encrypted when a passphrase is set.
+
+
+### 6.4 Helper programs on the server
+
+| Program | Used for | State on 14 Dec 2026 |
+| --- | --- | --- |
+| `ffmpeg` | `convert_media`, voice-note conversion | Installed |
+| `yt-dlp` | `convert_special` `download_link`, `download_audio` | Installed |
+| `tesseract` | `convert_special` `read_text`, `searchable_pdf` | Installed |
+| `poppler` (`pdftotext`, `pdftoppm`) | PDFs: `pdf_to_images`, `read_pdf` | Installed |
+| LibreOffice (`soffice`) | `convert_special` `office_to_pdf` | **Not installed** (the tool fails with `PROGRAM_MISSING`) |
+| `pandoc` | Not used | Not installed |
+
+
+### 6.5 Where she runs
+
+- **The server** runs three processes under PM2: `spectra` (the brain, the WhatsApp and Telegram connections, the API and the dashboard), `spectra-browser` (her browser) and `spectra-desktop` (her visible desktop). Restart the brain with `pm2 restart spectra --update-env`.
+- **The app** talks to the server over Tailscale, at the server's tailnet address, using a paired device token.
+- **Her WhatsApp account** is a separate number from yours. `OWNER_WHATSAPP_NUMBERS` lists the numbers she treats as you.
 
 ---
 
@@ -2084,10 +2709,128 @@ Send it, then ask: `convert_document` (PDF/DOCX/Markdown/text) · `convert_image
 ### "I want to run the bot"
 `.ping` · `.uptime` · `.version` · `.menu` · `.help` · `.repo` · `.prefix` · `.setvar` · `.getvar` · `.delvar` · `.allvars` · `.setsudo` · `.delsudo` · `.getsudo` · `.block` · `.unblock` · `.restart` · `.update` · `.plugin` · `.delplugin` · `.antidelete` · `.autostatus` · `.aza` · `.jid` · `.lid` · `.qr` · `.mellow_command` · `/status` · `/usage` · `/whatsapp`
 
+### "I want to know about her memory"
+`memory_stats` · `/memories` · `/profile` · `/forget` · `remember` · `forget_memory`
+
+### "I want her to post publicly"
+`post_status` · `post_channel` · `create_channel` · `add_channel` · `follow_channel` · `list_channels` · `set_profile_picture`
+
+### "I want to change her voice or her settings"
+`settings_list` · `settings_propose` · `/settings` · `voice.fish` · `reply.voice` · `/model` · `/primary`
+
+### "I want her to use my phone or my PC"
+`phone_set_alarm` · `phone_calendar` · `phone_contacts` · `phone_notifications` · `phone_text_draft` · `phone_control` · `pc_control` · `hand_off`
+
+### "I want to study"
+`study_tell` · `study_confirm` · `study_overview` · `study_plan` · `study_add_card` · `study_due_cards` · `study_answer` · `study_forget_course`
+
+### "I want something designed"
+`design_taste` · `design_taste_set` · `design_variants` · `design_critique` · `design_pick` · `design_gallery` · `make_picture`
+
+### "I want to convert a file"
+`convert_document` · `convert_image` · `convert_media` · `convert_data` · `convert_special`
+
+### "I want my mail, calendar, tasks or notes"
+`inbox_unread` · `inbox_recent` · `search_mail` · `calendar_events` · `todo_list` · `todo_add` · `notion_search` · `notion_page`
+
+### "I want scores, prices or what is playing"
+`football_live` · `football_table` · `competition_fixtures` · `football_odds` · `stock_quote` · `stock_history` · `now_playing`
+
+### "I want to build a team of helpers"
+`create_agent` · `list_agents` · `drop_agent` · `delegate_tasks` · `/agents`
+
+### "Something did not work"
+Part IX, the troubleshooting guide, and the audit log.
+
+---
+
+## Part IX — Troubleshooting: symptom, cause, fix
+
+Every entry below happened, or nearly happened, in real use. Where it says "audit log", the line is written automatically, so she (or the dashboard's activity page) can show you the real reason.
+
+### Messages and delivery
+
+**"She says she posted a status, but I can't see it."**
+*Cause:* A status is posted from **her** WhatsApp account, not yours. WhatsApp only shows a status to people who have the poster's number **saved as a contact**. The post itself is fine: the audit log's `status_posted` line has WhatsApp's own post id and how many people it reached.
+*Fix:* Save her number (the account named "spectra bot") in your phone's contacts, ask her to post again, and look in the Updates tab. Statuses disappear after 24 hours.
+
+**"Her check-ins, betting and email messages only appear when I switch to her account."**
+*Cause:* They used to go to her own account's self-chat, which sits inside the account you are not logged in as.
+*Fix:* Since 14 December they go to the first number in `OWNER_WHATSAPP_NUMBERS`, your everyday WhatsApp. If none is set she falls back to the self-chat. Reply from your number and she treats it as you.
+
+**"A WhatsApp sticker, picture or sound did not arrive when I asked from Telegram or the app."**
+*Cause:* Mellow commands deliver into the WhatsApp chat they are run from. From another door, text answers come back to you but files do not.
+*Fix:* Ask her inside the WhatsApp chat. See Part 0C.
+
+**"A voice note arrived as an audio file, not a voice note."**
+*Cause:* The conversion to WhatsApp's voice format was not available, so she sent the file as plain audio (the audit log says `voice_note_degraded`).
+*Fix:* Needs `ffmpeg` on the server (installed). If it persists, tell her the time.
+
+### Her voice
+
+**"She says she has only one voice."**
+*Cause:* Her speaking voice is a setting (`voice.fish`), and she had not been told. Fixed on 14 December.
+*Fix:* Say "change your voice to Sarah". Options: `sarah`, `hannah`, `paula`, `laura`, `selene`, `natasha`, `friendly`, `default`, or a 32-character Fish Audio voice id. She proposes it, you say yes, and the next voice note uses it. `default` is the male voice.
+
+**"Voice notes stopped."**
+*Cause:* Often a quota or a provider outage; the audit log has `voice_note_failed`. She falls back through Groq and a free OpenRouter voice before giving up.
+*Fix:* `/usage` shows what is left. Say "reply in text" to turn voice replies off (`reply.voice`).
+
+### WhatsApp Channels
+
+**"She can't add my channel."**
+*Cause:* Either WhatsApp refused the lookup (her message now says what it said), the link was not a channel link, or she is not an admin there.
+*Fix:* Send the full `whatsapp.com/channel/…` link. In WhatsApp, open the channel, add the **"spectra bot"** number as an **admin**, then ask again. Following a channel (`follow_channel`) never gives her the right to post.
+
+**"She says she follows the channel but can't post."**
+*Cause:* Following and posting are different. Posting needs owner or admin rights (`NOT_ADMIN`).
+
+### Models and answers
+
+**"She did not answer, or answered after a long wait."**
+*Cause:* The model chain failed. `TIMEOUT` means a model was too slow, `HTTP_402` that a provider is out of credit, `HTTP_404` that a model no longer exists, `RATE_LIMITED` that a free model is busy. A chain with a single model has no backup.
+*Fix:* `/model` shows the chain and `/usage` the spend. Add a fallback model, or switch the first one. Retry in a minute for rate limits.
+
+**"I said yes and she asked 'yes to what?'"**
+*Cause:* A bare "yes" has nothing to attach to.
+*Fix:* Reply to (tag) her message, or use the number she gave: `yes 12`. A "yes" inside a quoted or forwarded message never counts.
+
+**"The memory search felt slower or less accurate for a moment."**
+*Cause:* The reranker (`SPECTRA_RERANK_MODEL`) is a free model that fails about one call in ten. When it fails she uses her normal memory order, so nothing is lost. A refusal is retried once; a final failure writes `rerank_failed` with the reason to the audit log.
+
+### Reading what you send
+
+**"She can't read the text in my photo."**
+*Cause:* Two things can stop it: the picture-describing models are rate limited (`RATE_LIMITED`; she now retries once after a few seconds), or the text-reading helper is missing (`PROGRAM_MISSING`).
+*Fix:* `tesseract` is installed (since 14 December). Ask "what does this photo say?" to use `convert_special` `read_text`; send a clearer, closer photo if the table is small.
+
+**"She can't open my PDF / Word file."**
+*Cause:* `poppler` (PDF) is installed; LibreOffice (`office_to_pdf`) is **not**, so converting Word or PowerPoint to PDF fails with `PROGRAM_MISSING`.
+
+**"A tool says it is not configured, or she says she does not have that tool."**
+*Cause:* The mail, calendar, Todoist, Notion, stocks, football, Last.fm, OCR and uptime tools exist only when their key is set (Part 0B, section 20).
+*Fix:* Set the key in `config.env` and restart.
+
+### Logs and noise
+
+**"The log is full of `TELEGRAM_POLL_FAILED … fetch failed`."**
+*Cause:* The server could not reach Telegram for a moment (a network blip) and recovered on its own (`TELEGRAM_POLL_RECOVERED` follows). It was about 350 times in four days and is harmless.
+
+**"`status_not_saved … UNSUPPORTED`."**
+*Cause:* Someone posted a kind of status she cannot keep (not a picture, clip or text she can save). It affects only the saved copy.
+
+**"`image_delivery_failed … IMAGE_FETCH_FAILED`."**
+*Cause:* She was asked to send a picture from a link that would not download. Give a different link or send the picture itself.
+
+### Memory
+
+**"How much does she remember?"**
+Ask "how many memories do you have?" (`memory_stats`). Remove one with `/forget <id>` or "forget that I …".
+
 ---
 
 ## Closing note
 
-This book is generated from the code, not from memory of it. When a tool's arguments, defaults or error codes change, the book is wrong until it is regenerated — the codes here are the contract, so if a message in chat quotes a code that is not in Part V, treat the code as authoritative and the book as out of date.
+This book is written from the code, and a test fails if a tool exists that the book does not name. When a tool's arguments, defaults or error codes change, the book is wrong until it is regenerated — the codes here are the contract, so if a message in chat quotes a code that is not in Part V, treat the code as authoritative and the book as out of date.
 
 To get a fresh copy: ask her, "send me the toolbook".
