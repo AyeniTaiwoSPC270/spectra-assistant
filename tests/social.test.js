@@ -159,3 +159,68 @@ test("her display picture falls back to the last picture he sent", async () => {
   assert.equal(result.ok, true);
   assert.ok(whatsapp.calls.some((call) => call.what === "dp"));
 });
+
+test("a link goes under the words of a status", async () => {
+  const { social, whatsapp } = tools();
+  const result = await social.execute("post_status", { text: "New post", link: "https://example.com/a" });
+  assert.equal(result.ok, true);
+  assert.deepEqual(whatsapp.calls[0].content, { text: "New post\n\nhttps://example.com/a" });
+});
+
+function channelTransport(role) {
+  const whatsapp = transportFor(Buffer.alloc(0));
+  whatsapp.createChannel = async (name) => ({ id: "1203@newsletter", name });
+  whatsapp.channelInfo = async () => ({ id: "9988@newsletter", name: "Dev notes", viewer_metadata: { role } });
+  whatsapp.postChannel = async (jid, content) => {
+    whatsapp.calls.push({ what: "channel", jid, content });
+    return { key: { id: "post-1" } };
+  };
+  return whatsapp;
+}
+
+test("she makes a channel, remembers it, and posts to it by name", async () => {
+  const whatsapp = channelTransport("OWNER");
+  const { social } = tools({ whatsapp });
+  const made = await social.execute("create_channel", { name: "Spectra news" });
+  assert.equal(made.ok, true);
+  const listed = await social.execute("list_channels", {});
+  assert.deepEqual(listed.channels.map((c) => c.name), ["Spectra news"]);
+  const posted = await social.execute("post_channel", { channel: "spectra news", text: "Hello", link: "https://example.com" });
+  assert.equal(posted.ok, true);
+  const call = whatsapp.calls.find((c) => c.what === "channel");
+  assert.equal(call.jid, "1203@newsletter");
+  assert.equal(call.content.text, "Hello\n\nhttps://example.com");
+});
+
+test("a channel he already has is kept from its link, and posting needs admin rights", async () => {
+  const whatsapp = channelTransport("SUBSCRIBER");
+  const { social } = tools({ whatsapp });
+  const added = await social.execute("add_channel", { channel: "https://whatsapp.com/channel/0029VaAbCdEfGh12" });
+  assert.equal(added.ok, true);
+  assert.match(added.text, /not an admin/);
+  const posted = await social.execute("post_channel", { channel: "Dev notes", text: "Hi" });
+  assert.equal(posted.ok, false);
+  assert.equal(posted.code, "NOT_ADMIN");
+  assert.equal(whatsapp.calls.some((c) => c.what === "channel"), false);
+});
+
+test("a channel post can carry a picture and an unknown channel is refused", async () => {
+  const bytes = await picture();
+  const whatsapp = channelTransport("ADMIN");
+  whatsapp.downloadQuotedImage = async () => bytes;
+  const turn = {
+    message: {
+      key: { remoteJid: "2348000000000@s.whatsapp.net", id: "msg-9" },
+      message: { extendedTextMessage: { text: "post this", contextInfo: { quotedMessage: { imageMessage: {} } } } },
+    },
+  };
+  const { social } = tools({ whatsapp, turn });
+  await social.execute("add_channel", { channel: "https://whatsapp.com/channel/0029VaAbCdEfGh12" });
+  const result = await social.execute("post_channel", { channel: "dev notes", text: "Look", link: "https://example.com", use_picture: true });
+  assert.equal(result.ok, true);
+  const call = whatsapp.calls.find((c) => c.what === "channel");
+  assert.ok(call.content.image);
+  assert.equal(call.content.caption, "Look\n\nhttps://example.com");
+  const missing = await social.execute("post_channel", { channel: "nothing here", text: "x" });
+  assert.equal(missing.code, "NO_CHANNEL");
+});
