@@ -150,3 +150,19 @@ test("her Fish voice changes by name or id, survives a restart, and refuses nons
   decideSettingProposal({ db, env, id: back.id, approve: true });
   assert.equal(env.FISH_TTS_VOICE, "");
 });
+
+test("trying several voices leaves one proposal, and a stray yes cannot apply a stale one", () => {
+  const { db, env } = fresh();
+  const natasha = proposeSetting({ db, env, key: "voice.fish", value: "natasha" });
+  const hannah = proposeSetting({ db, env, key: "voice.fish", value: "hannah" });
+  assert.equal(db.prepare("SELECT status FROM settings_proposals WHERE id = ?").get(natasha.id).status, "rejected");
+  // Only the newest is waiting, so a bare yes means Hannah.
+  assert.equal(pendingSettingProposal(db).id, hannah.id);
+  decideSettingProposal({ db, env, id: hannah.id, approve: true });
+  assert.equal(pendingSettingProposal(db), null, "nothing is left over for a later yes");
+
+  // A proposal nobody answered for an hour is not an answer to a later yes.
+  const old = proposeSetting({ db, env, key: "voice.fish", value: "paula", now: Date.now() - 60 * 60_000 });
+  assert.equal(pendingSettingProposal(db), null);
+  assert.equal(old.ok, true);
+});

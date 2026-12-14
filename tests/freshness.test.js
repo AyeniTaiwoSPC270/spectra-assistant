@@ -539,3 +539,12 @@ test("a fresh page describing an old match is marked with the match's own date",
   assert.doesNotMatch(block, /Arsenal 1-1 Spurs[^\n]*describes/);
   assert.match(block, /date the text describes/i);
 });
+
+test("the message he tagged is not part of the question, so a quoted 'now' does not trigger a search", async () => {
+  const { looksTimeSensitive, buildSearchQuery } = await import("../lib/spectra/freshness.js");
+  const reply = "Speak to daddy\n\n[The message he tagged, which I sent:\nHer speaking voice (Fish Audio) is now sarah.]";
+  assert.equal(looksTimeSensitive(reply), false);
+  assert.equal(buildSearchQuery(reply), "Speak to daddy");
+  // His own words still count when they are the time-sensitive part.
+  assert.equal(looksTimeSensitive("What is the price of bitcoin now\n\n[The message he tagged, which I sent:\nok]"), true);
+});
