@@ -77,3 +77,30 @@ test("the LLM fallback parses an index order and a malformed answer keeps the or
   assert.equal(calls.length, 2);
   assert.equal(calls[0].task, "rerank");
 });
+
+test("a refused rerank is tried once more, and a second refusal still fails open", async () => {
+  let calls = 0;
+  const reranker = createReranker({
+    env: { SPECTRA_RERANK_URL: "https://rerank.test", SPECTRA_RERANK_KEY: "key", SPECTRA_RERANK_TIMEOUT_MS: "200" },
+    fetchImpl: async () => {
+      calls += 1;
+      if (calls === 1) return { ok: false, status: 429 };
+      return { ok: true, async json() { return { results: [{ index: 4, relevance_score: 1 }] }; } };
+    },
+  });
+  const ranked = await reranker.rerank("one", candidates(20));
+  assert.equal(ranked[0].id, 5, "the second try was used");
+  assert.equal(calls, 2);
+
+  calls = 100;
+  const refused = createReranker({
+    env: { SPECTRA_RERANK_URL: "https://rerank.test", SPECTRA_RERANK_KEY: "key", SPECTRA_RERANK_TIMEOUT_MS: "200" },
+    fetchImpl: async () => {
+      calls += 1;
+      return { ok: false, status: 503 };
+    },
+  });
+  const input = candidates(20);
+  assert.deepEqual(await refused.rerank("two", input), input);
+  assert.equal(calls, 102, "one retry, not a loop");
+});

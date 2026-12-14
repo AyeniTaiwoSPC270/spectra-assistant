@@ -144,3 +144,21 @@ test("an out-of-credit route is named plainly, not as a generic failure", () => 
   assert.match(describeReplyFailure({ code: "HTTP_402" }), /out of credit/);
   assert.match(describeReplyFailure({ status: 402 }), /\/usage/);
 });
+
+test("she can say how many memories she has, of which kind, and when she last saved one", async () => {
+  const { executeAction } = await import("../lib/spectra/actions.js");
+  const db = open();
+  const add = db.prepare("INSERT INTO memories(content, kind, created_at, updated_at) VALUES (?, ?, ?, ?)");
+  add.run("He studies mining engineering.", "fact", NOON - 86_400_000, NOON - 86_400_000);
+  add.run("He is called Specstar.", "profile", NOON - 3_600_000, NOON - 3_600_000);
+  add.run("He likes jollof rice.", "fact", NOON, NOON);
+  const stats = executeAction({ db, name: "memory_stats", args: {}, now: NOON, timezone: "Africa/Lagos" });
+  assert.equal(stats.total, 3);
+  assert.deepEqual(stats.byKind, { fact: 2, profile: 1 });
+  assert.match(stats.lastSaved, /10 Dec 2026/);
+  assert.equal(stats.memories, undefined);
+  const newest = executeAction({ db, name: "memory_stats", args: { list: 2 }, now: NOON, timezone: "Africa/Lagos" });
+  assert.deepEqual(newest.memories.map((memory) => memory.content), ["He likes jollof rice.", "He is called Specstar."]);
+  const found = executeAction({ db, name: "memory_stats", args: { query: "mining" }, now: NOON, timezone: "Africa/Lagos" });
+  assert.equal(found.memories.length, 1);
+});

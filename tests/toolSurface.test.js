@@ -133,7 +133,7 @@ test("a read-only tool is classified as a read, so a goal run does not stop to a
     "notion_search", "notion_page", "stock_quote", "stock_history", "competition_fixtures", "football_table",
     "football_live", "football_odds", "now_playing", "ocr_read", "uptime_status", "football_fixtures",
     "football_results", "betting_preview", "betting_analyse", "betting_slip", "betting_live", "betting_bets",
-    "settings_list", "settings_get", "list_routines", "list_watchers", "lookup_toolbook", "usage_status",
+    "settings_list", "settings_get", "list_routines", "list_watchers", "lookup_toolbook", "usage_status", "memory_stats",
   ];
   // Scrapes spend paid Apify credits: a run must keep asking before it uses them.
   for (const paid of ["instagram_posts", "tiktok_posts", "x_posts", "maps_places", "apify_run"])
