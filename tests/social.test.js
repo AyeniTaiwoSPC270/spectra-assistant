@@ -224,3 +224,16 @@ test("a channel post can carry a picture and an unknown channel is refused", asy
   const missing = await social.execute("post_channel", { channel: "nothing here", text: "x" });
   assert.equal(missing.code, "NO_CHANNEL");
 });
+
+test("she follows a channel from its link and keeps it as one she only follows", async () => {
+  const whatsapp = channelTransport("GUEST");
+  whatsapp.followChannel = async (jid) => whatsapp.calls.push({ what: "follow", jid });
+  const { social } = tools({ whatsapp });
+  const result = await social.execute("follow_channel", { channel: "https://whatsapp.com/channel/0029VaAbCdEfGh12" });
+  assert.equal(result.ok, true);
+  assert.equal(whatsapp.calls.find((c) => c.what === "follow").jid, "9988@newsletter");
+  const listed = await social.execute("list_channels", {});
+  assert.equal(listed.channels[0].role, "subscriber");
+  const bad = await social.execute("follow_channel", { channel: "not a link" });
+  assert.equal(bad.code, "NO_CHANNEL");
+});

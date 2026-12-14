@@ -14,6 +14,7 @@ export const NEVER_RUN = new Map([
   ["post_channel", "posts to a public WhatsApp channel"],
   ["create_channel", "makes a public WhatsApp channel"],
   ["add_channel", "follows a channel through her account"],
+  ["follow_channel", "follows a channel through her account"],
   ["set_profile_picture", "changes the public profile picture"],
   ["answer_guest_request", "replies to another person"],
   ["send_task_result", "delivers a task result to a chat"],
