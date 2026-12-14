@@ -6,3 +6,4 @@ export { createModel, ModelError } from "./model/index.js";
 export { MODES, isMode } from "./permissions.js";
 export { resolveInside, GENERAL_SECRET_PATH } from "./paths.js";
 export { inspectFolder } from "./intake.js";
+export { createPreviewManager } from "./preview/manager.js";

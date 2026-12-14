@@ -56,6 +56,12 @@ export const BUILD_GUIDE = [
   "4. If that check fails, fix it. If you cannot, say plainly that the result is unverified. Never say it works unless a check passed after your last change.",
 ].join("\n");
 
+export const PREVIEW_GUIDE = [
+  "Preview: for a web app, once the build check has passed, call start_preview so he can see it, then call preview_status and report what it says (running, the HTTP status, and any errors in the output).",
+  "A running preview only means the server answers. Say 'the preview is running', never say it works, and keep 'verified' for a build or test command that passed after your last change.",
+  "If dependencies are missing, run the install command first. After a later change, call preview_status again to see compile errors.",
+].join("\n");
+
 export const YOLO_GUIDE = [
   "How to start: he asked you to build without questions.",
   "Choose sensible defaults (Vite + React for a web app unless the request says otherwise), say in your first message what you chose, then build it.",

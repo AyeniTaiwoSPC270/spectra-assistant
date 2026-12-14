@@ -13,7 +13,8 @@ import { GENERAL_SECRET_PATH } from "./paths.js";
 import { readRules } from "./permissions.js";
 import { createShellTools } from "./shell.js";
 import { pendingQuestion } from "./interview.js";
-import { BUILD_GUIDE, YOLO_GUIDE, classifyRequest, classifyWithModel, inspectFolder, wantsDefaults } from "./intake.js";
+import { createPreviewManager } from "./preview/manager.js";
+import { BUILD_GUIDE, PREVIEW_GUIDE, YOLO_GUIDE, classifyRequest, classifyWithModel, inspectFolder, wantsDefaults } from "./intake.js";
 
 function git(root, args) {
   try {
@@ -29,7 +30,7 @@ const approvalKey = ({ tool, args }) => (tool === "run_command" ? `run_command:$
  * One session in one folder. The front end (terminal or browser) supplies `front`; everything else,
  * including the order of ask, plan, approve, build, check, lives here and in the loop.
  */
-export function createDriver({ root, store, model, front, config = {}, auditFn = () => {}, resumeId = null, shell = null }) {
+export function createDriver({ root, store, model, front, config = {}, auditFn = () => {}, resumeId = null, shell = null, createPreview = createPreviewManager }) {
   const repo = path.resolve(root);
   const sessions = createCodeSessions({ db: store, auditFn, onEvent: (event) => front.onEvent?.(event) });
   const resumed = resumeId ? sessions.get(resumeId) : null;
@@ -38,7 +39,12 @@ export function createDriver({ root, store, model, front, config = {}, auditFn =
   const tools = createCodingTools({ root: repo, session, sessionStore: sessions, sessionId: session.id, memory, secretPattern: GENERAL_SECRET_PATH });
   const shellTools = shell ?? createShellTools({ env: { ...process.env, SPECTRA_WORKSPACE: repo } });
   const checkpoints = createCodeCheckpoints({ db: store });
-  const loop = createCodeLoop({ provider: model, tools, sessions, shell: shellTools, db: store, auditFn, checkpoints, queue: createHeavyQueue() });
+  // Every state change is also a session event, which is how both front ends and a resumed session learn about it.
+  const preview = createPreview({
+    root: repo,
+    onState: (state) => sessions.append(session.id, { kind: "preview", tool: "preview", resultCode: state.state, args: { url: state.url, kind: state.kind, reason: state.reason } }),
+  });
+  const loop = createCodeLoop({ provider: model, tools, sessions, shell: shellTools, db: store, auditFn, checkpoints, queue: createHeavyQueue(), preview });
   const rules = readRules(existsSync(path.join(repo, ".spectra", "code.json")) ? readFileSync(path.join(repo, ".spectra", "code.json"), "utf8") : "");
   const always = new Set();
   let currentMode = session.mode;
@@ -76,7 +82,7 @@ export function createDriver({ root, store, model, front, config = {}, auditFn =
         root: repo, repo: path.basename(repo), branch: git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]), mode: currentMode, goal: message,
         memory, todos: sessions.todos(session.id), events: sessions.events(session.id).slice(-12),
       });
-      const system = [buildCodingPrompt(input), guide].filter(Boolean).join("\n\n");
+      const system = [buildCodingPrompt(input), guide, flow === "build" ? PREVIEW_GUIDE : ""].filter(Boolean).join("\n\n");
       let result;
       try {
         result = await loop.run({
@@ -103,6 +109,7 @@ export function createDriver({ root, store, model, front, config = {}, auditFn =
   return {
     session,
     sessions,
+    preview,
     send,
     get label() {
       return model.label ?? "";
@@ -126,6 +133,7 @@ export function createDriver({ root, store, model, front, config = {}, auditFn =
     diffStat: () => git(repo, ["--no-pager", "diff", "--stat"]),
     recent: (limit = 5) => store.prepare("SELECT id, mode, goal, status, verify_state, updated_at FROM code_sessions WHERE repo = ? ORDER BY id DESC LIMIT ?").all(repo, limit),
     close() {
+      preview.stop();
       sessions.close(session.id, { status: "done", verifyState: sessions.get(session.id)?.verifyState ?? "none" });
     },
   };
