@@ -132,3 +132,21 @@ test("the tool surface lists, reads and proposes without applying", async () => 
   assert.equal(unknown.code, "UNKNOWN_SETTING");
   assert.ok(listSettings({ db, env }).length > 10);
 });
+
+test("her Fish voice changes by name or id, survives a restart, and refuses nonsense", () => {
+  const { db, env } = fresh();
+  assert.equal(getSetting({ db, env, key: "voice.fish" }).value, "default");
+  const bad = proposeSetting({ db, env, key: "voice.fish", value: "robot-9" });
+  assert.equal(bad.ok, false);
+  const proposed = proposeSetting({ db, env, key: "voice.fish", value: "Sarah" });
+  decideSettingProposal({ db, env, id: proposed.id, approve: true });
+  assert.equal(env.FISH_TTS_VOICE, "933563129e564b19a115bedd57b7406a");
+  assert.equal(getSetting({ db, env, key: "voice.fish" }).value, "sarah");
+  // A restart starts from a clean environment and the stored choice comes back.
+  const rebooted = {};
+  loadSettingOverrides(db, rebooted);
+  assert.equal(rebooted.FISH_TTS_VOICE, "933563129e564b19a115bedd57b7406a");
+  const back = proposeSetting({ db, env, key: "voice.fish", value: "default" });
+  decideSettingProposal({ db, env, id: back.id, approve: true });
+  assert.equal(env.FISH_TTS_VOICE, "");
+});
