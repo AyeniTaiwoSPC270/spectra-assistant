@@ -182,9 +182,9 @@ test("every request is audited by capability and status, never by its contents",
 
     const rows = db.prepare("SELECT detail FROM audit_log WHERE event = 'phone_request' ORDER BY id").all();
     assert.deepEqual(rows.map((row) => JSON.parse(row.detail)), [
-      { capability: "contacts", status: "asked" },
+      { capability: "contacts", status: "asked", linked: false },
       { capability: "contacts", status: "answered" },
-      { capability: "text_draft", status: "asked" },
+      { capability: "text_draft", status: "asked", linked: false },
       { capability: "text_draft", status: "denied" },
     ]);
     const text = JSON.stringify(rows);
@@ -226,4 +226,25 @@ test("the routes list what is waiting and take the phone's answer once", async (
     },
     { runtime: { phoneBridge: stub } },
   );
+});
+
+test("an unanswered request says whether the phone was connected, so the cause is not a guess", async () => {
+  await withDb(async (db) => {
+    const { bridge } = bridgeFor(db, { waitMs: 30 });
+    // No phone holds the live connection: she is told to open the app.
+    const away = await bridge.ask("calendar", { days: 1 });
+    assert.equal(away.code, "PHONE_UNREACHABLE");
+    assert.match(away.message, /not connected to me right now/);
+
+    // A phone is connected but never answers: that is a different fault and says so.
+    bridge.linkOpened();
+    const silent = await bridge.ask("calendar", { days: 1 });
+    assert.equal(silent.code, "PHONE_UNREACHABLE");
+    assert.match(silent.message, /connected to me but did not answer/);
+    bridge.linkClosed();
+    assert.equal(bridge.linked(), false);
+
+    const rows = db.prepare("SELECT detail FROM audit_log WHERE event = 'phone_request' ORDER BY id").all().map((row) => JSON.parse(row.detail));
+    assert.deepEqual(rows.filter((row) => row.status === "asked").map((row) => row.linked), [false, true]);
+  });
 });

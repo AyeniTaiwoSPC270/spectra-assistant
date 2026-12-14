@@ -2807,6 +2807,10 @@ Every entry below happened, or nearly happened, in real use. Where it says "audi
 **"She can't open my PDF / Word file."**
 *Cause:* `poppler` (PDF) is installed; LibreOffice (`office_to_pdf`) is **not**, so converting Word or PowerPoint to PDF fails with `PROGRAM_MISSING`.
 
+**"She can't reach my phone" (`PHONE_UNREACHABLE`), or a phone session will not start.**
+*Cause:* Her request reaches the phone only through the app's live connection. Two different faults look alike: the phone is **not connected** (the app was closed, killed by the phone's battery saver, or "listen for updates" is off), or it **is connected but did not answer** (the app is stuck, the power is off under Me, or Android has not granted the access it needs; "control" needs Accessibility access). Her message now says which one, and the audit log's `phone_request` line has `linked: true` or `false`, with `phone_link` lines showing when the phone connected and dropped.
+*Fix:* Open the Spectra app and leave it open, keep "listen for updates" on, turn the phone power on under Me, allow the app to run in the background (no battery restriction), then ask again. A control session also needs Accessibility access.
+
 **"A tool says it is not configured, or she says she does not have that tool."**
 *Cause:* The mail, calendar, Todoist, Notion, stocks, football, Last.fm, OCR and uptime tools exist only when their key is set (Part 0B, section 20).
 *Fix:* Set the key in `config.env` and restart.
