@@ -125,7 +125,8 @@ let logsOpen = false;
 async function refreshPreviewLog() {
   if (!logsOpen) return;
   const detail = await (await api("/api/preview")).json();
-  $("previewLog").textContent = detail.log.join("\n") || "no output yet";
+  const empty = detail.kind === "static" ? "no output: the built-in server for plain HTML pages prints nothing" : "no output yet";
+  $("previewLog").textContent = detail.log.join("\n") || empty;
 }
 
 function renderPreview(preview) {

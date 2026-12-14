@@ -27,3 +27,8 @@ test("the old placeholder is gone and the bar has its controls", () => {
   assert.ok(!html.includes("is coming in the next step"));
   for (const id of ["previewDot", "previewUrl", "previewReload", "previewOpen", "previewStop", "previewLogs", "previewLog", "previewMsg"]) assert.ok(html.includes(`id="${id}"`), id);
 });
+
+test("an empty log on a plain HTML preview explains itself instead of looking broken", () => {
+  assert.match(script, /static/);
+  assert.match(script, /prints nothing/);
+});
