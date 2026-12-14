@@ -13,6 +13,8 @@ export const TODO_TOOL = "todo_write";
 export const NOTE_TOOL = "remember_note";
 // Asking him a question and showing him a plan change nothing, so they never need a separate approval.
 export const INTERVIEW_TOOLS = new Set(["ask_user", "submit_plan"]);
+// Looking at the preview and stopping it change nothing he would mind, so they never ask. Starting one runs a process and does ask.
+export const PREVIEW_LOOK_TOOLS = new Set(["preview_status", "stop_preview"]);
 
 export function isMode(value) {
   return MODES.includes(String(value));
@@ -64,7 +66,7 @@ export const isMcpTool = (tool) => /^[A-Za-z0-9_-]+__[A-Za-z0-9_.-]+$/.test(Stri
 export const mcpServerOf = (tool) => String(tool).split("__")[0];
 
 function byMode(mode, tool, command, classifyCommand, readOnlyServers = []) {
-  if (READ_TOOLS.has(tool) || tool === TODO_TOOL || tool === NOTE_TOOL || INTERVIEW_TOOLS.has(tool)) return "run";
+  if (READ_TOOLS.has(tool) || tool === TODO_TOOL || tool === NOTE_TOOL || INTERVIEW_TOOLS.has(tool) || PREVIEW_LOOK_TOOLS.has(tool)) return "run";
   if (mode === "plan") {
     if (tool === "run_command") return classifyCommand(command).verdict === "run" ? "run" : "deny";
     // A plan may look things up through a server the repository marked read-only, and nothing else.

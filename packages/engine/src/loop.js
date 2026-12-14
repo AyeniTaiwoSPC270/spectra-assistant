@@ -1,6 +1,7 @@
 import { WRITE_TOOLS, decide, isMcpTool } from "./permissions.js";
 import { classify, shellToolDefinitions } from "./shell.js";
 import { ASK_TOOL, PLAN_TOOL, interviewToolDefinitions, validatePlan, validateQuestions } from "./interview.js";
+import { PREVIEW_TOOL_NAMES, previewToolDefinitions, runPreviewTool } from "./preview/tools.js";
 import { isHeavyCommand } from "./queue.js";
 import { KEEP_MESSAGES, MAX_EVENTS, MAX_TOKENS_ESTIMATE, compactEvents, estimateTokens, eventsInTail, trimConversation } from "./compact.js";
 
@@ -30,7 +31,7 @@ export function isVerificationCommand(command) {
 
 const runCommandDefinition = shellToolDefinitions.find((tool) => tool.function.name === "run_command");
 
-export function createCodeLoop({ provider, tools, sessions, shell, db = null, now = Date.now, checkpoints = null, queue = null, hooks = null, mcp = null, auditFn = () => {} }) {
+export function createCodeLoop({ provider, tools, sessions, shell, db = null, now = Date.now, checkpoints = null, queue = null, hooks = null, mcp = null, preview = null, auditFn = () => {} }) {
   async function handleAsk({ session, args, ask }) {
     const checked = validateQuestions(args);
     if (!checked.ok) return { ok: false, code: "BAD_QUESTIONS", message: checked.message };
@@ -83,6 +84,11 @@ export function createCodeLoop({ provider, tools, sessions, shell, db = null, no
       sessions.append(session.id, { kind: "tool_call", tool: name, verdict: "deny", resultCode: "UNKNOWN_TOOL" });
       return { ok: false, code: "UNKNOWN_TOOL", message: `There is no tool named ${String(name).slice(0, 60)}.` };
     }
+    // The preview tools exist only where a manager was given; elsewhere the name is simply unknown, and nobody is asked.
+    if (PREVIEW_TOOL_NAMES.has(name) && !preview) {
+      sessions.append(session.id, { kind: "tool_call", tool: name, verdict: "deny", resultCode: "UNKNOWN_TOOL" });
+      return { ok: false, code: "UNKNOWN_TOOL", message: `There is no tool named ${String(name).slice(0, 60)}.` };
+    }
     const verdict = decide({ mode: state.mode, tool: name, command: args?.command, relative: args?.path, rules, readOnlyServers: mcp?.readOnlyServers ?? [] });
     sessions.append(session.id, { kind: "tool_call", tool: name, verdict, args });
     // The event log is for this session; the audit table is where everything else lives.
@@ -129,6 +135,8 @@ export function createCodeLoop({ provider, tools, sessions, shell, db = null, no
       } else {
         result = await execute();
       }
+    } else if (PREVIEW_TOOL_NAMES.has(name)) {
+      result = await runPreviewTool(preview, name);
     } else if (isMcpTool(name)) {
       result = await mcp.execute(name, args);
     } else {
@@ -189,7 +197,7 @@ export function createCodeLoop({ provider, tools, sessions, shell, db = null, no
       const state = { mode, cancelled: false };
       const allowed = toolNames ? new Set(toolNames) : null;
       const interview = interviewToolDefinitions.filter((tool) => (tool.function.name === ASK_TOOL ? Boolean(ask) : Boolean(reviewPlan)));
-      const offered = [...tools.definitions, ...(runCommandDefinition ? [runCommandDefinition] : []), ...(mcp?.definitions() ?? []), ...interview];
+      const offered = [...tools.definitions, ...(runCommandDefinition ? [runCommandDefinition] : []), ...(preview ? previewToolDefinitions : []), ...(mcp?.definitions() ?? []), ...interview];
       // A restricted session is only shown, and only able to call, the tools it was given.
       const definitions = allowed ? offered.filter((tool) => allowed.has(tool.function.name)) : offered;
       let conversation = [...messages, { role: "user", content: goal }];
