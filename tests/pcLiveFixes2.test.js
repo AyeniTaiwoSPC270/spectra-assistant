@@ -155,3 +155,89 @@ test("the loop's first step for 'open chrome' is open_app and the vision model i
   assert.deepEqual([acts[0].kind, acts[0].app], ["open_app", "chrome"]);
   assert.equal(asked, 1, "the model is asked once, after the program is open, to confirm it is done; never to pick a click");
 });
+
+// The third live run: she kept pausing with "you were using the PC" while nobody was. The helper read the clock
+// BEFORE the slow PowerShell idle call returned, so every reading was skewed by that call's latency (1 to 14 s on a
+// real PC), and two readings with different latencies looked like input between them.
+import { createPcHelper as makeHelper } from "../pc-helper/helper.js";
+import { createPcLinkClient } from "../pc-helper/link.js";
+
+class FakeSocket {
+  static last = null;
+  readyState = 1;
+  sent = [];
+  listeners = {};
+  constructor() {
+    FakeSocket.last = this;
+    queueMicrotask(() => this.emit("open", {}));
+  }
+  addEventListener(type, fn) {
+    (this.listeners[type] ??= []).push(fn);
+  }
+  emit(type, event) {
+    for (const fn of this.listeners[type] ?? []) fn(event);
+  }
+  send(text) {
+    this.sent.push(JSON.parse(text));
+  }
+  close() {}
+}
+
+async function userInputRig(latencies) {
+  let t = 1_000_000;
+  let lastInput = t - 60_000;
+  let call = 0;
+  const done = [];
+  const exec = {
+    foreground: async () => "Notepad",
+    // The PowerShell call takes time; the idle value it returns is measured when it finishes.
+    idleMs: async () => {
+      t += latencies[call++ % latencies.length];
+      return t - lastInput;
+    },
+    click: async (step) => done.push([step.x, step.y]),
+  };
+  const helper = makeHelper({ token: "t".repeat(30), exec, now: () => t });
+  const client = createPcLinkClient({ url: "ws://x", token: "t".repeat(30), helper, exec, now: () => t, WebSocketImpl: FakeSocket, minMs: 1_000_000 });
+  client.start();
+  await new Promise((resolve) => setImmediate(resolve));
+  const socket = FakeSocket.last;
+  const ask = async (body) => {
+    const id = String(socket.sent.length + 1000);
+    socket.emit("message", { data: JSON.stringify({ id, ...body }) });
+    for (let i = 0; i < 40 && !socket.sent.some((m) => m.id === id); i += 1) await new Promise((resolve) => setImmediate(resolve));
+    return socket.sent.find((m) => m.id === id);
+  };
+  socket.emit("message", { data: JSON.stringify({ type: "welcome" }) });
+  return { ask, done, client, touch: () => (lastInput = t - 50), advance: (ms) => (t += ms) };
+}
+
+test("a slow, uneven PowerShell idle call is not mistaken for the owner touching the PC", async () => {
+  // First reading slow (3.6 s), the next ones fast (1.2 s): the old code saw 2.4 s of "input" in between.
+  const r = await userInputRig([3600, 1200, 1200, 900, 2500]);
+  assert.equal((await r.ask({ type: "session", action: "start" })).ok, true);
+  const act = await r.ask({ type: "act", kind: "click", x: 5, y: 6 });
+  assert.equal(act.ok, true, JSON.stringify(act));
+  assert.deepEqual(r.done, [[5, 6]]);
+  r.client.stop();
+});
+
+test("real input between steps is still caught, and the reply says how long ago, so a false alarm is visible", async () => {
+  const r = await userInputRig([1200]);
+  await r.ask({ type: "session", action: "start" });
+  assert.equal((await r.ask({ type: "act", kind: "click", x: 1, y: 1 })).ok, true);
+  r.advance(10_000);
+  r.touch();
+  const paused = await r.ask({ type: "act", kind: "click", x: 2, y: 2 });
+  assert.equal(paused.code, "USER_INPUT");
+  assert.ok(paused.gapMs > 1500, `gapMs ${paused.gapMs}`);
+  assert.deepEqual(r.done, [[1, 1]]);
+  r.client.stop();
+});
+
+test("a pause records how big the gap was", async () => {
+  const { loop, audits } = loopRig({ replies: { act: { ok: false, code: "USER_INPUT", gapMs: 4200 } } });
+  const result = await loop.run({ task: "click something please" });
+  assert.equal(result.status, "paused");
+  assert.ok(audits.some(([event, detail]) => event === "pc_paused" && detail.gapMs === 4200));
+});

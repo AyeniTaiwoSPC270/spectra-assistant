@@ -39,7 +39,10 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
   const inputAt = async () => {
     if (typeof exec.idleMs !== "function") return null;
     try {
-      return now() - Number(await exec.idleMs());
+      // Read the idle time FIRST and the clock after: the PowerShell call takes anywhere from 1 to 14 s, and the idle
+      // value it returns is measured when it finishes, so the clock must be read then too, not before the call.
+      const idle = Number(await exec.idleMs());
+      return now() - idle;
     } catch {
       return null;
     }
@@ -98,8 +101,9 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
     if (type === "act") {
       const current = await inputAt();
       if (current !== null && baseline !== null && current - baseline > touchMs) {
+        const gapMs = Math.round(current - baseline);
         baseline = current;
-        return reply(ws, id, { ok: false, code: "USER_INPUT" });
+        return reply(ws, id, { ok: false, code: "USER_INPUT", gapMs });
       }
       const result = await helper.step({ kind: message.kind, app: message.app, field: message.field, text: message.text, x: message.x, y: message.y, approved: message.approved === true, risk: message.risk });
       baseline = await inputAt();
