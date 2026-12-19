@@ -97,3 +97,39 @@ test("a second connection replaces the first", async () => {
   assert.equal((await pending).ok, true);
   await finish();
 });
+
+test("a pending job settles as offline, not a timeout, when a new connection replaces the old one", async () => {
+  const { link, connect, finish } = await rig();
+  const first = await connect();
+  await next(first);
+  const pending = link.request("look", {}, 5000);
+  await next(first);
+  const second = await connect();
+  const welcomed = next(second);
+  assert.deepEqual(await pending, { ok: false, code: "PC_OFFLINE" });
+  await welcomed;
+  await finish();
+});
+
+test("a payload cannot override the job's id or type", async () => {
+  const { link, connect, finish } = await rig();
+  const agent = await connect();
+  await next(agent);
+  const pending = link.request("look", { id: "evil", type: "abort", kind: "x" });
+  const job = await next(agent);
+  assert.equal(job.type, "look");
+  assert.notEqual(job.id, "evil");
+  assert.equal(job.kind, "x");
+  agent.send(JSON.stringify({ id: job.id, ok: true }));
+  assert.equal((await pending).ok, true);
+  await finish();
+});
+
+test("listening on a port already in use rejects, and close afterwards does not throw", async () => {
+  const first = createPcLink({ token: TOKEN, port: 0 });
+  const port = await first.listen();
+  const second = createPcLink({ token: TOKEN, port });
+  await assert.rejects(second.listen());
+  await assert.doesNotReject(second.close());
+  await first.close();
+});
