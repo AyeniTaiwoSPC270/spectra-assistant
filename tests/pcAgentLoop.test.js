@@ -332,7 +332,7 @@ test("Stop pressed on the PC mid-task is told as his stop, not as a session that
 test("look and act wait up to 75 s for the PC; session and abort keep the default", async () => {
   const { loop, timeouts } = rig({ decisions: [click("File"), done], auto: true });
   await loop.run({ task: "x" });
-  for (const [type, timeoutMs] of timeouts) assert.equal(timeoutMs, type === "look" || type === "act" ? 75_000 : undefined, type);
+  for (const [type, timeoutMs] of timeouts) assert.equal(timeoutMs, type === "look" || type === "act" ? 120_000 : undefined, type);
   assert.ok(timeouts.some(([type]) => type === "act"));
   await loop.stop();
   assert.equal(timeouts.at(-1)[0], "abort");

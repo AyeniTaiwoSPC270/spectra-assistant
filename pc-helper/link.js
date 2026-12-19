@@ -1,5 +1,5 @@
 import os from "node:os";
-import { windowBlocked } from "./helper.js";
+import { readForeground, windowBlocked } from "./helper.js";
 
 /**
  * The PC helper's line out to the server. It dials the server, so the PC opens no port for this. It
@@ -80,12 +80,9 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
     helper.touch();
     if (type === "look") {
       // Read the window first: a shell, a password manager or a bank in front means no picture is taken at all.
-      let window;
-      try {
-        window = String(await exec.foreground()).slice(0, 200);
-      } catch {
-        return reply(ws, id, { ok: false, code: "FOREGROUND_UNKNOWN" });
-      }
+      const front = await readForeground(exec);
+      if (front.why) return reply(ws, id, { ok: false, code: "FOREGROUND_UNKNOWN", why: front.why });
+      const window = front.title.slice(0, 200);
       if (windowBlocked(window)) return reply(ws, id, { ok: false, code: "FOREGROUND_BLOCKED" });
       // The server always looks before it acts, so his input up to now is forgiven (he may have typed his yes
       // on this PC). Input between this look and the act, while the model thinks, is still caught.

@@ -241,3 +241,26 @@ test("a pause records how big the gap was", async () => {
   assert.equal(result.status, "paused");
   assert.ok(audits.some(([event, detail]) => event === "pc_paused" && detail.gapMs === 4200));
 });
+
+// The fourth live run: a task ended with "could not tell which window is in front" 30 s after the last click. The
+// one PowerShell call that reads the front window hung while Chrome was loading, and one hung call ended the task.
+import { readForeground } from "../pc-helper/helper.js";
+
+test("one slow or hung foreground read is retried once; two failures say why, never what the error said", async () => {
+  let calls = 0;
+  assert.deepEqual(await readForeground({ foreground: async () => (calls++ === 0 ? Promise.reject(new Error("powershell timed out")) : "Chrome") }), { title: "Chrome" });
+  assert.equal(calls, 2);
+  assert.deepEqual(await readForeground({ foreground: async () => Promise.reject(new Error("powershell timed out")) }), { why: "timed_out" });
+  assert.deepEqual(await readForeground({ foreground: async () => Promise.reject(new Error("C:/secret/path blew up")) }), { why: "failed" });
+});
+
+test("a look survives one failed foreground read, and a step does too", async () => {
+  let reads = 0;
+  const exec = { foreground: async () => (reads++ % 2 === 0 ? Promise.reject(new Error("powershell timed out")) : "Notepad"), click: async () => {} };
+  const helper = makeHelper({ token: "t".repeat(30), exec });
+  helper.start();
+  assert.deepEqual(await helper.step({ kind: "click", x: 1, y: 2 }), { ok: true });
+  const dead = makeHelper({ token: "t".repeat(30), exec: { foreground: async () => Promise.reject(new Error("powershell timed out")), click: async () => {} } });
+  dead.start();
+  assert.deepEqual(await dead.step({ kind: "click", x: 1, y: 2 }), { ok: false, code: "FOREGROUND_UNKNOWN", why: "timed_out" });
+});

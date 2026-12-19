@@ -18,6 +18,23 @@ const TOUCHES_FRONT = new Set(["type", "key", "click", "scroll"]);
 // Executor functions the helper itself calls; a step can never name them.
 const NOT_STEPS = new Set(["foreground", "screenshot", "idleMs", "killAll"]);
 
+/**
+ * The title of the window in front, tried at most twice: a PowerShell call that is slow or hung (a cold start, a
+ * PC short of memory while a browser loads) must not end a whole task. When both tries fail, only a fixed reason
+ * ("timed_out" or "failed") comes back; the exception text can hold contents and stays on the PC.
+ */
+export async function readForeground(exec) {
+  let why = "failed";
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      return { title: String(await exec.foreground()) };
+    } catch (error) {
+      why = /timed out/i.test(String(error?.message)) ? "timed_out" : "failed";
+    }
+  }
+  return { why };
+}
+
 function sameToken(given, expected) {
   const a = Buffer.from(String(given || ""));
   const b = Buffer.from(String(expected || ""));
@@ -95,13 +112,9 @@ export function createPcHelper({
     if (request.kind === "click" && !(Number.isFinite(input?.x) && Number.isFinite(input?.y))) return { ok: false, code: "STEP_FAILED" };
     // Input goes to whatever window is in front, so a shell, a password manager or a bank in front stops it.
     if (TOUCHES_FRONT.has(request.kind) && typeof exec.foreground === "function") {
-      let title = "";
-      try {
-        title = await exec.foreground();
-      } catch {
-        return { ok: false, code: "FOREGROUND_UNKNOWN" };
-      }
-      if (windowBlocked(title)) return { ok: false, code: "FOREGROUND_BLOCKED" };
+      const front = await readForeground(exec);
+      if (front.why) return { ok: false, code: "FOREGROUND_UNKNOWN", why: front.why };
+      if (windowBlocked(front.title)) return { ok: false, code: "FOREGROUND_BLOCKED" };
     }
     // The gate sees only the kind, the app and the field name, never what is typed.
     const verdict = sessions.attempt("pc", { ...request, kind: request.risk ?? request.kind });
