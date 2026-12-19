@@ -147,9 +147,24 @@ test("when the PC is not connected she says so and says when it was last seen", 
   const result = await loop.run({ task: "x" });
   assert.equal(result.status, "offline");
   assert.match(result.summary, /not connected.*2 minutes ago/);
+  assert.match(result.summary, /Your PC helper/);
 
   const never = rig({ decisions: [], status: { connected: false, lastSeenAt: null }, replies: { session: () => ({ ok: false, code: "PC_OFFLINE" }) } });
   assert.match((await never.loop.run({ task: "x" })).summary, /has not connected/);
+});
+
+test("the text for the owner is second person and names no empty window", async () => {
+  const { loop } = rig({ decisions: [{ kind: "open_app", app: "notepad" }], window: "" });
+  const asked = await loop.run({ task: "x" });
+  assert.equal(asked.summary, "open notepad");
+  const titled = rig({ decisions: [{ kind: "open_app", app: "notepad" }], window: "Desktop" });
+  assert.equal((await titled.loop.run({ task: "x" })).summary, 'open notepad in "Desktop"');
+  const again = rig({ decisions: [click("File")] });
+  const first = await again.loop.run({ task: "x" });
+  again.ctx.window = "Excel";
+  const second = await again.loop.resume(first.approvalId, "yes");
+  assert.match(second.summary, /your yes/);
+  assert.doesNotMatch(second.summary, / (his|him|he) /i);
 });
 
 test("a missing vision model is named plainly", async () => {
@@ -281,6 +296,6 @@ test("Stop pressed on the PC mid-task is told as his stop, not as a session that
     const { loop } = rig({ decisions: [click("File"), click("Edit"), done], auto: true, replies });
     const result = await loop.run({ task: "x" });
     assert.equal(result.status, "stopped", type);
-    assert.equal(result.summary, "He pressed Stop on the PC, so I stopped.", type);
+    assert.equal(result.summary, "You pressed Stop on the PC, so I stopped.", type);
   }
 });

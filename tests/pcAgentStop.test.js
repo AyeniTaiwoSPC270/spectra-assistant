@@ -55,7 +55,7 @@ test("his stop word ends a PC task mid-step: abort goes out, no act follows, aut
     assert.ok(calls.includes("abort"), "abort must reach the PC");
     assert.equal(calls.includes("act"), false, "no act may go out after his stop");
     assert.equal(pcAgent.auto.active(), false, "auto mode must be off after his stop");
-    assert.match(outcome.message, /Stopped what I was doing on his PC\./);
+    assert.match(outcome.message, /Stopped what I was doing on your PC./);
   }));
 
 test("the stop reply names the PC only when the PC agent is on", () =>
@@ -70,7 +70,7 @@ test("the stop reply names the PC only when the PC agent is on", () =>
     const link = { status: () => ({ connected: false, lastSeenAt: null }), request: async () => ({ ok: false, code: "PC_OFFLINE" }), listen: async () => 0, close: async () => {} };
     const on = createPcAgent({ env: ENV, db, link });
     const named = await runOwnerStop({ db, intent: "stop", origin: "web", destination: "app3", now: 3, pcAgent: on });
-    assert.match(named.message, /Stopped what I was doing on his PC\./);
+    assert.match(named.message, /Stopped what I was doing on your PC./);
   }));
 
 test("a PC stop that throws never blocks the rest of his stop", () =>

@@ -9,7 +9,7 @@ function rig(results = {}) {
   const loop = {
     run: async (args) => (calls.push(["run", args]), results.run ?? { status: "done", summary: "Saved it.", steps: 2 }),
     resume: async (id, decision) => (calls.push(["resume", id, decision]), results.resume ?? { status: "done", summary: "Finished.", steps: 3 }),
-    stop: async () => (calls.push(["stop"]), { status: "stopped", summary: "Stopped. Nothing more will happen on his PC.", steps: 0 }),
+    stop: async () => (calls.push(["stop"]), { status: "stopped", summary: "Stopped. Nothing more will happen on your PC.", steps: 0 }),
   };
   const auto = createAutoMode({ now: () => 0 });
   return { tools: createPcAgentTools({ enabled: true, loop, auto }), calls, auto };
@@ -29,15 +29,35 @@ test("pc_do reports a finished task in plain words", async () => {
   assert.deepEqual(calls[0], ["run", { task: "save the note" }]);
 });
 
-test("a step that needs a yes tells her to ask him and how to carry on", async () => {
+test("a step that needs a yes tells the owner what waits and tells the model how to carry on", async () => {
   const { tools } = rig({ run: { status: "needs_approval", approvalId: "pc7", summary: 'click "Send" in "Mail"', steps: 1 } });
   const result = await tools.execute("pc_do", { task: "email it" });
   assert.equal(result.ok, true);
   assert.equal(result.status, "needs_approval");
-  assert.match(result.confirmation, /ask him/i);
-  assert.match(result.confirmation, /pc_approve/);
-  assert.match(result.confirmation, /pc7/);
+  assert.equal(result.approvalId, "pc7");
+  assert.match(result.confirmation, /your yes/);
   assert.match(result.confirmation, /click "Send"/);
+  assert.equal(result.text, result.confirmation);
+  assert.match(result.instruction, /ask him/i);
+  assert.match(result.instruction, /pc_approve/);
+  assert.match(result.instruction, /pc7/);
+});
+
+test("what the owner sees never holds the model's instructions or third person", async () => {
+  for (const run of [
+    { status: "needs_approval", approvalId: "pc7", summary: "open notepad", steps: 1 },
+    { status: "paused", approvalId: "pc8", summary: "You used the PC, so I paused. Say go ahead and I will carry on from a fresh look.", steps: 1 },
+  ]) {
+    const { tools } = rig({ run });
+    const result = await tools.execute("pc_do", { task: "do it" });
+    for (const field of [result.confirmation, result.text]) {
+      assert.doesNotMatch(field, /pc_approve/);
+      assert.doesNotMatch(field, /ask him/i);
+      assert.doesNotMatch(field, / (his|him|he) /i);
+    }
+    assert.match(result.instruction, /pc_approve/);
+    assert.match(result.instruction, new RegExp(run.approvalId));
+  }
 });
 
 test("a task that could not finish is a refusal she can say, not a success", async () => {
