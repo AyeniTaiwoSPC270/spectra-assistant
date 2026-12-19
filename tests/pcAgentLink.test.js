@@ -1,0 +1,99 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { WebSocket } from "ws";
+import { createPcLink } from "../lib/spectra/pcAgent/link.js";
+
+const TOKEN = "t".repeat(30);
+
+async function rig(options = {}) {
+  let t = 1000;
+  const link = createPcLink({ token: TOKEN, port: 0, helloMs: 150, now: () => t, ...options });
+  const port = await link.listen();
+  const sockets = [];
+  const connect = async (token = TOKEN) => {
+    const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+    sockets.push(socket);
+    await once(socket, "open");
+    socket.send(JSON.stringify({ type: "hello", token }));
+    return socket;
+  };
+  const finish = async () => {
+    for (const socket of sockets) socket.terminate();
+    await link.close();
+  };
+  return { link, connect, finish, tick: (ms) => (t += ms) };
+}
+const next = async (socket) => JSON.parse(String((await once(socket, "message"))[0]));
+
+test("with nobody connected a request says so at once, and status shows never seen", async () => {
+  const { link, finish } = await rig();
+  assert.deepEqual(link.status(), { connected: false, lastSeenAt: null });
+  assert.deepEqual(await link.request("look"), { ok: false, code: "PC_OFFLINE" });
+  await finish();
+});
+
+test("a wrong token is closed; the right one is welcomed and connected", async () => {
+  const { link, connect, finish } = await rig();
+  const bad = await connect("wrong-token-wrong-token-wrong");
+  const [code] = await once(bad, "close");
+  assert.equal(code, 4003);
+  assert.equal(link.status().connected, false);
+  const good = await connect();
+  assert.deepEqual(await next(good), { type: "welcome" });
+  assert.equal(link.status().connected, true);
+  await finish();
+});
+
+test("a request goes out with an id and the reply comes back", async () => {
+  const { link, connect, finish } = await rig();
+  const agent = await connect();
+  await next(agent);
+  const pending = link.request("act", { kind: "click", x: 1 });
+  const job = await next(agent);
+  assert.equal(job.type, "act");
+  assert.equal(job.kind, "click");
+  agent.send(JSON.stringify({ id: job.id, ok: true, extra: 1 }));
+  assert.deepEqual(await pending, { id: job.id, ok: true, extra: 1 });
+  await finish();
+});
+
+test("a request with no answer times out, and a disconnect settles it as offline", async () => {
+  const { link, connect, finish, tick } = await rig();
+  const agent = await connect();
+  await next(agent);
+  assert.deepEqual(await link.request("look", {}, 40), { ok: false, code: "PC_TIMEOUT" });
+  const pending = link.request("look", {}, 5000);
+  await next(agent);
+  tick(90_000);
+  agent.terminate();
+  assert.deepEqual(await pending, { ok: false, code: "PC_OFFLINE" });
+  assert.deepEqual(link.status(), { connected: false, lastSeenAt: 91_000 });
+  await finish();
+});
+
+test("a socket that never says hello is closed", async () => {
+  const link = createPcLink({ token: TOKEN, port: 0, helloMs: 100 });
+  const port = await link.listen();
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+  await once(socket, "open");
+  const [code] = await once(socket, "close");
+  assert.equal(code, 4001);
+  await link.close();
+});
+
+test("a second connection replaces the first", async () => {
+  const { link, connect, finish } = await rig();
+  const first = await connect();
+  await next(first);
+  const second = await connect();
+  const welcomed = next(second); // listen before the server's welcome can arrive alongside the close
+  const [code] = await once(first, "close");
+  assert.equal(code, 4000);
+  await welcomed;
+  const pending = link.request("look");
+  const job = await next(second);
+  second.send(JSON.stringify({ id: job.id, ok: true }));
+  assert.equal((await pending).ok, true);
+  await finish();
+});
