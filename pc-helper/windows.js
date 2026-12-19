@@ -24,9 +24,33 @@ export function keyFor(name) {
 
 export const DEFAULT_APPS = ["notepad", "calc", "msedge", "chrome", "firefox", "explorer", "winword", "excel", "powerpnt", "code", "spotify"];
 
+// What people (and the vision model) call a program, mapped to the program name on the list. Shells are never here.
+const APP_ALIASES = {
+  "google chrome": "chrome",
+  "chrome browser": "chrome",
+  "microsoft edge": "msedge",
+  edge: "msedge",
+  word: "winword",
+  "microsoft word": "winword",
+  "ms word": "winword",
+  "microsoft excel": "excel",
+  powerpoint: "powerpnt",
+  "power point": "powerpnt",
+  "microsoft powerpoint": "powerpnt",
+  "visual studio code": "code",
+  "vs code": "code",
+  vscode: "code",
+  "file explorer": "explorer",
+  "windows explorer": "explorer",
+  calculator: "calc",
+  "windows calculator": "calc",
+  "mozilla firefox": "firefox",
+};
+
 /** The name to start, if the owner listed it; shells and paths are never on the list. */
 export function allowedApp(requested, list = DEFAULT_APPS) {
-  const name = String(requested || "").trim().toLowerCase().replace(/\.exe$/, "");
+  const typed = String(requested || "").trim().toLowerCase().replace(/\.exe$/, "");
+  const name = Object.hasOwn(APP_ALIASES, typed) ? APP_ALIASES[typed] : typed;
   return list.includes(name) ? name : null;
 }
 
@@ -161,7 +185,7 @@ export function createWindowsExec({ apps = DEFAULT_APPS, run: givenRun = null, s
     },
     async open_app(step) {
       const name = allowedApp(step.app, apps);
-      if (!name) throw new Error("not on the list");
+      if (!name) throw Object.assign(new Error("not on the list"), { code: "APP_NOT_ALLOWED" });
       await run("Start-Process -FilePath $env:SPECTRA_APP", { SPECTRA_APP: name });
     },
     async type(step) {

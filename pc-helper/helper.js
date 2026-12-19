@@ -111,9 +111,10 @@ export function createPcHelper({
     try {
       await run({ ...request, text: input?.text === undefined ? undefined : String(input.text).slice(0, 2000), x: Number(input?.x), y: Number(input?.y) });
       return { ok: true };
-    } catch {
-      // An exception message can hold paths and contents; it never leaves the PC.
-      return { ok: false, code: "STEP_FAILED" };
+    } catch (error) {
+      // An exception message can hold paths and contents; it never leaves the PC. Only a program that is not on
+      // the list is named, as a fixed code, so she can say so instead of "that did not work".
+      return { ok: false, code: error?.code === "APP_NOT_ALLOWED" ? "APP_NOT_ALLOWED" : "STEP_FAILED" };
     }
   }
 

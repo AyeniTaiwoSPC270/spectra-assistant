@@ -90,8 +90,9 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
       try {
         const shot = await exec.screenshot();
         return reply(ws, id, { ok: true, ...shot, window });
-      } catch {
-        return reply(ws, id, { ok: false, code: "STEP_FAILED" });
+      } catch (error) {
+        // A coarse, fixed reason only: the exception text can hold paths and contents and stays on the PC.
+        return reply(ws, id, { ok: false, code: "STEP_FAILED", why: /timed out/i.test(String(error?.message)) ? "timed_out" : "capture_failed" });
       }
     }
     if (type === "act") {
