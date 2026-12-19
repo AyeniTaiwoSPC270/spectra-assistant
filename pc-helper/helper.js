@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import { createDeviceSessions, judgeDeviceStep } from "../lib/spectra/deviceSession.js";
+import { containsCardNumber } from "./luhn.js";
 import { foregroundBlocked } from "./windows.js";
 
 /**
@@ -14,6 +15,8 @@ const RISKY = new Set(["send", "delete", "install", "uninstall", "change_setting
 const NEVER = new Set(["pay", "enter_password", "transfer_money"]);
 const MAX_BODY = 16 * 1024;
 const TOUCHES_FRONT = new Set(["type", "key", "click", "scroll"]);
+// Executor functions the helper itself calls; a step can never name them.
+const NOT_STEPS = new Set(["foreground", "screenshot", "idleMs", "killAll"]);
 
 function sameToken(given, expected) {
   const a = Buffer.from(String(given || ""));
@@ -36,7 +39,7 @@ export function createPcHelper({
 } = {}) {
   if (!token) throw new TypeError("The PC helper needs a token");
   const sessions = createDeviceSessions({ now });
-  const known = new Set([...Object.keys(exec), ...RISKY, ...NEVER]);
+  const known = new Set([...Object.keys(exec).filter((name) => !NOT_STEPS.has(name)), ...RISKY, ...NEVER]);
   let lastActivity = now();
   let server = null;
   let sweeper = null;
@@ -57,6 +60,12 @@ export function createPcHelper({
   }
 
   function stop(reason = "asked") {
+    // A step still running (a hung PowerShell) must not click or type after the session has ended.
+    try {
+      exec.killAll?.();
+    } catch {
+      // Nothing left to kill.
+    }
     const result = sessions.stop("pc");
     if (result.ok) {
       indicator.hide();
@@ -80,6 +89,10 @@ export function createPcHelper({
       risk: RISKY.has(String(input?.risk)) ? String(input.risk) : undefined,
     };
     if (!known.has(request.kind)) return { ok: false, code: "UNKNOWN_STEP" };
+    // A card number is never typed, yes or no. The text is only checked, never kept or logged.
+    if (request.kind === "type" && containsCardNumber(input?.text)) return { ok: false, code: "NEVER_ALLOWED", reason: "card_number" };
+    // Number(null) is 0: a missing position must not become a click in the corner.
+    if (request.kind === "click" && !(Number.isFinite(input?.x) && Number.isFinite(input?.y))) return { ok: false, code: "STEP_FAILED" };
     // Input goes to whatever window is in front, so a shell, a password manager or a bank in front stops it.
     if (TOUCHES_FRONT.has(request.kind) && typeof exec.foreground === "function") {
       let title = "";

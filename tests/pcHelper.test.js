@@ -125,3 +125,41 @@ test("a click that the server says would send waits for a yes, and runs with one
     assert.deepEqual(done, [["click", 1, 2]]);
     assert.equal((await call("/step", { kind: "click", x: 3, y: 4, risk: "not-a-risk" })).ok, true);
   }));
+
+test("a card number is never typed, even with a yes, and the text is not kept or logged", async () => {
+  const lines = [];
+  await withHelper(
+    async ({ call, done, helper }) => {
+      await call("/session", { action: "start" });
+      for (const text of ["4111111111111111", "card: 4111-1111-1111-1111"]) {
+        assert.equal((await call("/step", { kind: "type", text, field: "notes" })).code, "NEVER_ALLOWED", text);
+        assert.equal((await call("/step", { kind: "type", text, field: "notes", approved: true })).code, "NEVER_ALLOWED", `approved ${text}`);
+      }
+      assert.equal(done.length, 0, "the card number never reached the keyboard");
+      assert.equal(JSON.stringify(helper.audit()).includes("4111"), false);
+      assert.equal((await call("/step", { kind: "type", text: "4111111111111112", field: "notes" })).ok, true, "a non-card number still types");
+      assert.equal((await call("/step", { kind: "type", text: "call 08031234567 on 2026-12-19", field: "notes" })).ok, true);
+    },
+    { log: (line) => lines.push(line) },
+  );
+  assert.equal(lines.join(" ").includes("4111"), false);
+});
+
+test("a click without a real position is refused before anything moves", () =>
+  withHelper(async ({ helper, done }) => {
+    helper.start();
+    for (const [x, y] of [[null, 5], [5, undefined], ["10", 5], [Number.NaN, 1], [1, Infinity]]) {
+      assert.equal((await helper.step({ kind: "click", x, y })).ok, false, `${x},${y}`);
+    }
+    assert.equal(done.length, 0, "no click at (0,0) or anywhere else");
+    assert.equal((await helper.step({ kind: "click", x: 0, y: 0 })).ok, true, "a real (0,0) is still a position");
+  }));
+
+test("ending a session kills anything the executor still has running", async () => {
+  let kills = 0;
+  const helper = createPcHelper({ token: "t", exec: { killAll: () => (kills += 1) } });
+  helper.start();
+  helper.stop("abort");
+  assert.equal(kills, 1);
+  await helper.close();
+});
