@@ -12,11 +12,12 @@ async function rig({ idle, window = "Notepad", foregroundThrows = false, click }
   await once(server, "listening");
   const done = [];
   const shots = { n: 0 };
+  let warmShot = false;
   let t = 100_000;
   let lastInput = t - 60_000;
   const exec = {
     foreground: async () => { if (foregroundThrows) throw new Error("no"); return window; },
-    screenshot: async () => (shots.n++, { jpeg: "AAAA", width: 10, height: 5, screen: { width: 20, height: 10 } }),
+    screenshot: async () => (warmShot ? shots.n++ : (warmShot = true), { jpeg: "AAAA", width: 10, height: 5, screen: { width: 20, height: 10 } }),
     click: async (step) => { if (click) await click(); done.push(["click", step.x, step.y]); },
     type: async (step) => done.push(["type", step.text]),
     ...(idle === false ? {} : { idleMs: async () => t - lastInput }),
@@ -33,6 +34,10 @@ async function rig({ idle, window = "Notepad", foregroundThrows = false, click }
   const client = createPcLinkClient({ url: `ws://127.0.0.1:${server.address().port}`, token: TOKEN, helper, exec, now: () => t, minMs: 20, maxMs: 40 });
   client.start();
   while (!connections.length) await new Promise((resolve) => setTimeout(resolve, 5));
+  // The link warms the PC up once after the welcome (its picture is thrown away); let that finish first so the
+  // tests count only the pictures the jobs take.
+  while (!warmShot) await new Promise((resolve) => setTimeout(resolve, 5));
+  await new Promise((resolve) => setTimeout(resolve, 15));
   const socket = connections[0];
   let counter = 0;
   const ask = async (body, from = socket) => {
@@ -203,4 +208,62 @@ test("a link URL that cannot be dialled is logged once and not retried, and noth
   assert.equal(lines.length, 1);
   assert.match(lines[0], /not a url|could not/i);
   client.stop();
+});
+
+test("after welcome the link warms up foreground, screenshot and idle once each, in order, and ignores errors", async () => {
+  const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+  await once(server, "listening");
+  const order = [];
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const exec = {
+    foreground: async () => { order.push("foreground"); await gate; throw new Error("slow and broken"); },
+    screenshot: async () => { order.push("screenshot"); throw new Error("no"); },
+    idleMs: async () => { order.push("idleMs"); return 0; },
+  };
+  const helper = createPcHelper({ token: TOKEN, exec });
+  const sockets = [];
+  server.on("connection", (socket) => {
+    sockets.push(socket);
+    socket.on("message", (data) => {
+      const message = JSON.parse(String(data));
+      if (message.type === "hello") socket.send(JSON.stringify({ type: "welcome" }));
+      if (message.id === "1") socket.emit("answer", message);
+    });
+  });
+  const client = createPcLinkClient({ url: `ws://127.0.0.1:${server.address().port}`, token: TOKEN, helper, exec, minMs: 20, maxMs: 40 });
+  client.start();
+  while (!sockets.length) await new Promise((resolve) => setTimeout(resolve, 5));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  // Warm-up is stuck on its first call, one at a time.
+  assert.deepEqual(order, ["foreground"]);
+  // A job arriving during warm-up is still answered.
+  const answered = new Promise((resolve) => sockets[0].once("answer", resolve));
+  sockets[0].send(JSON.stringify({ id: "1", type: "abort" }));
+  assert.equal((await answered).ok, true);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(order, ["foreground", "screenshot", "idleMs"]);
+  // A second welcome on the same link does not warm up again.
+  sockets[0].send(JSON.stringify({ type: "welcome" }));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(order, ["foreground", "screenshot", "idleMs"]);
+  client.stop();
+  for (const c of server.clients) c.terminate();
+  server.close();
+});
+
+test("warming up copes with an exec that has no such calls", async () => {
+  const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+  await once(server, "listening");
+  const helper = createPcHelper({ token: TOKEN, exec: {} });
+  let welcomed = false;
+  server.on("connection", (socket) => socket.on("message", () => { welcomed = true; socket.send(JSON.stringify({ type: "welcome" })); }));
+  const client = createPcLinkClient({ url: `ws://127.0.0.1:${server.address().port}`, token: TOKEN, helper, exec: {}, minMs: 20, maxMs: 40 });
+  client.start();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.equal(welcomed, true);
+  client.stop();
+  for (const c of server.clients) c.terminate();
+  server.close();
 });

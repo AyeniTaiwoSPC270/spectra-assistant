@@ -12,6 +12,8 @@ const done = { kind: "done", summary: "All done." };
 function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameShot = false, replies = {}, status, onDecide } = {}) {
   const holder = {};
   const calls = [];
+  const timeouts = [];
+  const sleeps = [];
   const audits = [];
   const ctx = { window };
   const approvals = createApprovals({ now: () => 0 });
@@ -19,8 +21,9 @@ function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameS
   if (auto) autoMode.start(30);
   const link = {
     status: () => status ?? { connected: true, lastSeenAt: 0 },
-    async request(type, payload) {
+    async request(type, payload, timeoutMs) {
       calls.push([type, payload]);
+      timeouts.push([type, timeoutMs]);
       if (replies[type]) {
         const answer = replies[type](payload, calls);
         if (answer) return answer;
@@ -41,12 +44,12 @@ function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameS
     approvals,
     audit: (event, detail) => audits.push([event, detail]),
     maxSteps,
-    settleMs: 0,
-    sleep: async () => {},
+    settleMs: 7,
+    sleep: async (ms) => { sleeps.push(ms); },
     now: () => 120_000,
   });
   holder.loop = loop;
-  return { loop, calls, audits, ctx, approvals };
+  return { loop, calls, audits, ctx, approvals, timeouts, sleeps };
 }
 const types = (calls) => calls.map(([type]) => type);
 
@@ -298,4 +301,20 @@ test("Stop pressed on the PC mid-task is told as his stop, not as a session that
     assert.equal(result.status, "stopped", type);
     assert.equal(result.summary, "You pressed Stop on the PC, so I stopped.", type);
   }
+});
+
+test("look and act wait up to 75 s for the PC; session and abort keep the default", async () => {
+  const { loop, timeouts } = rig({ decisions: [click("File"), done], auto: true });
+  await loop.run({ task: "x" });
+  for (const [type, timeoutMs] of timeouts) assert.equal(timeoutMs, type === "look" || type === "act" ? 75_000 : undefined, type);
+  assert.ok(timeouts.some(([type]) => type === "act"));
+  await loop.stop();
+  assert.equal(timeouts.at(-1)[0], "abort");
+  assert.equal(timeouts.at(-1)[1], undefined);
+});
+
+test("after open_app she waits 2.5 s before the next look; after other steps the normal settle", async () => {
+  const { loop, sleeps } = rig({ decisions: [{ kind: "open_app", app: "notepad" }, { kind: "key", text: "enter" }, done], auto: true });
+  await loop.run({ task: "x" });
+  assert.deepEqual(sleeps, [2500, 7]);
 });

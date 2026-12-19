@@ -102,7 +102,7 @@ test("every PowerShell script is told to write UTF-8, so non-ASCII window titles
 });
 
 test("a PowerShell call that hangs is killed after its time and rejects", async () => {
-  assert.equal(PS_TIMEOUT_MS, 12_000);
+  assert.equal(PS_TIMEOUT_MS, 30_000);
   const { spawnImpl, children } = fakeSpawn();
   const { run } = createPs({ spawnImpl, timeoutMs: 30 });
   await assert.rejects(run("Start-Sleep 999"), /timed out/);

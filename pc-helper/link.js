@@ -14,6 +14,24 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
   let delay = minMs;
   let baseline = null;
 
+  // The first PowerShell calls on a cold PC take 7-14 s. Doing the three kinds once, right after the link
+  // is up, means her first real look is not the slow one. Nothing here is sent or kept; every result and
+  // error is ignored, and it runs one call at a time without holding up any job.
+  let warmedUp = false;
+  const warmUp = () => {
+    if (warmedUp) return;
+    warmedUp = true;
+    (async () => {
+      for (const name of ["foreground", "screenshot", "idleMs"]) {
+        try {
+          await exec[name]?.();
+        } catch {
+          // Only warming up.
+        }
+      }
+    })().catch(() => {});
+  };
+
   const inputAt = async () => {
     if (typeof exec.idleMs !== "function") return null;
     try {
@@ -37,6 +55,7 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
     if (type === "welcome") {
       delay = minMs;
       log("linked to the server");
+      warmUp();
       return;
     }
     if (type === "session") {

@@ -39,7 +39,7 @@ export function foregroundBlocked(title, bankingCheck) {
 }
 
 /** How long one PowerShell call may run before it is killed: under the server's 20 s job timeout. */
-export const PS_TIMEOUT_MS = 12_000;
+export const PS_TIMEOUT_MS = 30_000;
 /** PowerShell 5.1 writes in the OEM code page; this makes non-ASCII window titles come back whole. */
 export const UTF8_PREFIX = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ";
 
