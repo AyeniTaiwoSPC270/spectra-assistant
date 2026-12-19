@@ -1,0 +1,172 @@
+// tests/pcAgentLoop.test.js
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createApprovals } from "../lib/spectra/pcAgent/approvals.js";
+import { createAutoMode } from "../lib/spectra/pcAgent/auto.js";
+import { createPcLoop } from "../lib/spectra/pcAgent/loop.js";
+import { judgeAction } from "../lib/spectra/pcAgent/policy.js";
+
+const click = (label, extra = {}) => ({ kind: "click", x: 100, y: 50, label, ...extra });
+const done = { kind: "done", summary: "All done." };
+
+function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameShot = false, replies = {}, status } = {}) {
+  const calls = [];
+  const audits = [];
+  const ctx = { window };
+  const autoMode = createAutoMode({ now: () => 0 });
+  if (auto) autoMode.start(30);
+  const link = {
+    status: () => status ?? { connected: true, lastSeenAt: 0 },
+    async request(type, payload) {
+      calls.push([type, payload]);
+      if (replies[type]) {
+        const answer = replies[type](payload, calls);
+        if (answer) return answer;
+      }
+      if (type === "look") return { ok: true, jpeg: sameShot ? "same" : `shot${calls.length}`, width: 1000, height: 500, screen: { width: 2000, height: 1000 }, window: ctx.window };
+      return { ok: true };
+    },
+  };
+  const loop = createPcLoop({
+    link,
+    decide: async () => {
+      const next = decisions.shift();
+      return next.ok === false ? next : { ok: true, action: next };
+    },
+    judge: judgeAction,
+    auto: autoMode,
+    approvals: createApprovals({ now: () => 0 }),
+    audit: (event, detail) => audits.push([event, detail]),
+    maxSteps,
+    settleMs: 0,
+    sleep: async () => {},
+    now: () => 120_000,
+  });
+  return { loop, calls, audits, ctx };
+}
+const types = (calls) => calls.map(([type]) => type);
+
+test("a task is session, look, act, look, done, session; clicks are scaled to the real screen", async () => {
+  const { loop, calls } = rig({ decisions: [click("File"), done], auto: true });
+  const result = await loop.run({ task: "open the file menu" });
+  assert.deepEqual({ status: result.status, summary: result.summary, steps: result.steps }, { status: "done", summary: "All done.", steps: 1 });
+  assert.deepEqual(types(calls), ["session", "look", "act", "look", "session"]);
+  assert.deepEqual([calls[2][1].x, calls[2][1].y, calls[2][1].approved], [200, 100, false]);
+  assert.equal(calls.at(-1)[1].action, "stop");
+});
+
+test("without auto an ordinary step waits for a yes, and runs only after it", async () => {
+  const { loop, calls } = rig({ decisions: [click("File"), done] });
+  const asked = await loop.run({ task: "open the file menu" });
+  assert.equal(asked.status, "needs_approval");
+  assert.match(asked.summary, /click "File"/);
+  assert.equal(types(calls).includes("act"), false);
+  const finished = await loop.resume(asked.approvalId, "yes");
+  assert.equal(finished.status, "done");
+  const act = calls.find(([type]) => type === "act")[1];
+  assert.equal(act.approved, true);
+});
+
+test("a no ends the task and nothing runs", async () => {
+  const { loop, calls } = rig({ decisions: [click("File")] });
+  const asked = await loop.run({ task: "x" });
+  const result = await loop.resume(asked.approvalId, "no");
+  assert.equal(result.status, "stopped");
+  assert.equal(types(calls).includes("act"), false);
+  assert.equal((await loop.resume(asked.approvalId, "yes")).status, "expired");
+});
+
+test("a risky step asks even in auto", async () => {
+  const { loop, calls } = rig({ decisions: [click("Send")], auto: true });
+  const result = await loop.run({ task: "email it" });
+  assert.equal(result.status, "needs_approval");
+  assert.equal(types(calls).includes("act"), false);
+});
+
+test("a hard stop is refused and never reaches the PC, even in auto", async () => {
+  const { loop, calls } = rig({ decisions: [click("Pay now")], auto: true, window: "Checkout - Shop" });
+  const result = await loop.run({ task: "buy it" });
+  assert.equal(result.status, "refused");
+  assert.match(result.summary, /payment|password|bank|security/i);
+  assert.equal(types(calls).includes("act"), false);
+});
+
+test("if the window in front changed after the yes, she asks again instead of acting", async () => {
+  const { loop, calls, ctx } = rig({ decisions: [click("File")] });
+  const asked = await loop.run({ task: "x" });
+  ctx.window = "Excel";
+  const again = await loop.resume(asked.approvalId, "yes");
+  assert.equal(again.status, "needs_approval");
+  assert.notEqual(again.approvalId, asked.approvalId);
+  assert.equal(types(calls).includes("act"), false);
+});
+
+test("a window that became a bank after the yes is refused", async () => {
+  const { loop, ctx } = rig({ decisions: [click("File")] });
+  const asked = await loop.run({ task: "x" });
+  ctx.window = "GTBank Online";
+  assert.equal((await loop.resume(asked.approvalId, "yes")).status, "refused");
+});
+
+test("the step cap stops a runaway task", async () => {
+  const scrolls = Array.from({ length: 10 }, () => ({ kind: "scroll", text: "down" }));
+  const { loop } = rig({ decisions: scrolls, maxSteps: 3 });
+  const result = await loop.run({ task: "x" });
+  assert.equal(result.status, "stuck");
+  assert.match(result.summary, /3 steps/);
+});
+
+test("a screen that stops changing stops the task", async () => {
+  const scrolls = Array.from({ length: 10 }, () => ({ kind: "scroll", text: "down" }));
+  const { loop } = rig({ decisions: scrolls, sameShot: true });
+  const result = await loop.run({ task: "x" });
+  assert.equal(result.status, "stuck");
+  assert.match(result.summary, /stopped changing/);
+});
+
+test("the owner using the PC pauses her, and a go-ahead carries on", async () => {
+  let first = true;
+  const replies = { act: () => (first ? ((first = false), { ok: false, code: "USER_INPUT" }) : null) };
+  const { loop } = rig({ decisions: [click("File"), click("File"), done], auto: true, replies });
+  const paused = await loop.run({ task: "x" });
+  assert.equal(paused.status, "paused");
+  assert.match(paused.summary, /paused/i);
+  assert.equal((await loop.resume(paused.approvalId, "yes")).status, "done");
+});
+
+test("when the PC is not connected she says so and says when it was last seen", async () => {
+  const { loop } = rig({
+    decisions: [],
+    status: { connected: false, lastSeenAt: 0 },
+    replies: { session: () => ({ ok: false, code: "PC_OFFLINE" }) },
+  });
+  const result = await loop.run({ task: "x" });
+  assert.equal(result.status, "offline");
+  assert.match(result.summary, /not connected.*2 minutes ago/);
+
+  const never = rig({ decisions: [], status: { connected: false, lastSeenAt: null }, replies: { session: () => ({ ok: false, code: "PC_OFFLINE" }) } });
+  assert.match((await never.loop.run({ task: "x" })).summary, /has not connected/);
+});
+
+test("a missing vision model is named plainly", async () => {
+  const { loop } = rig({ decisions: [{ ok: false, code: "NO_VISION_MODEL" }] });
+  const result = await loop.run({ task: "x" });
+  assert.equal(result.status, "stuck");
+  assert.match(result.summary, /read the screen/);
+});
+
+test("what was typed never reaches the audit or the history she keeps", async () => {
+  const { loop, audits } = rig({ decisions: [{ kind: "type", text: "SECRET-TEXT", field: "document" }, done], auto: true });
+  await loop.run({ task: "x" });
+  assert.equal(JSON.stringify(audits).includes("SECRET-TEXT"), false);
+  assert.ok(audits.some(([event]) => event === "pc_step"));
+});
+
+test("stop aborts and clears anything waiting", async () => {
+  const { loop, calls } = rig({ decisions: [click("File")] });
+  const asked = await loop.run({ task: "x" });
+  const result = await loop.stop();
+  assert.equal(result.status, "stopped");
+  assert.ok(types(calls).includes("abort"));
+  assert.equal((await loop.resume(asked.approvalId, "yes")).status, "expired");
+});
