@@ -232,3 +232,20 @@ test("a stop while an act is in flight that comes back as the owner using the PC
   const afterAct = types(r.calls).slice(types(r.calls).indexOf("act") + 1);
   assert.equal(afterAct.includes("act") || afterAct.includes("look"), false);
 });
+
+test("a picture of a blocked or payment window is never sent to the vision model", async () => {
+  for (const window of ["Bitwarden", "Checkout - Shop"]) {
+    let asked = 0;
+    const { loop } = rig({ decisions: [done], window, onDecide: () => asked++ });
+    const result = await loop.run({ task: "look around" });
+    assert.equal(result.status, "refused");
+    assert.equal(asked, 0);
+  }
+});
+
+test("a blocked window reported by the helper reaches the user as the existing text", async () => {
+  const { loop } = rig({ decisions: [done], replies: { look: () => ({ ok: false, code: "FOREGROUND_BLOCKED" }) } });
+  const result = await loop.run({ task: "look around" });
+  assert.equal(result.status, "stuck");
+  assert.match(result.summary, /shell, a password manager or a bank/);
+});

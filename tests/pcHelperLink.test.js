@@ -7,16 +7,17 @@ import { createPcLinkClient } from "../pc-helper/link.js";
 
 const TOKEN = "t".repeat(30);
 
-async function rig({ idle } = {}) {
+async function rig({ idle, window = "Notepad", foregroundThrows = false, click } = {}) {
   const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
   await once(server, "listening");
   const done = [];
+  const shots = { n: 0 };
   let t = 100_000;
   let lastInput = t - 60_000;
   const exec = {
-    foreground: async () => "Notepad",
-    screenshot: async () => ({ jpeg: "AAAA", width: 10, height: 5, screen: { width: 20, height: 10 } }),
-    click: async (step) => done.push(["click", step.x, step.y]),
+    foreground: async () => { if (foregroundThrows) throw new Error("no"); return window; },
+    screenshot: async () => (shots.n++, { jpeg: "AAAA", width: 10, height: 5, screen: { width: 20, height: 10 } }),
+    click: async (step) => { if (click) await click(); done.push(["click", step.x, step.y]); },
     type: async (step) => done.push(["type", step.text]),
     ...(idle === false ? {} : { idleMs: async () => t - lastInput }),
   };
@@ -50,7 +51,7 @@ async function rig({ idle } = {}) {
     return answer;
   };
   return {
-    server, client, helper, done, ask, connections,
+    server, client, helper, done, ask, connections, shots,
     setNow: (value) => (t = value),
     touch: (value) => (lastInput = value),
     now: () => t,
@@ -117,5 +118,45 @@ test("when the line drops the helper dials back in", async () => {
   r.connections[0].terminate();
   while (r.connections.length < 2) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal((await r.ask({ type: "session", action: "start" }, r.connections[1])).ok, true);
+  await r.finish();
+});
+
+test("a look at a shell, a password manager or a bank sends no picture and takes none", async () => {
+  for (const window of ["Bitwarden", "Windows PowerShell", "GTBank Online"]) {
+    const r = await rig({ window });
+    await r.ask({ type: "session", action: "start" });
+    const shot = await r.ask({ type: "look" });
+    assert.equal(shot.code, "FOREGROUND_BLOCKED");
+    assert.equal(shot.jpeg, undefined);
+    assert.equal(r.shots.n, 0);
+    await r.finish();
+  }
+});
+
+test("a look with an unreadable window title takes no picture", async () => {
+  const r = await rig({ foregroundThrows: true });
+  await r.ask({ type: "session", action: "start" });
+  const shot = await r.ask({ type: "look" });
+  assert.equal(shot.code, "FOREGROUND_UNKNOWN");
+  assert.equal(shot.jpeg, undefined);
+  assert.equal(r.shots.n, 0);
+  await r.finish();
+});
+
+test("a result for a job that arrived on a dropped line is not sent on the new line", async () => {
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const r = await rig({ click: () => gate });
+  await r.ask({ type: "session", action: "start" });
+  const old = r.connections[0];
+  old.send(JSON.stringify({ id: "old1", type: "act", kind: "click", x: 1, y: 1 }));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  old.terminate();
+  while (r.connections.length < 2) await new Promise((resolve) => setTimeout(resolve, 10));
+  const seen = [];
+  r.connections[1].on("message", (data) => seen.push(JSON.parse(String(data))));
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(seen.filter((m) => m.id === "old1"), []);
   await r.finish();
 });

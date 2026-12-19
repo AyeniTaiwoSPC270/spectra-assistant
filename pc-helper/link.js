@@ -1,4 +1,5 @@
 import os from "node:os";
+import { windowBlocked } from "./helper.js";
 
 /**
  * The PC helper's line out to the server. It dials the server, so the PC opens no port for this. It
@@ -21,15 +22,17 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
       return null;
     }
   };
-  const reply = (id, body) => {
+  // A result goes back only on the line its job arrived on; if that line dropped, the server has given up on it.
+  const reply = (ws, id, body) => {
+    if (ws !== socket || ws.readyState !== 1) return;
     try {
-      socket?.send(JSON.stringify({ id, ...body }));
+      ws.send(JSON.stringify({ id, ...body }));
     } catch {
       // The server times the job out.
     }
   };
 
-  async function handle(message) {
+  async function handle(ws, message) {
     const { id, type } = message;
     if (type === "welcome") {
       delay = minMs;
@@ -41,39 +44,41 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
         helper.start();
         baseline = await inputAt();
       } else helper.stop("asked");
-      return reply(id, { ok: true });
+      return reply(ws, id, { ok: true });
     }
     if (type === "abort") {
       helper.stop("abort");
-      return reply(id, { ok: true });
+      return reply(ws, id, { ok: true });
     }
-    if (!helper.active()) return reply(id, { ok: false, code: "SESSION_OFF" });
+    if (!helper.active()) return reply(ws, id, { ok: false, code: "SESSION_OFF" });
     helper.touch();
     if (type === "look") {
+      // Read the window first: a shell, a password manager or a bank in front means no picture is taken at all.
+      let window;
+      try {
+        window = String(await exec.foreground()).slice(0, 200);
+      } catch {
+        return reply(ws, id, { ok: false, code: "FOREGROUND_UNKNOWN" });
+      }
+      if (windowBlocked(window)) return reply(ws, id, { ok: false, code: "FOREGROUND_BLOCKED" });
       try {
         const shot = await exec.screenshot();
-        let window = "";
-        try {
-          window = String(await exec.foreground()).slice(0, 200);
-        } catch {
-          // An unknown window is reported as empty; the server's rules treat that as nothing special.
-        }
-        return reply(id, { ok: true, ...shot, window });
+        return reply(ws, id, { ok: true, ...shot, window });
       } catch {
-        return reply(id, { ok: false, code: "STEP_FAILED" });
+        return reply(ws, id, { ok: false, code: "STEP_FAILED" });
       }
     }
     if (type === "act") {
       const current = await inputAt();
       if (current !== null && baseline !== null && current - baseline > touchMs) {
         baseline = current;
-        return reply(id, { ok: false, code: "USER_INPUT" });
+        return reply(ws, id, { ok: false, code: "USER_INPUT" });
       }
       const result = await helper.step({ kind: message.kind, app: message.app, field: message.field, text: message.text, x: message.x, y: message.y, approved: message.approved === true, risk: message.risk });
       baseline = await inputAt();
-      return reply(id, result);
+      return reply(ws, id, result);
     }
-    return reply(id, { ok: false, code: "UNKNOWN_STEP" });
+    return reply(ws, id, { ok: false, code: "UNKNOWN_STEP" });
   }
 
   function connect() {
@@ -88,7 +93,7 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
       } catch {
         return;
       }
-      handle(message).catch(() => reply(message.id, { ok: false, code: "STEP_FAILED" }));
+      handle(ws, message).catch(() => reply(ws, message.id, { ok: false, code: "STEP_FAILED" }));
     });
     ws.addEventListener("close", () => {
       if (socket === ws) socket = null;

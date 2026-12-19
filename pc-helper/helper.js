@@ -21,6 +21,11 @@ function sameToken(given, expected) {
   return a.length === b.length && a.length > 0 && timingSafeEqual(a, b);
 }
 
+/** True when the window in front is a shell, a password manager, a bank or the like: nothing may touch or look at it. */
+export function windowBlocked(title) {
+  return foregroundBlocked(title, (text) => judgeDeviceStep({ kind: "check", app: text }).verdict === "never");
+}
+
 export function createPcHelper({
   token,
   exec = {},
@@ -83,7 +88,7 @@ export function createPcHelper({
       } catch {
         return { ok: false, code: "FOREGROUND_UNKNOWN" };
       }
-      if (foregroundBlocked(title, (text) => judgeDeviceStep({ kind: "check", app: text }).verdict === "never")) return { ok: false, code: "FOREGROUND_BLOCKED" };
+      if (windowBlocked(title)) return { ok: false, code: "FOREGROUND_BLOCKED" };
     }
     // The gate sees only the kind, the app and the field name, never what is typed.
     const verdict = sessions.attempt("pc", { ...request, kind: request.risk ?? request.kind });
