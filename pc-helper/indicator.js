@@ -1,15 +1,19 @@
 import { spawn } from "node:child_process";
 
-/**
- * A small always-on-top window that says Spectra is using this PC, with a Stop button that ends the
- * session at once. It shows for as long as a session is on and goes away with it.
- */
-export function createWindowsIndicator({ port, token, host = "127.0.0.1" }) {
-  let child = null;
-  const script = `
+// WS_EX_NOACTIVATE (0x08000000) plus WS_EX_TOOLWINDOW (0x80): showing the window never takes keyboard focus,
+// so a key press meant for the app in front cannot land on the Stop button. A click on Stop still works.
+export const INDICATOR_SCRIPT = `
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-$form = New-Object System.Windows.Forms.Form
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Drawing -TypeDefinition @"
+public class SpectraNoFocusForm : System.Windows.Forms.Form {
+  protected override bool ShowWithoutActivation { get { return true; } }
+  protected override System.Windows.Forms.CreateParams CreateParams {
+    get { var p = base.CreateParams; p.ExStyle |= 0x08000000 | 0x80; return p; }
+  }
+}
+"@
+$form = New-Object SpectraNoFocusForm
 $form.Text = "Spectra"
 $form.TopMost = $true
 $form.FormBorderStyle = "FixedToolWindow"
@@ -33,10 +37,17 @@ $form.Controls.Add($label)
 $form.Controls.Add($button)
 [void]$form.ShowDialog()
 `;
+
+/**
+ * A small always-on-top window that says Spectra is using this PC, with a Stop button that ends the
+ * session at once. It shows for as long as a session is on and goes away with it.
+ */
+export function createWindowsIndicator({ port, token, host = "127.0.0.1" }) {
+  let child = null;
   return {
     show() {
       if (child) return;
-      child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script], {
+      child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", INDICATOR_SCRIPT], {
         env: { ...process.env, SPECTRA_HOST: host, SPECTRA_PORT: String(port), SPECTRA_TOKEN: token },
         windowsHide: false,
         stdio: "ignore",
