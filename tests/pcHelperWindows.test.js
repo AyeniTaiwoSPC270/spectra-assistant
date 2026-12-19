@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { allowedApp, escapeSendKeys, keyFor } from "../pc-helper/windows.js";
+import { EventEmitter } from "node:events";
+import { PS_TIMEOUT_MS, UTF8_PREFIX, allowedApp, createPs, createWindowsExec, escapeSendKeys, keyFor } from "../pc-helper/windows.js";
 import { createPcHelper } from "../pc-helper/helper.js";
 
 test("typed text is escaped so no character is read as a SendKeys command", () => {
@@ -60,4 +61,68 @@ test("while a terminal or a banking window is in front, she touches nothing", as
   const fine = await run("Untitled - Notepad", [{ kind: "type", text: "hello" }]);
   assert.equal(fine.out[0].ok, true);
   assert.deepEqual(fine.done, [["type", "hello"]]);
+});
+
+/** A stand-in for spawn: records the call and gives back a child that only finishes when the test says so. */
+function fakeSpawn() {
+  const children = [];
+  const spawnImpl = (file, args, options) => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.file = file;
+    child.args = args;
+    child.options = options;
+    child.killed = false;
+    child.kill = () => {
+      child.killed = true;
+      setImmediate(() => child.emit("close", null));
+      return true;
+    };
+    child.finish = (out = "", code = 0) => {
+      child.stdout.emit("data", out);
+      child.emit("close", code);
+    };
+    children.push(child);
+    return child;
+  };
+  return { spawnImpl, children };
+}
+
+test("every PowerShell script is told to write UTF-8, so non-ASCII window titles come back whole", async () => {
+  const { spawnImpl, children } = fakeSpawn();
+  const { run } = createPs({ spawnImpl });
+  const pending = run("$x = 1; $x", { A: "b" });
+  const script = children[0].args.at(-1);
+  assert.ok(script.startsWith(UTF8_PREFIX), script.slice(0, 80));
+  assert.match(UTF8_PREFIX, /\[Console\]::OutputEncoding = \[System\.Text\.Encoding\]::UTF8;/);
+  assert.ok(script.endsWith("$x = 1; $x"));
+  assert.equal(children[0].options.env.A, "b");
+  children[0].finish("Café — Notepad\n");
+  assert.equal(await pending, "Café — Notepad");
+});
+
+test("a PowerShell call that hangs is killed after its time and rejects", async () => {
+  assert.equal(PS_TIMEOUT_MS, 12_000);
+  const { spawnImpl, children } = fakeSpawn();
+  const { run } = createPs({ spawnImpl, timeoutMs: 30 });
+  await assert.rejects(run("Start-Sleep 999"), /timed out/);
+  assert.equal(children[0].killed, true);
+});
+
+test("killAll ends every PowerShell child still running, so nothing clicks or types afterwards", async () => {
+  const { spawnImpl, children } = fakeSpawn();
+  const exec = createWindowsExec({ spawnImpl, timeoutMs: 60_000 });
+  const click = exec.click({ x: 5, y: 5 });
+  const typing = exec.type({ text: "hello" });
+  assert.equal(children.length, 2);
+  exec.killAll();
+  assert.deepEqual(children.map((child) => child.killed), [true, true]);
+  await assert.rejects(click);
+  await assert.rejects(typing);
+  // A finished child is forgotten; a later killAll has nothing left to kill.
+  const done = exec.foreground();
+  children[2].finish("Notepad");
+  assert.equal(await done, "Notepad");
+  exec.killAll();
+  assert.equal(children[2].killed, false);
 });

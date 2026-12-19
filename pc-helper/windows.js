@@ -38,17 +38,57 @@ export function foregroundBlocked(title, bankingCheck) {
   return TERMINAL_OR_SECRET.test(text) || bankingCheck(text);
 }
 
-function ps(script, env = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], {
-      env: { ...process.env, ...env },
-      windowsHide: true,
+/** How long one PowerShell call may run before it is killed: under the server's 20 s job timeout. */
+export const PS_TIMEOUT_MS = 12_000;
+/** PowerShell 5.1 writes in the OEM code page; this makes non-ASCII window titles come back whole. */
+export const UTF8_PREFIX = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; ";
+
+/**
+ * Runs PowerShell scripts and keeps hold of every child still running, so a hung call is killed after
+ * timeoutMs and killAll() can end them all when the session stops: nothing clicks or types afterwards.
+ */
+export function createPs({ spawnImpl = spawn, timeoutMs = PS_TIMEOUT_MS } = {}) {
+  const running = new Set();
+  const run = (script, env = {}) =>
+    new Promise((resolve, reject) => {
+      const child = spawnImpl("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", `${UTF8_PREFIX}${script}`], {
+        env: { ...process.env, ...env },
+        windowsHide: true,
+      });
+      running.add(child);
+      let out = "";
+      let settled = false;
+      const settle = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        running.delete(child);
+        if (error) reject(error);
+        else resolve(value);
+      };
+      const timer = setTimeout(() => {
+        try {
+          child.kill();
+        } catch {
+          // Already gone.
+        }
+        settle(new Error("powershell timed out"));
+      }, timeoutMs);
+      timer.unref?.();
+      child.stdout.on("data", (chunk) => (out += chunk));
+      child.on("error", (error) => settle(error));
+      child.on("close", (code) => (code === 0 ? settle(null, out.trim()) : settle(new Error(`powershell exited ${code}`))));
     });
-    let out = "";
-    child.stdout.on("data", (chunk) => (out += chunk));
-    child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve(out.trim()) : reject(new Error(`powershell exited ${code}`))));
-  });
+  const killAll = () => {
+    for (const child of running) {
+      try {
+        child.kill();
+      } catch {
+        // Already gone.
+      }
+    }
+  };
+  return { run, killAll };
 }
 
 const USER32 = `Add-Type @"
@@ -100,10 +140,14 @@ export function parseCapture(line) {
   return { jpeg, width: Number(width), height: Number(height), screen: { width: Number(screenWidth), height: Number(screenHeight) } };
 }
 
-export function createWindowsExec({ apps = DEFAULT_APPS, run = ps } = {}) {
+export function createWindowsExec({ apps = DEFAULT_APPS, run: givenRun = null, spawnImpl, timeoutMs } = {}) {
+  const runner = givenRun ? { run: givenRun, killAll: () => givenRun.killAll?.() } : createPs({ spawnImpl, timeoutMs });
+  const { run } = runner;
   const sendKeys = (keys) =>
     run("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($env:SPECTRA_KEYS)", { SPECTRA_KEYS: keys });
   return {
+    /** Ends every PowerShell call still running; the helper calls it when a session stops. */
+    killAll: runner.killAll,
     async foreground() {
       return run(`${USER32}\n$sb = New-Object System.Text.StringBuilder 256; [void][W]::GetWindowText([W]::GetForegroundWindow(), $sb, 256); $sb.ToString()`);
     },
