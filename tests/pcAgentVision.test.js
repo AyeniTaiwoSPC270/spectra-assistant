@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decideNext, parseAction, toScreen } from "../lib/spectra/pcAgent/vision.js";
+import { decideNext, normalizeAction, parseAction, toScreen } from "../lib/spectra/pcAgent/vision.js";
 import { TASKS, ROUTE_ENV } from "../lib/spectra/providers/index.js";
 
 const shot = { jpeg: "AAAA", width: 1280, height: 720, screen: { width: 2560, height: 1440 }, window: "Notepad" };
@@ -66,4 +66,69 @@ test("toScreen refuses a picture with no size rather than click at a made-up spo
     assert.throws(() => toScreen({ kind: "click", x: 1, y: 1 }, bad), JSON.stringify(bad));
   }
   assert.deepEqual(toScreen({ kind: "type", text: "hi" }, {}), { kind: "type", text: "hi" });
+});
+
+test("parseAction takes the first balanced object, so two objects or trailing prose do not break it", () => {
+  assert.deepEqual(parseAction('{"kind":"done","summary":"a"} {"kind":"stuck","reason":"b"}'), { kind: "done", summary: "a" });
+  assert.deepEqual(parseAction('{"kind":"done","summary":"saved"} then I will {wait} for you'), { kind: "done", summary: "saved" });
+  assert.deepEqual(parseAction('{"kind":"done","summary":"has } and { inside \\" quotes"}').summary, 'has } and { inside " quotes');
+  assert.deepEqual(parseAction('```json\n{"kind":"key","text":"enter"}\n```'), { kind: "key", text: "enter" });
+});
+
+test("parseAction tries the next object when the first does not validate", () => {
+  assert.deepEqual(parseAction('{"note":"thinking"} {"kind":"done","summary":"ok"}'), { kind: "done", summary: "ok" });
+  assert.deepEqual(parseAction('{"kind":"format_disk"} {"kind":"scroll","text":"up"}'), { kind: "scroll", text: "up" });
+  assert.equal(parseAction('{"kind":"format_disk"} {"also":"bad"}'), null);
+  assert.equal(parseAction('{"kind":"done"'), null);
+  assert.equal(parseAction(""), null);
+  assert.equal(parseAction(undefined), null);
+});
+
+test("normalizeAction maps action to kind with the common aliases, and coordinate to x and y, and nothing else", () => {
+  for (const [name, kind] of [["click", "click"], ["left_click", "click"], ["tap", "click"], ["type_text", "type"], ["input", "type"], ["press", "key"], ["keypress", "key"], ["open", "open_app"], ["launch", "open_app"], ["scroll", "scroll"]]) {
+    assert.equal(normalizeAction({ action: name }).kind, kind, name);
+  }
+  assert.equal(normalizeAction({ action: "format_disk" }).kind, "format_disk");
+  assert.equal(normalizeAction({ kind: "click", action: "type" }).kind, "click");
+  const click = normalizeAction({ kind: "click", coordinate: [12, 34], label: "OK" });
+  assert.deepEqual([click.x, click.y, click.coordinate], [12, 34, undefined]);
+  assert.equal(normalizeAction({ kind: "type", coordinate: [1, 2], text: "a" }).x, undefined);
+  assert.equal(normalizeAction({ kind: "click", x: 5, y: 6, coordinate: [1, 2] }).x, 5);
+  assert.equal(normalizeAction({ kind: "click", coordinate: [1] }).x, undefined);
+});
+
+test("parseAction accepts the near-misses end to end", () => {
+  assert.deepEqual(parseAction('{"action":"left_click","coordinate":[10,20],"label":"File"}'), { kind: "click", x: 10, y: 20, label: "File" });
+  assert.deepEqual(parseAction('{"action":"launch","app":"notepad"}'), { kind: "open_app", app: "notepad" });
+  assert.deepEqual(parseAction('{"action":"keypress","text":"enter"}'), { kind: "key", text: "enter" });
+  assert.deepEqual(parseAction('{"action":"type_text","text":"hi"}'), { kind: "type", text: "hi", field: "" });
+});
+
+test("the retry says what was wrong with the first reply", async () => {
+  for (const [first, problem] of [["", "empty reply"], ["I would click the button", "no JSON object found"], ['{"kind":"fly"}', "JSON did not match an allowed action"]]) {
+    const seen = [];
+    let n = 0;
+    const provider = { generate: async (request) => (seen.push(request), n++ === 0 ? { text: first } : { text: '{"kind":"done","summary":"ok"}' }) };
+    assert.equal((await decideNext({ provider, task: "t", history: [], shot })).ok, true);
+    const text = (request) => request.messages[1].content.find((part) => part.type === "text").text;
+    assert.doesNotMatch(text(seen[0]), /previous_reply_problem/);
+    assert.match(text(seen[1]), new RegExp(`"previous_reply_problem":"${problem}"`));
+    assert.match(text(seen[1]), /exactly one JSON object that has a `kind` key/);
+  }
+});
+
+test("an unreadable pair of replies returns the reason, the length and the first 80 characters with control characters blanked", async () => {
+  const reply = `Line one\nline\ttwo ${"x".repeat(200)}`;
+  const provider = { generate: async () => ({ text: reply }) };
+  const out = await decideNext({ provider, task: "t", history: [], shot });
+  assert.equal(out.code, "VISION_UNREADABLE");
+  assert.deepEqual(out.detail, { reason: "no JSON object found", length: reply.length, head: reply.slice(0, 80).replace(/[\n\t]/g, " ") });
+  assert.equal(out.detail.head.length, 80);
+  const empty = await decideNext({ provider: { generate: async () => ({ text: "" }) }, task: "t", history: [], shot });
+  assert.deepEqual(empty.detail, { reason: "empty reply", length: 0, head: "" });
+  const broken = await decideNext({ provider: { generate: async () => Promise.reject(new Error("boom")) }, task: "t", history: [], shot });
+  assert.equal(broken.code, "VISION_FAILED");
+  assert.deepEqual(broken.detail, { reason: "model call failed", length: 0, head: "" });
+  const none = await decideNext({ provider: { generate: async () => Promise.reject(Object.assign(new Error("n"), { code: "NO_MODEL_CONFIGURED" })) }, task: "t", history: [], shot });
+  assert.deepEqual(none, { ok: false, code: "NO_VISION_MODEL" });
 });

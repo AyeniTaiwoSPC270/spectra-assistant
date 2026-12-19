@@ -318,3 +318,23 @@ test("after open_app she waits 2.5 s before the next look; after other steps the
   await loop.run({ task: "x" });
   assert.deepEqual(sleeps, [2500, 7]);
 });
+
+test("two unreadable replies end the task, and the audit records why without any typed text", async () => {
+  const detail = { reason: "no JSON object found", length: 21, head: "I think you should cl" };
+  const { loop, audits, calls } = rig({ decisions: [{ ok: false, code: "VISION_UNREADABLE", detail }] });
+  const result = await loop.run({ task: "x" });
+  assert.equal(result.status, "stuck");
+  assert.deepEqual(audits.find(([event]) => event === "pc_vision_failed")[1], { code: "VISION_UNREADABLE", ...detail });
+  assert.deepEqual(audits.find(([event]) => event === "pc_task_end")[1], { status: "stuck", steps: 0, code: "VISION_UNREADABLE" });
+  assert.deepEqual(calls.at(-1), ["session", { action: "stop" }]);
+});
+
+test("a task that ends well records no code, and a missing vision model records its code but no vision detail", async () => {
+  const good = rig({ decisions: [done] });
+  await good.loop.run({ task: "x" });
+  assert.deepEqual(good.audits.find(([event]) => event === "pc_task_end")[1], { status: "done", steps: 0 });
+  const none = rig({ decisions: [{ ok: false, code: "NO_VISION_MODEL" }] });
+  await none.loop.run({ task: "x" });
+  assert.equal(none.audits.some(([event]) => event === "pc_vision_failed"), false);
+  assert.equal(none.audits.find(([event]) => event === "pc_task_end")[1].code, "NO_VISION_MODEL");
+});
