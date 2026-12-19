@@ -110,3 +110,48 @@ test("when the helper could not take the picture, the coarse reason is recorded 
   const end = audits.find(([event]) => event === "pc_task_end")[1];
   assert.deepEqual([end.code, end.why], ["STEP_FAILED", "capture_failed"]);
 });
+
+// The second live run: "open Chrome" ended up opening VLC because a click was aimed from a picture. A plain
+// "open <program>" for a listed program now starts with open_app itself and never guesses from the screenshot.
+import { openAppShortcut } from "../lib/spectra/pcAgent/loop.js";
+
+test("'open <program>' for a listed program becomes open_app, including the first half of a longer task", () => {
+  assert.deepEqual(openAppShortcut("open Chrome"), { kind: "open_app", app: "chrome" });
+  assert.deepEqual(openAppShortcut("Open Google Chrome"), { kind: "open_app", app: "chrome" });
+  assert.deepEqual(openAppShortcut("please open Notepad and type hello"), { kind: "open_app", app: "notepad" });
+  assert.deepEqual(openAppShortcut("Launch the calculator."), { kind: "open_app", app: "calc" });
+  assert.deepEqual(openAppShortcut("open Google Chrome and search for specstar"), { kind: "open_app", app: "chrome" });
+  assert.deepEqual(openAppShortcut("open Word on my PC"), { kind: "open_app", app: "winword" });
+  // Not a listed program, not an "open" task, or a shell: no shortcut, the picture decides.
+  for (const task of ["open VLC", "open the file menu", "click the start button", "open powershell", "open cmd and run dir", "type hello", ""]) assert.equal(openAppShortcut(task), null, task);
+});
+
+test("the loop's first step for 'open chrome' is open_app and the vision model is never asked for it", async () => {
+  const acts = [];
+  let asked = 0;
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type, payload) {
+      if (type === "look") return { ok: true, jpeg: `s${Math.random()}`, width: 100, height: 100, screen: { width: 100, height: 100 }, window: "Desktop" };
+      if (type === "act") acts.push(payload);
+      return { ok: true };
+    },
+  };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  const loop = createPcLoop({
+    link,
+    decide: async () => ((asked += 1), { ok: true, action: { kind: "done", summary: "Chrome is open." } }),
+    judge: judgeAction,
+    auto,
+    approvals: createApprovals({ now: () => 0 }),
+    settleMs: 0,
+    sleep: async () => {},
+    now: () => 0,
+  });
+  const result = await loop.run({ task: "open Chrome" });
+  assert.equal(result.status, "done");
+  assert.equal(acts.length, 1);
+  assert.deepEqual([acts[0].kind, acts[0].app], ["open_app", "chrome"]);
+  assert.equal(asked, 1, "the model is asked once, after the program is open, to confirm it is done; never to pick a click");
+});

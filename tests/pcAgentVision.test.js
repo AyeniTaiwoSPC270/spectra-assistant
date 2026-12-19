@@ -19,11 +19,17 @@ test("parseAction reads one JSON action out of surrounding words and rejects the
   assert.equal(parseAction('{"kind":"click","x":-1,"y":2}'), null);
 });
 
-test("toScreen scales picture coordinates to the real screen and clamps them", () => {
-  const out = toScreen({ kind: "click", x: 640, y: 360, label: "File" }, shot);
+test("toScreen maps the model 0-1000 grid onto the real screen and clamps to its last pixel", () => {
+  // The vision model answers on a 0-1000 grid over the whole picture (not in pixels): 500,500 is the middle.
+  const out = toScreen({ kind: "click", x: 500, y: 500, label: "File" }, shot);
   assert.deepEqual([out.x, out.y], [1280, 720]);
-  const far = toScreen({ kind: "click", x: 99999, y: 99999, label: "" }, shot);
+  assert.deepEqual([toScreen({ kind: "click", x: 0, y: 0, label: "" }, shot).x, toScreen({ kind: "click", x: 0, y: 0, label: "" }, shot).y], [0, 0]);
+  const far = toScreen({ kind: "click", x: 1000, y: 1000, label: "" }, shot);
   assert.deepEqual([far.x, far.y], [2559, 1439]);
+  // The real failure: the model said y=971 for a button at the bottom of a 720-pixel-tall picture.
+  assert.equal(toScreen({ kind: "click", x: 27, y: 971, label: "Start" }, { ...shot, screen: { width: 1366, height: 768 } }).y, 746);
+  // Pixels are no longer a valid answer: anything off the grid is rejected rather than clamped to an edge.
+  assert.equal(parseAction(JSON.stringify({ kind: "click", x: 1280, y: 700, label: "" })), null);
   assert.equal(toScreen({ kind: "type", text: "hi", field: "doc" }, shot).text, "hi");
 });
 

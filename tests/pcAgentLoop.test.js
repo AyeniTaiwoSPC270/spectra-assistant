@@ -54,12 +54,12 @@ function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameS
 }
 const types = (calls) => calls.map(([type]) => type);
 
-test("a task is session, look, act, look, done, session; clicks are scaled to the real screen", async () => {
+test("a task is session, look, act, look, done, session; clicks go through the 0-1000 grid to the real screen", async () => {
   const { loop, calls } = rig({ decisions: [click("File"), done], auto: true });
   const result = await loop.run({ task: "open the file menu" });
   assert.deepEqual({ status: result.status, summary: result.summary, steps: result.steps }, { status: "done", summary: "All done.", steps: 1 });
   assert.deepEqual(types(calls), ["session", "look", "act", "look", "session"]);
-  assert.deepEqual([calls[2][1].x, calls[2][1].y, calls[2][1].approved], [200, 100, false]);
+  assert.deepEqual([calls[2][1].x, calls[2][1].y, calls[2][1].approved], [200, 50, false]);
   assert.equal(calls.at(-1)[1].action, "stop");
 });
 
