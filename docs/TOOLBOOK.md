@@ -26,7 +26,7 @@ Three kinds of thing are documented here, and they behave differently. Read **Pa
 2. **Direct commands** — deterministic commands that skip the model entirely. On WhatsApp they are `.spectra <command>` in your self-chat; on Telegram they are `/<command>`.
 3. **WhatsApp commands** — the 72 Specs bot commands, typed with the bot prefix (`!` or `.`), for groups and chat administration.
 
-**Totals:** 182 Spectra tools (plus 19 that appear only in coding sessions) · 37 direct commands · 84 WhatsApp bot commands · 4 surfaces (WhatsApp, Telegram, the app, the web console).
+**Totals:** 186 Spectra tools (plus 19 that appear only in coding sessions) · 37 direct commands · 84 WhatsApp bot commands · 4 surfaces (WhatsApp, Telegram, the app, the web console).
 
 ---
 
@@ -1430,6 +1430,14 @@ documented in `docs/CODE_HARNESS.md`, along with the permission modes that gover
 **Can fail when** — `DESKTOP_NOT_CONFIGURED` — no `SPECTRA_DESKTOP_TOKEN`; `DESKTOP_FAILED` — the desktop service is not answering.
 **Notes** — The login stays in the browser profile she already uses; closing the screen does not log you out. A desktop needs a display (`SPECTRA_DESKTOP_DISPLAY`), which is why it is Linux-host only.
 
+#### `pc_do` · `pc_approve` · `pc_auto` · `pc_stop` — Do a task on your PC by looking at its screen
+**What it does** — She looks at your Windows PC screen and acts one step at a time to finish a task you give in plain words. A small window on the PC shows while she works. Looking is free; clicking, typing and keys need your yes unless auto mode is on. Sending, deleting, installing and changing settings always need it; payments, passwords and banking are never touched.
+**Say it like** — "Open Notepad and write my shopping list." · "Yes, send it." · "Let her run on her own for 30 minutes." · "Stop."
+**Takes** — `pc_do`: `task`. `pc_approve`: `id` (from the step waiting for you), `decision` (`yes` or `no`). `pc_auto`: `action` (`start` or `stop`), `minutes` (5 to 120, required to start). `pc_stop`: nothing.
+**You get back** — What she did in plain words, or a step waiting for your yes (she asks you, then carries on with `pc_approve`). `pc_stop` closes the session at once.
+**Can fail when** — `PC_NOT_CONFIGURED`; `PC_OFFLINE` (the PC helper is not connected); `PC_STUCK` (she could not finish); `PC_REFUSED` (a payment, password or security prompt); `PC_BUSY` (a task is already running); `PC_EXPIRED` (the yes came too late); `BAD_DURATION`.
+**Notes** — Needs `SPECTRA_ROUTE_VISION` (a model that takes images). Payments and passwords are never touched. She can misread the screen, so she says what she did and never promises it is right. `pc_stop` is never held back.
+
 ### 13. Email — read-only
 
 #### `read_email` — Read your mailbox
@@ -2719,7 +2727,7 @@ Send it, then ask: `convert_document` (PDF/DOCX/Markdown/text) · `convert_image
 `settings_list` · `settings_propose` · `/settings` · `voice.fish` · `reply.voice` · `/model` · `/primary`
 
 ### "I want her to use my phone or my PC"
-`phone_set_alarm` · `phone_calendar` · `phone_contacts` · `phone_notifications` · `phone_text_draft` · `phone_control` · `pc_control` · `hand_off`
+`phone_set_alarm` · `phone_calendar` · `phone_contacts` · `phone_notifications` · `phone_text_draft` · `phone_control` · `pc_control` · `pc_do` · `pc_approve` · `pc_auto` · `pc_stop` · `hand_off`
 
 ### "I want to study"
 `study_tell` · `study_confirm` · `study_overview` · `study_plan` · `study_add_card` · `study_due_cards` · `study_answer` · `study_forget_course`
