@@ -22,11 +22,15 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
     if (warmedUp) return;
     warmedUp = true;
     (async () => {
+      // A blocked or unreadable front window gets no warm-up picture, the same rule as a look.
+      let pictureOk = true;
       for (const name of ["foreground", "screenshot", "idleMs"]) {
+        if (name === "screenshot" && !pictureOk) continue;
         try {
-          await exec[name]?.();
+          const result = await exec[name]?.();
+          if (name === "foreground" && windowBlocked(String(result ?? "").slice(0, 200))) pictureOk = false;
         } catch {
-          // Only warming up.
+          if (name === "foreground") pictureOk = false;
         }
       }
     })().catch(() => {});

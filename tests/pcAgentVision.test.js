@@ -117,18 +117,38 @@ test("the retry says what was wrong with the first reply", async () => {
   }
 });
 
-test("an unreadable pair of replies returns the reason, the length and the first 80 characters with control characters blanked", async () => {
+test("an unreadable pair of replies returns the reason, the length and a 60 character prose head with control characters blanked", async () => {
   const reply = `Line one\nline\ttwo ${"x".repeat(200)}`;
   const provider = { generate: async () => ({ text: reply }) };
   const out = await decideNext({ provider, task: "t", history: [], shot });
   assert.equal(out.code, "VISION_UNREADABLE");
-  assert.deepEqual(out.detail, { reason: "no JSON object found", length: reply.length, head: reply.slice(0, 80).replace(/[\n\t]/g, " ") });
-  assert.equal(out.detail.head.length, 80);
+  assert.deepEqual(out.detail, { reason: "no JSON object found", length: reply.length, shape: reply.slice(0, 60).replace(/[\n\t]/g, " ") });
+  assert.equal(out.detail.shape.length, 60);
   const empty = await decideNext({ provider: { generate: async () => ({ text: "" }) }, task: "t", history: [], shot });
-  assert.deepEqual(empty.detail, { reason: "empty reply", length: 0, head: "" });
+  assert.deepEqual(empty.detail, { reason: "empty reply", length: 0, shape: "" });
   const broken = await decideNext({ provider: { generate: async () => Promise.reject(new Error("boom")) }, task: "t", history: [], shot });
   assert.equal(broken.code, "VISION_FAILED");
-  assert.deepEqual(broken.detail, { reason: "model call failed", length: 0, head: "" });
+  assert.deepEqual(broken.detail, { reason: "model call failed", length: 0, shape: "" });
   const none = await decideNext({ provider: { generate: async () => Promise.reject(Object.assign(new Error("n"), { code: "NO_MODEL_CONFIGURED" })) }, task: "t", history: [], shot });
   assert.deepEqual(none, { ok: false, code: "NO_VISION_MODEL" });
+});
+
+test("the failure shape holds structure only: never a value from the reply", async () => {
+  const secret = '{"kind":"type","text":"hunter2-secret","field":"' + "x".repeat(200) + '"}';
+  const out = await decideNext({ provider: { generate: async () => ({ text: secret }) }, task: "t", history: [], shot });
+  assert.deepEqual(out.detail.shape, { kind: "type", keys: ["kind", "text", "field"], issues: [["field"]] });
+  assert.equal(JSON.stringify(out).includes("hunter2-secret"), false);
+  const odd = await decideNext({ provider: { generate: async () => ({ text: '{"kind":"hunter2-secret","text":"a"}' }) }, task: "t", history: [], shot });
+  assert.equal(odd.detail.shape.kind, "other");
+  assert.equal(JSON.stringify(odd).includes("hunter2-secret"), false);
+  const prose = await decideNext({ provider: { generate: async () => ({ text: "I can see your password is 12345678" }) }, task: "t", history: [], shot });
+  assert.equal(prose.detail.shape, "I can see your password is #");
+  const long = await decideNext({ provider: { generate: async () => ({ text: "word ".repeat(40) }) }, task: "t", history: [], shot });
+  assert.equal(long.detail.shape.length, 60);
+});
+
+test("an inherited name like constructor is never taken as a kind alias", () => {
+  assert.equal(normalizeAction({ action: "constructor" }).kind, "constructor");
+  assert.equal(parseAction('{"action":"constructor"}'), null);
+  assert.equal(parseAction('{"action":"toString"}'), null);
 });

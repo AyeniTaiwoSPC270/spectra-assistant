@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createApprovals } from "../lib/spectra/pcAgent/approvals.js";
 import { createAutoMode } from "../lib/spectra/pcAgent/auto.js";
 import { createPcLoop } from "../lib/spectra/pcAgent/loop.js";
+import { decideNext } from "../lib/spectra/pcAgent/vision.js";
 import { judgeAction } from "../lib/spectra/pcAgent/policy.js";
 
 const click = (label, extra = {}) => ({ kind: "click", x: 100, y: 50, label, ...extra });
@@ -320,7 +321,7 @@ test("after open_app she waits 2.5 s before the next look; after other steps the
 });
 
 test("two unreadable replies end the task, and the audit records why without any typed text", async () => {
-  const detail = { reason: "no JSON object found", length: 21, head: "I think you should cl" };
+  const detail = { reason: "no JSON object found", length: 21, shape: "I think you should cl" };
   const { loop, audits, calls } = rig({ decisions: [{ ok: false, code: "VISION_UNREADABLE", detail }] });
   const result = await loop.run({ task: "x" });
   assert.equal(result.status, "stuck");
@@ -337,4 +338,17 @@ test("a task that ends well records no code, and a missing vision model records 
   await none.loop.run({ task: "x" });
   assert.equal(none.audits.some(([event]) => event === "pc_vision_failed"), false);
   assert.equal(none.audits.find(([event]) => event === "pc_task_end")[1].code, "NO_VISION_MODEL");
+});
+
+test("a failed vision reply with typed text in it leaves only its shape in the audit", async () => {
+  const reply = '{"kind":"type","text":"hunter2-secret","field":"' + "x".repeat(200) + '"}';
+  const r = rig({ decisions: [] });
+  const shot = { jpeg: "a", width: 10, height: 10, screen: { width: 10, height: 10 }, window: "Notepad" };
+  const out = await decideNext({ provider: { generate: async () => ({ text: reply }) }, task: "t", shot });
+  const audits = [];
+  const loop = createPcLoop({ link: { status: () => ({ connected: true }), request: async (type) => (type === "look" ? { ok: true, ...shot } : { ok: true }) }, decide: async () => out, judge: judgeAction, auto: createAutoMode({ now: () => 0 }), approvals: createApprovals({ now: () => 0 }), audit: (event, detail) => audits.push([event, detail]), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  await loop.run({ task: "x" });
+  assert.deepEqual(audits.find(([event]) => event === "pc_vision_failed")[1].shape, { kind: "type", keys: ["kind", "text", "field"], issues: [["field"]] });
+  assert.equal(JSON.stringify(audits).includes("hunter2-secret"), false);
+  assert.ok(r.loop);
 });

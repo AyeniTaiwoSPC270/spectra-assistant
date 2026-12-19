@@ -12,15 +12,16 @@ async function rig({ idle, window = "Notepad", foregroundThrows = false, click }
   await once(server, "listening");
   const done = [];
   const shots = { n: 0 };
-  let warmShot = false;
+  let armed = false;
+  let warmIdle = false;
   let t = 100_000;
   let lastInput = t - 60_000;
   const exec = {
     foreground: async () => { if (foregroundThrows) throw new Error("no"); return window; },
-    screenshot: async () => (warmShot ? shots.n++ : (warmShot = true), { jpeg: "AAAA", width: 10, height: 5, screen: { width: 20, height: 10 } }),
+    screenshot: async () => (armed && shots.n++, { jpeg: "AAAA", width: 10, height: 5, screen: { width: 20, height: 10 } }),
     click: async (step) => { if (click) await click(); done.push(["click", step.x, step.y]); },
     type: async (step) => done.push(["type", step.text]),
-    ...(idle === false ? {} : { idleMs: async () => t - lastInput }),
+    ...(idle === false ? {} : { idleMs: async () => ((warmIdle = true), t - lastInput) }),
   };
   const helper = createPcHelper({ token: TOKEN, exec });
   const connections = [];
@@ -36,8 +37,10 @@ async function rig({ idle, window = "Notepad", foregroundThrows = false, click }
   while (!connections.length) await new Promise((resolve) => setTimeout(resolve, 5));
   // The link warms the PC up once after the welcome (its picture is thrown away); let that finish first so the
   // tests count only the pictures the jobs take.
-  while (!warmShot) await new Promise((resolve) => setTimeout(resolve, 5));
+  if (idle === false) await new Promise((resolve) => setTimeout(resolve, 40));
+  else while (!warmIdle) await new Promise((resolve) => setTimeout(resolve, 5));
   await new Promise((resolve) => setTimeout(resolve, 15));
+  armed = true;
   const socket = connections[0];
   let counter = 0;
   const ask = async (body, from = socket) => {
@@ -217,7 +220,7 @@ test("after welcome the link warms up foreground, screenshot and idle once each,
   let release;
   const gate = new Promise((resolve) => (release = resolve));
   const exec = {
-    foreground: async () => { order.push("foreground"); await gate; throw new Error("slow and broken"); },
+    foreground: async () => { order.push("foreground"); await gate; return "Notepad"; },
     screenshot: async () => { order.push("screenshot"); throw new Error("no"); },
     idleMs: async () => { order.push("idleMs"); return 0; },
   };
@@ -266,4 +269,23 @@ test("warming up copes with an exec that has no such calls", async () => {
   client.stop();
   for (const c of server.clients) c.terminate();
   server.close();
+});
+
+test("warming up takes no picture when the window in front is blocked or unreadable, but still warms the rest", async () => {
+  for (const foreground of [async () => "Bitwarden", async () => { throw new Error("no"); }]) {
+    const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+    await once(server, "listening");
+    const order = [];
+    const exec = { foreground: async () => (order.push("foreground"), foreground()), screenshot: async () => order.push("screenshot"), idleMs: async () => (order.push("idleMs"), 0) };
+    const helper = createPcHelper({ token: TOKEN, exec });
+    server.on("connection", (socket) => socket.on("message", () => socket.send(JSON.stringify({ type: "welcome" }))));
+    const client = createPcLinkClient({ url: `ws://127.0.0.1:${server.address().port}`, token: TOKEN, helper, exec, minMs: 20, maxMs: 40 });
+    client.start();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const seen = [...order];
+    client.stop();
+    for (const c of server.clients) c.terminate();
+    server.close();
+    assert.deepEqual(seen, ["foreground", "idleMs"]);
+  }
 });
