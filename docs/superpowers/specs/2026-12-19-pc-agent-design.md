@@ -123,3 +123,11 @@ The repo already had `pc-helper/` (a Windows helper with a session indicator, a 
 - Waiting counts toward the 25-step cap.
 - The repo tracks `yarn.lock`, which already had `ws@^8.21.0`; `ws` was added to `package.json` by hand.
 - `lib/spectra/brain.js` also changed (a `pcAgent` parameter, so the brain offers and runs the four tools).
+- His short "stop" (WhatsApp or the app) is handled before the model, so it also ends the PC agent directly: auto mode off and any task aborted, without waiting for the model to call `pc_stop`.
+- Turning auto mode on or off is not audited; the steps taken while it is on are.
+- The last screenshot is not delivered with the final summary.
+- The injection tests live in `tests/pcAgentSafety.test.js`, not in `scripts/livecheck`.
+- The "screen stopped changing" check will rarely fire on a real PC (a blinking cursor or the clock changes the picture); the 25-step cap is the real backstop.
+- The approval summary for a `type` step shows the field name, not the text, so he approves typing without seeing what will be typed. Whether to show the text is an open design question for him.
+- Scrolling goes where the mouse cursor is, not to the window in front.
+- In auto mode, Enter or a typed newline in a chat or mail window counts as sending and the Delete key counts as deleting, so both still ask. A Luhn-valid card number is never typed (checked on the server and again in the helper), and a window or label that says payment or billing is a hard stop.
