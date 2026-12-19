@@ -115,3 +115,13 @@ test("an idle session closes itself and takes the indicator down", async () => {
   assert.deepEqual(indicator, ["on", "off"]);
   await helper.close();
 });
+
+test("a click that the server says would send waits for a yes, and runs with one", () =>
+  withHelper(async ({ call, done }) => {
+    await call("/session", { action: "start" });
+    assert.equal((await call("/step", { kind: "click", x: 1, y: 2, risk: "send" })).code, "NEEDS_APPROVAL");
+    assert.equal(done.length, 0);
+    assert.equal((await call("/step", { kind: "click", x: 1, y: 2, risk: "send", approved: true })).ok, true);
+    assert.deepEqual(done, [["click", 1, 2]]);
+    assert.equal((await call("/step", { kind: "click", x: 3, y: 4, risk: "not-a-risk" })).ok, true);
+  }));

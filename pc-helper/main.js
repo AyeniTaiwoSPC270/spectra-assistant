@@ -5,6 +5,7 @@
 // programs she may open (a default list is used when it is not set).
 import { createPcHelper } from "./helper.js";
 import { createWindowsIndicator } from "./indicator.js";
+import { createPcLinkClient } from "./link.js";
 import { DEFAULT_APPS, createWindowsExec } from "./windows.js";
 
 const token = process.env.SPECTRA_PC_TOKEN;
@@ -16,13 +17,24 @@ const host = process.env.SPECTRA_PC_HOST || "127.0.0.1";
 const port = Number(process.env.SPECTRA_PC_PORT) || 3997;
 const apps = process.env.SPECTRA_PC_APPS ? process.env.SPECTRA_PC_APPS.split(",").map((app) => app.trim().toLowerCase()).filter(Boolean) : DEFAULT_APPS;
 
+const exec = createWindowsExec({ apps });
 const helper = createPcHelper({
   token,
-  exec: createWindowsExec({ apps }),
+  exec,
   indicator: createWindowsIndicator({ port, token, host }),
   log: (line) => console.log(`[spectra-pc] ${line}`),
 });
 await helper.listen(port, host);
 console.log(`Spectra PC helper listening on ${host}:${port}. Nothing happens until a session is started. Apps she may open: ${apps.join(", ")}.`);
 
-for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => void helper.close().then(() => process.exit(0)));
+// SPECTRA_PC_LINK_URL (for example ws://100.x.y.z:3996) makes the helper dial the server, so Spectra can look at
+// the screen and act one step at a time. Without it only the older step-by-step HTTP control works.
+const linkUrl = process.env.SPECTRA_PC_LINK_URL;
+const link = linkUrl ? createPcLinkClient({ url: linkUrl, token, helper, exec, log: (line) => console.log(`[spectra-pc] ${line}`) }) : null;
+link?.start();
+if (link) console.log(`Spectra PC helper is dialling ${linkUrl}.`);
+
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => {
+  link?.stop();
+  void helper.close().then(() => process.exit(0));
+});

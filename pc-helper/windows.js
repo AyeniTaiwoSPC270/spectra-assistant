@@ -58,20 +58,67 @@ public class W {
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, int d, UIntPtr e);
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 }
 "@`;
 
-export function createWindowsExec({ apps = DEFAULT_APPS } = {}) {
+const CAPTURE = `Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+Add-Type @"
+using System.Runtime.InteropServices;
+public class D { [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }
+"@
+[void][D]::SetProcessDPIAware()
+$b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+$bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+$w = [Math]::Min(1280, $b.Width); $h = [int]($b.Height * $w / $b.Width)
+$small = New-Object System.Drawing.Bitmap $bmp, $w, $h
+$codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq "image/jpeg" }
+$params = New-Object System.Drawing.Imaging.EncoderParameters 1
+$params.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]60)
+$ms = New-Object System.IO.MemoryStream
+$small.Save($ms, $codec, $params)
+"$w $h $($b.Width) $($b.Height) " + [Convert]::ToBase64String($ms.ToArray())`;
+
+const IDLE = `Add-Type @"
+using System; using System.Runtime.InteropServices;
+public class I {
+  [StructLayout(LayoutKind.Sequential)] public struct LII { public uint cbSize; public uint dwTime; }
+  [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LII p);
+  public static uint Idle() { LII l = new LII(); l.cbSize = (uint)Marshal.SizeOf(l); GetLastInputInfo(ref l); return (uint)Environment.TickCount - l.dwTime; }
+}
+"@
+[I]::Idle()`;
+
+/** "1280 720 2560 1440 <base64>" from the capture script: the picture's size, the screen's size, the JPEG. */
+export function parseCapture(line) {
+  const match = /^(\d+) (\d+) (\d+) (\d+) ([A-Za-z0-9+/=]+)$/.exec(String(line).trim());
+  if (!match) throw new Error("bad capture");
+  const [, width, height, screenWidth, screenHeight, jpeg] = match;
+  return { jpeg, width: Number(width), height: Number(height), screen: { width: Number(screenWidth), height: Number(screenHeight) } };
+}
+
+export function createWindowsExec({ apps = DEFAULT_APPS, run = ps } = {}) {
   const sendKeys = (keys) =>
-    ps("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($env:SPECTRA_KEYS)", { SPECTRA_KEYS: keys });
+    run("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait($env:SPECTRA_KEYS)", { SPECTRA_KEYS: keys });
   return {
     async foreground() {
-      return ps(`${USER32}\n$sb = New-Object System.Text.StringBuilder 256; [void][W]::GetWindowText([W]::GetForegroundWindow(), $sb, 256); $sb.ToString()`);
+      return run(`${USER32}\n$sb = New-Object System.Text.StringBuilder 256; [void][W]::GetWindowText([W]::GetForegroundWindow(), $sb, 256); $sb.ToString()`);
+    },
+    async screenshot() {
+      return parseCapture(await run(CAPTURE));
+    },
+    async idleMs() {
+      const idle = Number(await run(IDLE));
+      if (!Number.isFinite(idle)) throw new Error("bad idle");
+      return idle;
     },
     async open_app(step) {
       const name = allowedApp(step.app, apps);
       if (!name) throw new Error("not on the list");
-      await ps("Start-Process -FilePath $env:SPECTRA_APP", { SPECTRA_APP: name });
+      await run("Start-Process -FilePath $env:SPECTRA_APP", { SPECTRA_APP: name });
     },
     async type(step) {
       await sendKeys(escapeSendKeys(step.text ?? ""));
@@ -83,14 +130,14 @@ export function createWindowsExec({ apps = DEFAULT_APPS } = {}) {
     },
     async click(step) {
       if (!Number.isFinite(step.x) || !Number.isFinite(step.y)) throw new Error("no position");
-      await ps(`${USER32}\n[void][W]::SetCursorPos([int]$env:SPECTRA_X, [int]$env:SPECTRA_Y); [W]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`, {
+      await run(`${USER32}\n[void][W]::SetProcessDPIAware(); [void][W]::SetCursorPos([int]$env:SPECTRA_X, [int]$env:SPECTRA_Y); [W]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W]::mouse_event(4,0,0,0,[UIntPtr]::Zero)`, {
         SPECTRA_X: String(Math.round(step.x)),
         SPECTRA_Y: String(Math.round(step.y)),
       });
     },
     async scroll(step) {
       const delta = String(step.text || "").toLowerCase() === "up" ? 360 : -360;
-      await ps(`${USER32}\n[W]::mouse_event(0x800,0,0,[int]$env:SPECTRA_DELTA,[UIntPtr]::Zero)`, { SPECTRA_DELTA: String(delta) });
+      await run(`${USER32}\n[W]::mouse_event(0x800,0,0,[int]$env:SPECTRA_DELTA,[UIntPtr]::Zero)`, { SPECTRA_DELTA: String(delta) });
     },
   };
 }

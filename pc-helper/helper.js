@@ -72,6 +72,7 @@ export function createPcHelper({
       app: input?.app ? String(input.app).slice(0, 120) : undefined,
       field: input?.field ? String(input.field).slice(0, 120) : undefined,
       approved: input?.approved === true,
+      risk: RISKY.has(String(input?.risk)) ? String(input.risk) : undefined,
     };
     if (!known.has(request.kind)) return { ok: false, code: "UNKNOWN_STEP" };
     // Input goes to whatever window is in front, so a shell, a password manager or a bank in front stops it.
@@ -85,7 +86,7 @@ export function createPcHelper({
       if (foregroundBlocked(title, (text) => judgeDeviceStep({ kind: "check", app: text }).verdict === "never")) return { ok: false, code: "FOREGROUND_BLOCKED" };
     }
     // The gate sees only the kind, the app and the field name, never what is typed.
-    const verdict = sessions.attempt("pc", request);
+    const verdict = sessions.attempt("pc", { ...request, kind: request.risk ?? request.kind });
     if (!verdict.ok) return { ok: false, code: verdict.code, reason: verdict.reason };
     const run = exec[request.kind];
     if (!run) return { ok: false, code: "UNKNOWN_STEP" };
@@ -149,6 +150,7 @@ export function createPcHelper({
     stop,
     sweep,
     touch,
+    step,
     active,
     sessions,
     audit: () => sessions.audit(),
