@@ -9,7 +9,7 @@ import { judgeAction } from "../lib/spectra/pcAgent/policy.js";
 const click = (label, extra = {}) => ({ kind: "click", x: 100, y: 50, label, ...extra });
 const done = { kind: "done", summary: "All done." };
 
-function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameShot = false, replies = {}, status, onDecide, uniqueShots = false } = {}) {
+function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameShot = false, replies = {}, status, onDecide } = {}) {
   const holder = {};
   const calls = [];
   const audits = [];
@@ -184,7 +184,7 @@ test("a stop that arrives while the model is thinking sends no act", async () =>
 
 test("a stop between the yes and the act sends no act", async () => {
   let looks = 0;
-  const replies = { look: (payload, calls) => { looks += 1; if (looks === 2) loop2.stop(); return null; } };
+  const replies = { look: () => { looks += 1; if (looks === 2) loop2.stop(); return null; } };
   const r = rig({ decisions: [click("File"), done], replies });
   const loop2 = r.loop;
   const asked = await r.loop.run({ task: "x" });
@@ -248,4 +248,39 @@ test("a blocked window reported by the helper reaches the user as the existing t
   const result = await loop.run({ task: "look around" });
   assert.equal(result.status, "stuck");
   assert.match(result.summary, /shell, a password manager or a bank/);
+});
+
+test("a model call that throws ends the PC session instead of leaving it on", async () => {
+  const calls = [];
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type, payload) {
+      calls.push([type, payload]);
+      return type === "look" ? { ok: true, jpeg: "a", width: 10, height: 10, screen: { width: 10, height: 10 }, window: "Notepad" } : { ok: true };
+    },
+  };
+  const loop = createPcLoop({ link, decide: async () => { throw new Error("boom"); }, judge: judgeAction, auto: createAutoMode({ now: () => 0 }), approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  const result = await loop.run({ task: "x" });
+  assert.equal(result.status, "stuck");
+  assert.match(result.summary, /did not work on the PC/);
+  assert.deepEqual(calls.at(-1), ["session", { action: "stop" }]);
+});
+
+test("a look with no screen size ends the task and the session, and sends no act", async () => {
+  const { loop, calls } = rig({ decisions: [click("File"), done], auto: true, replies: { look: () => ({ ok: true, jpeg: "x", width: 0, height: 0, window: "Notepad" }) } });
+  const result = await loop.run({ task: "x" });
+  assert.equal(result.status, "stuck");
+  assert.equal(types(calls).includes("act"), false);
+  assert.deepEqual(calls.at(-1), ["session", { action: "stop" }]);
+});
+
+test("Stop pressed on the PC mid-task is told as his stop, not as a session that was never on", async () => {
+  for (const type of ["act", "look"]) {
+    let looks = 0;
+    const replies = type === "act" ? { act: () => ({ ok: false, code: "SESSION_OFF" }) } : { look: () => (++looks === 2 ? { ok: false, code: "SESSION_OFF" } : null) };
+    const { loop } = rig({ decisions: [click("File"), click("Edit"), done], auto: true, replies });
+    const result = await loop.run({ task: "x" });
+    assert.equal(result.status, "stopped", type);
+    assert.equal(result.summary, "He pressed Stop on the PC, so I stopped.", type);
+  }
 });

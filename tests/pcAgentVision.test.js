@@ -60,3 +60,10 @@ test("an unreadable answer is tried once more, then reported; a missing route is
   const broken = { generate: async () => Promise.reject(new Error("boom")) };
   assert.equal((await decideNext({ provider: broken, task: "t", history: [], shot })).code, "VISION_FAILED");
 });
+
+test("toScreen refuses a picture with no size rather than click at a made-up spot", () => {
+  for (const bad of [{ width: 0, height: 10, screen: { width: 10, height: 10 } }, { width: 10, height: 10 }, { width: 10, height: 10, screen: { width: 0, height: 10 } }]) {
+    assert.throws(() => toScreen({ kind: "click", x: 1, y: 1 }, bad), JSON.stringify(bad));
+  }
+  assert.deepEqual(toScreen({ kind: "type", text: "hi" }, {}), { kind: "type", text: "hi" });
+});
