@@ -160,3 +160,47 @@ test("a result for a job that arrived on a dropped line is not sent on the new l
   assert.deepEqual(seen.filter((m) => m.id === "old1"), []);
   await r.finish();
 });
+
+test("his input before a look is forgiven: answering on the PC itself does not pause every step", async () => {
+  const r = await rig();
+  await r.ask({ type: "session", action: "start" });
+  // He types his yes in a web console on this PC while she waits, then the server looks again.
+  r.setNow(r.now() + 10_000);
+  r.touch(r.now() - 500);
+  assert.equal((await r.ask({ type: "look" })).ok, true);
+  assert.equal((await r.ask({ type: "act", kind: "click", x: 1, y: 1 })).ok, true);
+  assert.deepEqual(r.done, [["click", 1, 1]]);
+  await r.finish();
+});
+
+test("his input between the look and the act is still caught", async () => {
+  const r = await rig();
+  await r.ask({ type: "session", action: "start" });
+  r.setNow(r.now() + 10_000);
+  assert.equal((await r.ask({ type: "look" })).ok, true);
+  // While the vision model thinks, he moves the mouse.
+  r.setNow(r.now() + 5_000);
+  r.touch(r.now() - 100);
+  assert.equal((await r.ask({ type: "act", kind: "click", x: 1, y: 1 })).code, "USER_INPUT");
+  assert.equal(r.done.length, 0);
+  await r.finish();
+});
+
+test("a link URL that cannot be dialled is logged once and not retried, and nothing crashes", async () => {
+  let tries = 0;
+  const lines = [];
+  class Broken {
+    constructor() {
+      tries += 1;
+      throw new SyntaxError("Invalid URL");
+    }
+  }
+  const helper = createPcHelper({ token: TOKEN, exec: {} });
+  const client = createPcLinkClient({ url: "not a url", token: TOKEN, helper, WebSocketImpl: Broken, minMs: 5, maxMs: 10, log: (line) => lines.push(line) });
+  assert.doesNotThrow(() => client.start());
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(tries, 1);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /not a url|could not/i);
+  client.stop();
+});

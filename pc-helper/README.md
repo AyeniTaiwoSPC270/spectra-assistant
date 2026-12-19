@@ -18,7 +18,7 @@ It never keeps what was typed. It keeps only which kind of step ran, and when.
 
 ## Set up
 
-1. Install Node 20 or newer. Use this repository's folder on the PC (the helper reuses `lib/spectra/deviceSession.js`).
+1. Install Node 22 or newer (the screen link uses the WebSocket built into Node 22). Use this repository's folder on the PC (the helper reuses `lib/spectra/deviceSession.js`).
 2. Pick a long random secret and set it, along with where to listen. Use your Tailscale address so only your own devices can reach it:
 
    ```powershell

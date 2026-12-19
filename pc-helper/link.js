@@ -61,6 +61,9 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
         return reply(ws, id, { ok: false, code: "FOREGROUND_UNKNOWN" });
       }
       if (windowBlocked(window)) return reply(ws, id, { ok: false, code: "FOREGROUND_BLOCKED" });
+      // The server always looks before it acts, so his input up to now is forgiven (he may have typed his yes
+      // on this PC). Input between this look and the act, while the model thinks, is still caught.
+      baseline = await inputAt();
       try {
         const shot = await exec.screenshot();
         return reply(ws, id, { ok: true, ...shot, window });
@@ -83,7 +86,15 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
 
   function connect() {
     if (stopped) return;
-    const ws = new WebSocketImpl(url);
+    let ws;
+    try {
+      ws = new WebSocketImpl(url);
+    } catch {
+      // A bad address will not get better by dialling it again.
+      stopped = true;
+      log(`could not dial ${url}: check SPECTRA_PC_LINK_URL (for example ws://100.x.y.z:3996)`);
+      return;
+    }
     socket = ws;
     ws.addEventListener("open", () => ws.send(JSON.stringify({ type: "hello", token, host })));
     ws.addEventListener("message", (event) => {

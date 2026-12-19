@@ -30,6 +30,11 @@ console.log(`Spectra PC helper listening on ${host}:${port}. Nothing happens unt
 // SPECTRA_PC_LINK_URL (for example ws://100.x.y.z:3996) makes the helper dial the server, so Spectra can look at
 // the screen and act one step at a time. Without it only the older step-by-step HTTP control works.
 const linkUrl = process.env.SPECTRA_PC_LINK_URL;
+if (linkUrl && typeof WebSocket === "undefined") {
+  console.error(`The screen link needs Node 22 or newer (this is Node ${process.versions.node}). Install Node 22, then run this again.`);
+  await helper.close();
+  process.exit(1);
+}
 const link = linkUrl ? createPcLinkClient({ url: linkUrl, token, helper, exec, log: (line) => console.log(`[spectra-pc] ${line}`) }) : null;
 link?.start();
 if (link) console.log(`Spectra PC helper is dialling ${linkUrl}.`);
