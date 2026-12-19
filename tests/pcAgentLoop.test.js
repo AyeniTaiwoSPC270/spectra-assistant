@@ -9,7 +9,8 @@ import { judgeAction } from "../lib/spectra/pcAgent/policy.js";
 const click = (label, extra = {}) => ({ kind: "click", x: 100, y: 50, label, ...extra });
 const done = { kind: "done", summary: "All done." };
 
-function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameShot = false, replies = {}, status } = {}) {
+function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameShot = false, replies = {}, status, onDecide, uniqueShots = false } = {}) {
+  const holder = {};
   const calls = [];
   const audits = [];
   const ctx = { window };
@@ -30,6 +31,7 @@ function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameS
   const loop = createPcLoop({
     link,
     decide: async () => {
+      if (onDecide) await onDecide(holder.loop);
       const next = decisions.shift();
       return next.ok === false ? next : { ok: true, action: next };
     },
@@ -42,6 +44,7 @@ function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameS
     sleep: async () => {},
     now: () => 120_000,
   });
+  holder.loop = loop;
   return { loop, calls, audits, ctx };
 }
 const types = (calls) => calls.map(([type]) => type);
@@ -169,4 +172,30 @@ test("stop aborts and clears anything waiting", async () => {
   assert.equal(result.status, "stopped");
   assert.ok(types(calls).includes("abort"));
   assert.equal((await loop.resume(asked.approvalId, "yes")).status, "expired");
+});
+
+test("a stop that arrives while the model is thinking sends no act", async () => {
+  const { loop, calls } = rig({ decisions: [click("File"), done], auto: true, onDecide: (l) => l.stop() });
+  const result = await loop.run({ task: "x" });
+  assert.equal(result.status, "stopped");
+  assert.equal(types(calls).includes("act"), false);
+});
+
+test("a stop between the yes and the act sends no act", async () => {
+  let looks = 0;
+  const replies = { look: (payload, calls) => { looks += 1; if (looks === 2) loop2.stop(); return null; } };
+  const r = rig({ decisions: [click("File"), done], replies });
+  const loop2 = r.loop;
+  const asked = await r.loop.run({ task: "x" });
+  const result = await r.loop.resume(asked.approvalId, "yes");
+  assert.equal(result.status, "stopped");
+  assert.equal(types(r.calls).includes("act"), false);
+});
+
+test("waiting counts toward the step cap", async () => {
+  const waits = Array.from({ length: 10 }, () => ({ kind: "wait", seconds: 1 }));
+  const { loop } = rig({ decisions: waits, auto: true, maxSteps: 3 });
+  const result = await loop.run({ task: "x" });
+  assert.equal(result.status, "stuck");
+  assert.match(result.summary, /3 steps/);
 });
