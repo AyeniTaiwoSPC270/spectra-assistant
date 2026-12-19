@@ -59,6 +59,29 @@ test("a command that is never allowed is refused even when it is only being held
   assert.deepEqual(tools.listPending(), []);
 });
 
+test("a waiting PC step is named to the model with its id, so a yes approves it instead of starting over", async () => {
+  const { chat } = await import("../lib/spectra/brain.js");
+  const db = open();
+  let system = "";
+  const provider = {
+    async generate(request) {
+      system = request.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
+      return { text: "Okay.", toolCalls: [], model: "mock/model", usage: null };
+    },
+  };
+  const pcAgent = {
+    enabled: true,
+    toolDefinitions: [],
+    handles: () => false,
+    execute: async () => ({ ok: false }),
+    pending: () => ({ status: "needs_approval", approvalId: "pc7", summary: 'click "Save" in "Notepad"', task: "save the note", steps: 1 }),
+  };
+  await chat({ text: "Yes", db, provider, pcAgent, now: () => NOW, timezone: "Africa/Lagos" });
+  assert.match(system, /waiting for his yes: click "Save" in "Notepad"/);
+  assert.match(system, /pc_approve with id pc7/);
+  assert.match(system, /Do not call pc_do/);
+});
+
 test("she is told not to say a setup already works because of how a sentence could be read", async () => {
   const { chat } = await import("../lib/spectra/brain.js");
   const db = open();

@@ -6,13 +6,22 @@ import { createPcAgent } from "../lib/spectra/pcAgent/index.js";
 
 function rig(results = {}) {
   const calls = [];
+  let waiting = null;
   const loop = {
+    pending: () => waiting,
     run: async (args) => (calls.push(["run", args]), results.run ?? { status: "done", summary: "Saved it.", steps: 2 }),
     resume: async (id, decision) => (calls.push(["resume", id, decision]), results.resume ?? { status: "done", summary: "Finished.", steps: 3 }),
     stop: async () => (calls.push(["stop"]), { status: "stopped", summary: "Stopped. Nothing more will happen on your PC.", steps: 0 }),
   };
   const auto = createAutoMode({ now: () => 0 });
-  return { tools: createPcAgentTools({ enabled: true, loop, auto }), calls, auto };
+  return {
+    tools: createPcAgentTools({ enabled: true, loop, auto }),
+    calls,
+    auto,
+    setWaiting: (entry) => {
+      waiting = entry;
+    },
+  };
 }
 
 test("not configured means every tool says so and nothing runs", async () => {
@@ -68,6 +77,22 @@ test("a task that could not finish is a refusal she can say, not a success", asy
   }
 });
 
+test("pc_do for the task already waiting returns the waiting step instead of starting over", async () => {
+  const { tools, calls, setWaiting } = rig();
+  setWaiting({ status: "needs_approval", approvalId: "pc9", summary: 'click "Save" in "Notepad"', task: "Open Notepad", steps: 2 });
+  const same = await tools.execute("pc_do", { task: "  open   notepad. " });
+  assert.equal(same.status, "needs_approval");
+  assert.equal(same.approvalId, "pc9");
+  assert.match(same.instruction, /pc_approve/);
+  assert.match(same.instruction, /pc9/);
+  assert.deepEqual(calls, []);
+  assert.equal(tools.pending().approvalId, "pc9");
+  // A different task still starts a new run.
+  const other = await tools.execute("pc_do", { task: "open Calculator" });
+  assert.equal(other.ok, true);
+  assert.deepEqual(calls[0], ["run", { task: "open Calculator" }]);
+});
+
 test("pc_approve passes the id and the decision, and rejects anything else", async () => {
   const { tools, calls } = rig();
   assert.equal((await tools.execute("pc_approve", { id: "pc1", decision: "yes" })).ok, true);
@@ -98,5 +123,7 @@ test("createPcAgent is off without a long token and a link port, and on with bot
   assert.equal(createPcAgent({ env: {} }).enabled, false);
   assert.equal(createPcAgent({ env: { SPECTRA_PC_TOKEN: "short", SPECTRA_PC_LINK_PORT: "3996" } }).enabled, false);
   assert.equal(createPcAgent({ env: { SPECTRA_PC_TOKEN: "t".repeat(30) } }).enabled, false);
+  const off = createPcAgent({ env: {} });
+  assert.equal(off.pending(), null);
   assert.equal(createPcAgent({ env: { SPECTRA_PC_TOKEN: "t".repeat(30), SPECTRA_PC_LINK_PORT: "3996" } }).enabled, true);
 });

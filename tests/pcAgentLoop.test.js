@@ -75,6 +75,31 @@ test("without auto an ordinary step waits for a yes, and runs only after it", as
   assert.equal(act.approved, true);
 });
 
+test("a waiting step is reported without taking it, and is gone once answered", async () => {
+  const { loop } = rig({ decisions: [click("File"), done] });
+  assert.equal(loop.pending(), null);
+  const asked = await loop.run({ task: "open the file menu" });
+  const waiting = loop.pending();
+  assert.equal(waiting.approvalId, asked.approvalId);
+  assert.equal(waiting.status, "needs_approval");
+  assert.match(waiting.summary, /click "File"/);
+  assert.equal(waiting.task, "open the file menu");
+  const finished = await loop.resume(waiting.approvalId, "yes");
+  assert.equal(finished.status, "done");
+  assert.equal(loop.pending(), null);
+});
+
+test("a pause is reported as waiting too, with the task it belongs to", async () => {
+  const replies = { act: () => ({ ok: false, code: "USER_INPUT" }) };
+  const { loop } = rig({ decisions: [click("File")], auto: true, replies });
+  const paused = await loop.run({ task: "tidy the desktop" });
+  const waiting = loop.pending();
+  assert.equal(waiting.status, "paused");
+  assert.equal(waiting.approvalId, paused.approvalId);
+  assert.equal(waiting.task, "tidy the desktop");
+  assert.match(waiting.summary, /paused/);
+});
+
 test("a no ends the task and nothing runs", async () => {
   const { loop, calls } = rig({ decisions: [click("File")] });
   const asked = await loop.run({ task: "x" });
