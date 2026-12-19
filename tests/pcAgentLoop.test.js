@@ -14,6 +14,7 @@ function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameS
   const calls = [];
   const audits = [];
   const ctx = { window };
+  const approvals = createApprovals({ now: () => 0 });
   const autoMode = createAutoMode({ now: () => 0 });
   if (auto) autoMode.start(30);
   const link = {
@@ -37,7 +38,7 @@ function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameS
     },
     judge: judgeAction,
     auto: autoMode,
-    approvals: createApprovals({ now: () => 0 }),
+    approvals,
     audit: (event, detail) => audits.push([event, detail]),
     maxSteps,
     settleMs: 0,
@@ -45,7 +46,7 @@ function rig({ decisions, auto = false, window = "Notepad", maxSteps = 25, sameS
     now: () => 120_000,
   });
   holder.loop = loop;
-  return { loop, calls, audits, ctx };
+  return { loop, calls, audits, ctx, approvals };
 }
 const types = (calls) => calls.map(([type]) => type);
 
@@ -198,4 +199,25 @@ test("waiting counts toward the step cap", async () => {
   const result = await loop.run({ task: "x" });
   assert.equal(result.status, "stuck");
   assert.match(result.summary, /3 steps/);
+});
+
+test("a stop during the model call for an ask-level step creates no approval", async () => {
+  const r = rig({ decisions: [click("File"), done], onDecide: (l) => l.stop() });
+  const result = await r.loop.run({ task: "x" });
+  assert.equal(result.status, "stopped");
+  assert.equal(result.approvalId, undefined);
+  assert.equal(r.approvals.size(), 0);
+  assert.equal(types(r.calls).includes("act"), false);
+});
+
+test("a stop plus a window change during the resume look is stopped, not a new ask", async () => {
+  let looks = 0;
+  let r;
+  const replies = { look: () => { looks += 1; if (looks === 2) { r.ctx.window = "Excel"; r.loop.stop(); } return null; } };
+  r = rig({ decisions: [click("File"), done], replies });
+  const asked = await r.loop.run({ task: "x" });
+  const result = await r.loop.resume(asked.approvalId, "yes");
+  assert.equal(result.status, "stopped");
+  assert.equal(r.approvals.size(), 0);
+  assert.equal(types(r.calls).includes("act"), false);
 });
