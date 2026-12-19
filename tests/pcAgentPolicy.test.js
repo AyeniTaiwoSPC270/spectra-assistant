@@ -87,3 +87,50 @@ test("unknown kinds and null/undefined actions never run, even in auto", () => {
   assert.equal(undefinedVerdict.verdict, "never", "undefined action should be never");
   assert.equal(undefinedVerdict.reason, "unknown_kind", "undefined action should have reason unknown_kind");
 });
+
+test("in a chat or mail window, enter or a typed newline sends, so it asks even in auto", () => {
+  for (const window of ["WhatsApp", "Inbox - Outlook", "Mail", "Gmail - Edge", "Slack | general", "Microsoft Teams", "Telegram", "Discord", "Messenger", "Signal"]) {
+    for (const action of [{ kind: "key", text: "enter" }, { kind: "type", text: "hi there\n", field: "message" }, { kind: "type", text: "hi\r", field: "message" }]) {
+      const verdict = judgeAction(action, { window, auto: true });
+      assert.equal(verdict.verdict, "ask", `${window} ${JSON.stringify(action)}`);
+      assert.equal(verdict.risk, "send", `${window} ${JSON.stringify(action)}`);
+    }
+  }
+  assert.equal(riskOf({ kind: "key", text: "enter" }, "WhatsApp"), "send");
+  assert.equal(riskOf({ kind: "key", text: "enter" }), null);
+});
+
+test("the delete key always asks, in any window, even in auto", () => {
+  for (const window of ["Notepad", "File Explorer", "WhatsApp"]) {
+    const verdict = judgeAction({ kind: "key", text: "delete" }, { window, auto: true });
+    assert.equal(verdict.verdict, "ask", window);
+    assert.equal(verdict.risk, "delete", window);
+  }
+  assert.equal(riskOf({ kind: "key", text: "delete" }), "delete");
+});
+
+test("enter and newlines outside a chat or mail window stay ordinary steps", () => {
+  assert.equal(judgeAction({ kind: "key", text: "enter" }, { window: "Untitled - Notepad", auto: true }).verdict, "free");
+  assert.equal(judgeAction({ kind: "type", text: "line one\nline two", field: "document" }, { window: "Untitled - Notepad", auto: true }).verdict, "free");
+});
+
+test("a card number typed anywhere is never typed, even in auto and even in an ordinary field", () => {
+  for (const text of ["4111111111111111", "4111 1111 1111 1111", "my card is 4111-1111-1111-1111 ok", "5555555555554444", "378282246310005"]) {
+    const verdict = judgeAction({ kind: "type", text, field: "notes" }, { window: "Untitled - Notepad", auto: true });
+    assert.deepEqual(verdict, { verdict: "never", reason: "card_number" }, text);
+  }
+});
+
+test("long numbers that are not card numbers, phone numbers and dates are not blocked by the card rule", () => {
+  for (const text of ["4111111111111112", "+234 803 123 4567", "08031234567", "2026-12-19", "19/12/2026", "order 1234567890"]) {
+    const verdict = judgeAction({ kind: "type", text, field: "notes" }, { window: "Untitled - Notepad", auto: true });
+    assert.equal(verdict.verdict, "free", text);
+  }
+});
+
+test("a payment or billing window is never acted in", () => {
+  for (const window of ["Payment - Edge", "Billing details - Chrome", "Update billing information"]) {
+    assert.equal(judgeAction({ kind: "scroll", text: "down" }, { window, auto: true }).verdict, "never", window);
+  }
+  assert.equal(judgeAction({ kind: "scroll", text: "down" }, { window: "Paymentsplan.xlsx - Excel", auto: true }).verdict, "free");
+});
