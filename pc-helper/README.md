@@ -32,3 +32,32 @@ It never keeps what was typed. It keeps only which kind of step ran, and when.
 Do not listen on a public address. The token is a second lock, not a replacement for the private network.
 
 `SPECTRA_PC_APPS` (comma separated, for example `notepad,calc,msedge`) replaces the default list of programs she may open.
+
+## Letting Spectra look at the screen (optional)
+
+The older steps above work with nothing more than the token. To let Spectra look at the screen and work out the steps herself, the helper can dial the server:
+
+1. On the server set `SPECTRA_PC_TOKEN` (the same secret), `SPECTRA_PC_LINK_PORT=3996`, and `SPECTRA_PC_LINK_HOST` to the server's Tailscale address, and `SPECTRA_ROUTE_VISION` to a model that takes images. Restart Spectra.
+2. On the PC, also set `SPECTRA_PC_LINK_URL=ws://<the server's Tailscale address>:3996`, then run `node pc-helper/main.js`.
+
+Do not expose the link port publicly: the token travels in the first message, so keep it on your private network or put it behind TLS.
+
+What changes: a session still shows the small "Spectra is using this PC" window with a Stop button. While it is on, Spectra can take a screenshot and act one step at a time. Looking is free; clicking, typing and keys need your yes unless you turned on auto mode for a set time; send, delete, install and change-settings always need it. Payments, passwords, banks, shells and security prompts are never touched. If you move the mouse or type, she pauses.
+
+She can misread the screen. Nothing here promises a task will be done right.
+
+## Check it on your PC
+
+Needs `SPECTRA_ROUTE_VISION` set to a model that takes images; without it she will say she cannot read the screen.
+
+1. On the server: set the env from the section above, restart (`pm2 restart spectra --update-env`).
+2. On the PC: `node pc-helper/main.js` with `SPECTRA_PC_LINK_URL` set. Expect the line "linked to the server".
+3. Ask her: "open Notepad and write hello". Expect: the "Spectra is using this PC" window, a `needs_approval` for the first step, then Notepad opening after your yes. Confirm the click lands where the screenshot showed (checks DPI scaling).
+4. Say "stop" mid-task. Expect the window to close at once.
+5. Move the mouse during a task. Expect her to say she paused.
+6. Turn on `pc_auto` for 5 minutes and ask for a Notepad task: no prompts for ordinary steps. Ask her to press Send in a mail window: it must still ask.
+7. Bring a PowerShell window to the front mid-task. Expect a refusal.
+8. Unplug the network on the PC and ask for a task. Expect "not connected (last seen N minutes ago)".
+9. Record what actually happened. If the vision route is unset, the first task must say she has no model that can read the screen.
+
+Each approval takes a new chat message: she cannot be told yes in the same turn she asks.

@@ -21,7 +21,7 @@ Honest limit: she can misread the screen. Nothing here promises a task will be d
 
 ## Components
 
-- `apps/pc-agent` (Node, Windows): outbound WebSocket with a pairing token, auto-reconnect, starts
+- `pc-helper/` (Node, Windows; the existing helper, extended): outbound WebSocket with a pairing token, auto-reconnect, starts
   with Windows. Actions: `screenshot`, `click`, `type`, `key`, `scroll`, list windows. A tray icon
   or one-command kill switch stops it at once.
 - `lib/spectra/pcAgent.js` (server): holds the connection, pairs devices, runs the loop (see, plan
@@ -104,3 +104,22 @@ device, revocable from the app. Only an agent with the token connects; only the 
 Multiple PCs, file transfer, the Windows UI Automation (accessibility tree) approach, the lock
 screen, macOS and Linux. Phone vision (AccessibilityService plus MediaProjection screenshots) is a
 separate later project that can reuse the same server loop.
+
+## Changes after reading the existing code (2026-12-19)
+
+The repo already had `pc-helper/` (a Windows helper with a session indicator, a no-go list and a risky-step gate) and a `pc_control` tool that steps it blind. So:
+
+- The agent is the existing `pc-helper/`, extended; there is no `apps/pc-agent`. `pc_control` and the helper's HTTP endpoints stay.
+- Auth is the existing shared secret (`SPECTRA_PC_TOKEN`), sent in the first WebSocket message, not a pairing code with per-device hashed tokens. Revoking means changing the secret. Pairing codes are a later step.
+- Approvals are answered in chat: `pc_do` returns `needs_approval` and she asks him; `pc_approve` carries on. Approval cards in the Android app and a WhatsApp yes/no are a separate later plan.
+- Auto mode does not skip approval for send, delete, install, uninstall, change-settings or grant-permission steps. v1 cannot check "a new person" or "a named folder", so it stays stricter than the first design.
+- `pc_look` is not in v1: it needs a way to deliver an image into chat.
+- The `user_input` message is replaced by a `USER_INPUT` code on the next step's reply; the effect is the same (she pauses).
+- Screenshots use a new `vision` model route (`SPECTRA_ROUTE_VISION`) with no fallback to chat.
+- A dropped link mid-task ends the task with an "offline" message that says whether the PC helper was connected and when it was last seen. Pause-and-resume after a reconnect is a later step (the first design wanted pause/resume within 2 minutes).
+- A picture of a blocked window never leaves the PC: the helper refuses a look when a shell, a password manager or a bank is in front, and the server loop also checks the window before sending any screenshot to the vision model.
+- Approval cannot be given in the same turn it is asked: `pc_do` and `pc_approve` results are treated as untrusted text (`taint.js`), so a following `pc_approve`, `pc_do` or `pc_auto` in the same turn is held until he answers in a new message. A multi-step task that needs approvals takes one chat turn per approval.
+- A stop (`pc_stop`) cannot be followed by an act or by a new approval: abort is checked before every act and inside every place an approval is made.
+- Waiting counts toward the 25-step cap.
+- The repo tracks `yarn.lock`, which already had `ws@^8.21.0`; `ws` was added to `package.json` by hand.
+- `lib/spectra/brain.js` also changed (a `pcAgent` parameter, so the brain offers and runs the four tools).
