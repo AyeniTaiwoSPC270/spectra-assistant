@@ -221,3 +221,14 @@ test("a stop plus a window change during the resume look is stopped, not a new a
   assert.equal(r.approvals.size(), 0);
   assert.equal(types(r.calls).includes("act"), false);
 });
+
+test("a stop while an act is in flight that comes back as the owner using the PC leaves no approval", async () => {
+  let r;
+  const replies = { act: () => { r.loop.stop(); return { ok: false, code: "USER_INPUT" }; } };
+  r = rig({ decisions: [click("File"), click("File"), done], auto: true, replies });
+  const result = await r.loop.run({ task: "x" });
+  assert.equal(result.status, "stopped");
+  assert.equal(r.approvals.size(), 0);
+  const afterAct = types(r.calls).slice(types(r.calls).indexOf("act") + 1);
+  assert.equal(afterAct.includes("act") || afterAct.includes("look"), false);
+});
