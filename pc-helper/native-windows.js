@@ -75,6 +75,30 @@ export function keyCodes(name) {
   return String(name).trim().toLowerCase().split("+").map((part) => VK[part] ?? part.toUpperCase().charCodeAt(0));
 }
 
+const SAMPLE_COLUMNS = 96;
+const SAMPLE_ROWS = 54;
+
+/** A coarse grey grid of the screen, small enough to compare two pictures in microseconds. */
+export function sampleGrid(bgra, width, height) {
+  const grid = new Uint8Array(SAMPLE_COLUMNS * SAMPLE_ROWS);
+  for (let row = 0; row < SAMPLE_ROWS; row += 1) {
+    const y = Math.min(height - 1, Math.floor(((row + 0.5) * height) / SAMPLE_ROWS));
+    for (let column = 0; column < SAMPLE_COLUMNS; column += 1) {
+      const x = Math.min(width - 1, Math.floor(((column + 0.5) * width) / SAMPLE_COLUMNS));
+      const at = (y * width + x) * 4;
+      grid[row * SAMPLE_COLUMNS + column] = (bgra[at] + bgra[at + 1] + bgra[at + 2]) / 3;
+    }
+  }
+  return grid;
+}
+
+/** The share of grid cells (0 to 100) that differ visibly between two samples. A clock or a progress bar is well under 1. */
+export function changedPercent(before, after) {
+  let changed = 0;
+  for (let i = 0; i < after.length; i += 1) if (Math.abs(after[i] - before[i]) > 24) changed += 1;
+  return Math.round((1000 * changed) / after.length) / 10;
+}
+
 /** Windows hands back BGRA rows; the encoder wants RGB. */
 export function bgraToRgb(bgra, width, height) {
   const rgb = Buffer.alloc(width * height * 3);
@@ -205,6 +229,7 @@ const APP_TITLE = { chrome: /Google Chrome/i, msedge: /Edge/i, firefox: /Firefox
 
 /** Same interface as createWindowsExec (foreground, screenshot, idleMs, open_app, type, key, click, scroll, killAll). */
 export function createNativeExec({ api = loadWin32Api(), apps = DEFAULT_APPS, encodeJpeg = sharpJpeg, spawnImpl = spawn, sleep = pause } = {}) {
+  let lastSample = null;
   const send = (packets) => {
     if (api.send(packets) !== packets.length) throw new Error("Windows did not accept the input");
   };
@@ -242,8 +267,12 @@ export function createNativeExec({ api = loadWin32Api(), apps = DEFAULT_APPS, en
       const { width, height, bgra } = api.capture();
       const outWidth = Math.min(MAX_PICTURE_WIDTH, width);
       const outHeight = Math.max(1, Math.round((height * outWidth) / width));
+      const sample = sampleGrid(bgra, width, height);
+      // How much of the screen differs from the previous picture (null the first time), so she can tell a click that did nothing.
+      const changed = lastSample && lastSample.length === sample.length ? changedPercent(lastSample, sample) : null;
+      lastSample = sample;
       const jpeg = await encodeJpeg(bgraToRgb(bgra, width, height), width, height, outWidth, outHeight);
-      return { jpeg: Buffer.from(jpeg).toString("base64"), width: outWidth, height: outHeight, screen: { width, height } };
+      return { jpeg: Buffer.from(jpeg).toString("base64"), width: outWidth, height: outHeight, screen: { width, height }, changed };
     },
     async open_app(step) {
       const name = allowedApp(step.app, apps);

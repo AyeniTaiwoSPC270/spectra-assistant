@@ -190,3 +190,35 @@ test("when no new window appears (a browser opening a tab), the program's existi
   const child2 = new EventEmitter();
   await createNativeExec({ api: quiet, sleep: noSleep, spawnImpl: () => (queueMicrotask(() => child2.emit("exit", 0)), child2) }).open_app({ app: "chrome" });
 });
+
+import { changedPercent, sampleGrid } from "../pc-helper/native-windows.js";
+
+test("two pictures of the same screen differ by nothing, a clock tick by almost nothing, a new window by a lot", () => {
+  const width = 960;
+  const height = 540;
+  const picture = (paint) => {
+    const bgra = Buffer.alloc(width * height * 4, 40);
+    paint?.(bgra);
+    return sampleGrid(bgra, width, height);
+  };
+  const fill = (bgra, x0, y0, x1, y1, value) => {
+    for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) bgra.fill(value, (y * width + x) * 4, (y * width + x) * 4 + 3);
+  };
+  const plain = picture();
+  assert.equal(changedPercent(plain, picture()), 0);
+  assert.ok(changedPercent(plain, picture((b) => fill(b, 900, 520, 960, 540, 255))) < 0.3, "a corner clock is not a change");
+  assert.ok(changedPercent(plain, picture((b) => fill(b, 200, 100, 760, 440, 255))) > 20, "a big new window is");
+});
+
+test("a screenshot says how much of the screen changed since the last one, and null the first time", async () => {
+  let paint = 0;
+  const api = fakeApi({
+    screen: { width: 960, height: 540 },
+    capture: () => ({ width: 960, height: 540, bgra: Buffer.alloc(960 * 540 * 4, paint) }),
+  });
+  const exec = createNativeExec({ api, encodeJpeg: async () => Buffer.from("x") });
+  assert.equal((await exec.screenshot()).changed, null);
+  assert.equal((await exec.screenshot()).changed, 0);
+  paint = 200;
+  assert.equal((await exec.screenshot()).changed, 100);
+});

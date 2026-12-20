@@ -264,3 +264,75 @@ test("a look survives one failed foreground read, and a step does too", async ()
   dead.start();
   assert.deepEqual(await dead.step({ kind: "click", x: 1, y: 2 }), { ok: false, code: "FOREGROUND_UNKNOWN", why: "timed_out" });
 });
+
+// The fifth live run: ten clicks that changed nothing, and the exact-match "screen unchanged" check never fired
+// because a live desktop is never pixel-identical (a clock, a progress bar). The helper now measures the change.
+function effectRig(changes, { kind = "click" } = {}) {
+  const asked = [];
+  const audits = [];
+  let lookNumber = 0;
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type) {
+      if (type === "look") {
+        const changed = changes[Math.min(lookNumber, changes.length - 1)];
+        lookNumber += 1;
+        return { ok: true, jpeg: `p${Math.random()}`, width: 100, height: 100, screen: { width: 100, height: 100 }, window: "Desktop", ...(changed === undefined ? {} : { changed }) };
+      }
+      return { ok: true };
+    },
+  };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  const loop = createPcLoop({
+    link,
+    decide: async (input) => (asked.push(input.feedback), { ok: true, action: kind === "click" ? { kind: "click", x: 500, y: 500, label: "Start" } : { kind: "key", text: "enter" } }),
+    judge: judgeAction,
+    auto,
+    approvals: createApprovals({ now: () => 0 }),
+    audit: (event, detail) => audits.push([event, detail]),
+    maxSteps: 25,
+    settleMs: 0,
+    sleep: async () => {},
+    now: () => 0,
+  });
+  return { loop, asked, audits };
+}
+
+test("a click that changed nothing is told to the model, and three in a row end the task", async () => {
+  const { loop, asked } = effectRig([null, 0, 0.1, 0.0]);
+  const result = await loop.run({ task: "do something on screen please" });
+  assert.equal(result.status, "stuck");
+  assert.match(result.summary, /last three steps changed nothing/);
+  assert.equal(result.steps, 3);
+  assert.equal(asked[0], undefined, "the first decision has no previous step to report on");
+  assert.deepEqual(asked[1], { step: 'click "Start"', screen_changed: false });
+});
+
+test("a step that did change the screen resets the count, and a helper with no change figure never trips it", async () => {
+  // Two idle steps, then a real change, over and over: never three idle in a row, so it runs to the step cap.
+  const progressing = effectRig([null, ...Array.from({ length: 60 }, (_, i) => (i % 3 === 2 ? 20 : 0))]);
+  const first = await progressing.loop.run({ task: "do something on screen please" });
+  assert.match(first.summary, /25 steps/);
+  const legacy = effectRig([undefined]);
+  const second = await legacy.loop.run({ task: "do something on screen please" });
+  assert.match(second.summary, /25 steps/, "without a figure (the PowerShell path) only the old checks apply");
+  assert.ok(legacy.asked.every((feedback) => feedback === undefined));
+});
+
+test("the click's label, never typed text, is kept in the audit", async () => {
+  const { loop, audits } = effectRig([null, 50, 50, 50, 50, 50], { kind: "click" });
+  await loop.run({ task: "do something on screen please" });
+  const step = audits.find(([event]) => event === "pc_step")[1];
+  assert.deepEqual(step, { kind: "click", label: "Start" });
+});
+
+test("the model is told what the last step did to the screen", async () => {
+  let text = "";
+  const provider = { generate: async (request) => ((text = request.messages[1].content[0].text), { text: '{"kind":"stuck","reason":"x"}' }) };
+  const shot = { jpeg: "AAAA", width: 10, height: 10, screen: { width: 10, height: 10 }, window: "x" };
+  await decideNext({ provider, task: "t", history: [], shot, feedback: { step: 'click "Start"', screen_changed: false } });
+  assert.deepEqual(JSON.parse(text).previous_step_result, { step: 'click "Start"', screen_changed: false });
+  await decideNext({ provider, task: "t", history: [], shot });
+  assert.equal("previous_step_result" in JSON.parse(text), false);
+});
