@@ -34,7 +34,7 @@ const SM_CYVIRTUALSCREEN = 79;
 const CHUNK = 12; // characters per SendInput batch while typing
 const CHUNK_PAUSE_MS = 18;
 
-const VK = { ctrl: 0x11, shift: 0x10, alt: 0x12, enter: 0x0d, tab: 0x09, esc: 0x1b, escape: 0x1b, space: 0x20, backspace: 0x08, delete: 0x2e, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, left: 0x25, up: 0x26, right: 0x27, down: 0x28 };
+const VK = { ctrl: 0x11, shift: 0x10, alt: 0x12, enter: 0x0d, tab: 0x09, esc: 0x1b, escape: 0x1b, space: 0x20, backspace: 0x08, delete: 0x2e, f5: 0x74, f6: 0x75, home: 0x24, end: 0x23, pageup: 0x21, pagedown: 0x22, left: 0x25, up: 0x26, right: 0x27, down: 0x28 };
 
 /** One keyboard INPUT: type 1 at byte 0, wVk at 8, wScan at 10, dwFlags at 12. */
 export function keyboardPacket(code, flags = 0, scan = 0) {

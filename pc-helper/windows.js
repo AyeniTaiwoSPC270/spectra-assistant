@@ -16,6 +16,8 @@ const KEYS = {
   enter: "{ENTER}", tab: "{TAB}", esc: "{ESC}", escape: "{ESC}", up: "{UP}", down: "{DOWN}", left: "{LEFT}", right: "{RIGHT}",
   backspace: "{BACKSPACE}", delete: "{DELETE}", home: "{HOME}", end: "{END}", pageup: "{PGUP}", pagedown: "{PGDN}",
   "ctrl+a": "^a", "ctrl+c": "^c", "ctrl+v": "^v", "ctrl+x": "^x", "ctrl+z": "^z", "ctrl+s": "^s", "ctrl+f": "^f", "alt+tab": "%{TAB}",
+  // Browser and window navigation: the way a person goes to an address or searches, without hunting for the box.
+  "ctrl+l": "^l", "ctrl+t": "^t", "ctrl+n": "^n", "ctrl+r": "^r", "ctrl+tab": "^{TAB}", f5: "{F5}", f6: "{F6}", "alt+left": "%{LEFT}", "alt+right": "%{RIGHT}",
 };
 
 export function keyFor(name) {

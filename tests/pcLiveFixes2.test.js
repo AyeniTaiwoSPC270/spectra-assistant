@@ -336,3 +336,167 @@ test("the model is told what the last step did to the screen", async () => {
   await decideNext({ provider, task: "t", history: [], shot });
   assert.equal("previous_step_result" in JSON.parse(text), false);
 });
+
+// The sixth live run: Chrome opened and she clicked the search box, then never typed. She alternated clicks for 25
+// steps. A person presses ctrl+l, types, presses enter; she could not press ctrl+l, and nothing planned the task.
+import { keyFor } from "../pc-helper/windows.js";
+import { keyCodes } from "../pc-helper/native-windows.js";
+import { planTask } from "../lib/spectra/pcAgent/vision.js";
+
+test("browser navigation keys are allowed in both layers, and keys that change things still are not", () => {
+  for (const key of ["ctrl+l", "ctrl+t", "ctrl+n", "ctrl+r", "ctrl+tab", "f5", "f6", "alt+left", "alt+right"]) {
+    assert.ok(keyFor(key), `PowerShell layer knows ${key}`);
+    assert.ok(keyCodes(key), `native layer knows ${key}`);
+  }
+  assert.deepEqual(keyCodes("ctrl+l"), [0x11, 0x4c]);
+  assert.deepEqual(keyCodes("f5"), [0x74]);
+  assert.deepEqual(keyCodes("alt+left"), [0x12, 0x25]);
+  for (const key of ["ctrl+w", "alt+f4", "win+r", "ctrl+shift+delete", "ctrl+alt+delete"]) {
+    assert.equal(keyFor(key), null, key);
+    assert.equal(keyCodes(key), null, key);
+  }
+});
+
+test("the task is planned once with a text-only call that prefers shortcuts, and a failed plan is an empty one", async () => {
+  let request;
+  const plan = await planTask({ provider: { generate: async (r) => ((request = r), { text: '  1. open_app chrome\n2. key ctrl+l\n3. type "spectra"\n4. key enter  ' }) }, task: "open Chrome and search for spectra" });
+  assert.equal(plan, '1. open_app chrome\n2. key ctrl+l\n3. type "spectra"\n4. key enter');
+  assert.equal(request.task, "vision");
+  assert.equal(request.responseSchema, undefined, "a plan is prose, not a JSON action");
+  assert.equal(typeof request.messages[1].content, "string", "no screenshot goes into the plan call");
+  assert.match(request.messages[0].content, /ctrl\+l/);
+  assert.match(request.messages[0].content, /Never plan a click when a key does the job/);
+  assert.equal(await planTask({ provider: { generate: async () => Promise.reject(new Error("down")) }, task: "x y z" }), "");
+  assert.equal((await planTask({ provider: { generate: async () => ({ text: "x".repeat(2000) }) }, task: "x y z" })).length, 700);
+});
+
+test("the plan is made once per task and handed to every step", async () => {
+  const plans = [];
+  let made = 0;
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type) {
+      if (type === "look") return { ok: true, jpeg: `p${Math.random()}`, width: 100, height: 100, screen: { width: 100, height: 100 }, window: "Desktop", changed: 50 };
+      return { ok: true };
+    },
+  };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  let steps = 0;
+  const loop = createPcLoop({
+    link,
+    plan: async () => ((made += 1), "1. key ctrl+l\n2. type hello"),
+    decide: async (input) => (plans.push(input.plan), steps++ < 2 ? { ok: true, action: { kind: "key", text: "ctrl+l" } } : { ok: true, action: { kind: "done", summary: "ok" } }),
+    judge: judgeAction,
+    auto,
+    approvals: createApprovals({ now: () => 0 }),
+    settleMs: 0,
+    sleep: async () => {},
+    now: () => 0,
+  });
+  assert.equal((await loop.run({ task: "do something on screen please" })).status, "done");
+  assert.equal(made, 1);
+  assert.deepEqual(plans, ["1. key ctrl+l\n2. type hello", "1. key ctrl+l\n2. type hello", "1. key ctrl+l\n2. type hello"]);
+  // A planner that throws, or none at all, never stops the task.
+  const broken = createPcLoop({ link, plan: async () => Promise.reject(new Error("boom")), decide: async (input) => (plans.push(input.plan), { ok: true, action: { kind: "done", summary: "ok" } }), judge: judgeAction, auto, approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  assert.equal((await broken.run({ task: "do something on screen please" })).status, "done");
+  assert.equal(plans.at(-1), "");
+});
+
+test("the step prompt names the plan, the new keys and the rule that a click on a text box is followed by typing", async () => {
+  let system = "";
+  let text = "";
+  const provider = { generate: async (request) => ((system = request.messages[0].content), (text = request.messages[1].content[0].text), { text: '{"kind":"stuck","reason":"x"}' }) };
+  const shot = { jpeg: "AAAA", width: 10, height: 10, screen: { width: 10, height: 10 }, window: "x" };
+  await decideNext({ provider, task: "t", history: [], shot, plan: "1. key ctrl+l" });
+  assert.match(system, /ctrl\+l ctrl\+t/);
+  assert.match(system, /next action is type/);
+  assert.equal(JSON.parse(text).plan, "1. key ctrl+l");
+});
+
+// The seventh live run: given the right plan (open chrome, ctrl+l, type, enter), the step model still clicked the
+// search box instead of pressing ctrl+l. The plan's concrete steps now run as written, and the screen decides after.
+import { parsePlan } from "../lib/spectra/pcAgent/vision.js";
+
+test("a plan's leading open, key and type steps become actions; the first step that needs looking ends the list", () => {
+  const plan = '1. open_app chrome\n2. key ctrl+l\n3. type "spectra"\n4. key enter\n5. click the first result';
+  assert.deepEqual(parsePlan(plan, "open Chrome and search for spectra"), [
+    { kind: "open_app", app: "chrome" },
+    { kind: "key", text: "ctrl+l" },
+    { kind: "type", text: "spectra", field: "" },
+    { kind: "key", text: "enter" },
+  ]);
+  assert.deepEqual(parsePlan("- open_app notepad\n- type hello", "open notepad and type hello").map((a) => a.kind), ["open_app", "type"]);
+  assert.deepEqual(parsePlan('1. type "say \\"hi\\" now"', 'type say "hi" now'), [{ kind: "type", text: 'say "hi" now', field: "" }]);
+});
+
+test("a plan cannot make her type something the owner did not ask for, press a key outside the list, or run past a click", () => {
+  assert.deepEqual(parsePlan('1. open_app chrome\n2. type "my secret password"', "open chrome"), [{ kind: "open_app", app: "chrome" }]);
+  assert.deepEqual(parsePlan("1. key win+r\n2. type cmd", "type cmd"), []);
+  assert.deepEqual(parsePlan("1. click the box\n2. key enter", "x"), []);
+  assert.deepEqual(parsePlan("1. type hello world", "type hello world"), [], "unquoted text with spaces is ambiguous, so the screen decides");
+  assert.deepEqual(parsePlan("", "x"), []);
+  assert.deepEqual(parsePlan(undefined, "x"), []);
+  assert.deepEqual(parsePlan("1. something else entirely", "x"), []);
+});
+
+test("the loop runs the plan's concrete steps itself, with no model call for them, then asks the model what is left", async () => {
+  const acts = [];
+  const asked = [];
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type, payload) {
+      if (type === "look") return { ok: true, jpeg: `p${Math.random()}`, width: 100, height: 100, screen: { width: 100, height: 100 }, window: "New Tab - Google Chrome", changed: 50 };
+      if (type === "act") acts.push([payload.kind, payload.app ?? payload.text]);
+      return { ok: true };
+    },
+  };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  const loop = createPcLoop({
+    link,
+    plan: async () => '1. open_app chrome\n2. key ctrl+l\n3. type "spectra"\n4. key enter',
+    decide: async (input) => (asked.push(input.history.length), { ok: true, action: { kind: "done", summary: "Searched." } }),
+    judge: judgeAction,
+    auto,
+    approvals: createApprovals({ now: () => 0 }),
+    settleMs: 0,
+    sleep: async () => {},
+    now: () => 0,
+  });
+  const result = await loop.run({ task: "open Google Chrome and search for spectra" });
+  assert.equal(result.status, "done");
+  assert.deepEqual(acts, [["open_app", "chrome"], ["key", "ctrl+l"], ["type", "spectra"], ["key", "enter"]]);
+  assert.deepEqual(asked, [4], "the model was asked once, after all four steps, and says done");
+});
+
+test("a queued step that needs a yes asks, and resumes with the rest of the plan after it", async () => {
+  const acts = [];
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type, payload) {
+      if (type === "look") return { ok: true, jpeg: `p${Math.random()}`, width: 100, height: 100, screen: { width: 100, height: 100 }, window: "Desktop", changed: 50 };
+      if (type === "act") acts.push([payload.kind, payload.app ?? payload.text]);
+      return { ok: true };
+    },
+  };
+  const loop = createPcLoop({
+    link,
+    plan: async () => '1. open_app notepad\n2. type "hello"',
+    decide: async () => ({ ok: true, action: { kind: "done", summary: "ok" } }),
+    judge: judgeAction,
+    auto: createAutoMode({ now: () => 0 }),
+    approvals: createApprovals({ now: () => 0 }),
+    settleMs: 0,
+    sleep: async () => {},
+    now: () => 0,
+  });
+  const asked = await loop.run({ task: "open notepad and type hello" });
+  assert.equal(asked.status, "needs_approval");
+  assert.deepEqual(acts, []);
+  const afterFirst = await loop.resume(asked.approvalId, "yes");
+  assert.equal(afterFirst.status, "needs_approval", "the typing step asks next, since auto mode is off");
+  assert.deepEqual(acts, [["open_app", "notepad"]]);
+  assert.equal((await loop.resume(afterFirst.approvalId, "yes")).status, "done");
+  assert.deepEqual(acts, [["open_app", "notepad"], ["type", "hello"]]);
+});
