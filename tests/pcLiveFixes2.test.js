@@ -286,7 +286,8 @@ function effectRig(changes, { kind = "click" } = {}) {
   auto.start(30);
   const loop = createPcLoop({
     link,
-    decide: async (input) => (asked.push(input.feedback), { ok: true, action: kind === "click" ? { kind: "click", x: 500, y: 500, label: "Start" } : { kind: "key", text: "enter" } }),
+    // The first click is "Start"; later ones are different things, so only the screen-change check is under test here.
+    decide: async (input) => (asked.push(input.feedback), { ok: true, action: kind === "click" ? { kind: "click", x: 500, y: 500, label: asked.length === 1 ? "Start" : `Item ${asked.length}` } : { kind: "key", text: "enter" } }),
     judge: judgeAction,
     auto,
     approvals: createApprovals({ now: () => 0 }),
@@ -586,4 +587,51 @@ test("Chrome's profile chooser (a window just called Google Chrome) is not a pag
   const rig = guardRig({ windows: ["Google Chrome"] });
   await rig.loop.run({ task: rig.task });
   assert.deepEqual(rig.acts, [["open_app", "chrome"]]);
+});
+
+// The tenth live run: Chrome with several profiles titles its window "New Tab - Google Chrome - <profile>", which the guard
+// did not accept, so the plan was dropped and she then clicked the taskbar's Chrome icon 14 times (each click minimises or
+// restores the window, so the screen changed every time and the "nothing changed" check never fired).
+test("Chrome's title with a profile name counts as a page, and the profile chooser still does not", async () => {
+  for (const title of ["New Tab - Google Chrome", "Inbox (3) - Google Chrome - Ayeni", "spectra - Google Search - Google Chrome - Person 1"]) {
+    const rig = guardRig({ windows: [title] });
+    await rig.loop.run({ task: rig.task });
+    assert.deepEqual(rig.acts.map((a) => a[0]), ["open_app", "key", "type", "key"], title);
+  }
+  for (const title of ["Google Chrome", "Who's using Chrome?", "approvals.js - Visual Studio Code"]) {
+    const rig = guardRig({ windows: [title] });
+    await rig.loop.run({ task: rig.task });
+    assert.deepEqual(rig.acts.map((a) => a[0]), ["open_app"], title);
+  }
+});
+
+test("when the plan is dropped, the front window's title (cut short) is recorded so the reason can be seen", async () => {
+  const audits = [];
+  const rig = guardRig({ windows: ["a very long window title that goes on and on past forty characters"] });
+  // guardRig has no audit hook, so build the same loop with one.
+  const link = { status: () => ({ connected: true, lastSeenAt: 0 }), async request(type) { return type === "look" ? { ok: true, jpeg: `p${Math.random()}`, width: 10, height: 10, screen: { width: 10, height: 10 }, window: "a very long window title that goes on and on past forty characters", changed: 50 } : { ok: true }; } };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  const loop = createPcLoop({ link, plan: async () => rig.plan ?? '1. open_app chrome\n2. key ctrl+l', decide: async () => ({ ok: true, action: { kind: "done", summary: "ok" } }), judge: judgeAction, auto, approvals: createApprovals({ now: () => 0 }), audit: (event, detail) => audits.push([event, detail]), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  await loop.run({ task: "open Chrome and search for spectra" });
+  const dropped = audits.find(([event]) => event === "pc_queue_dropped");
+  assert.ok(dropped);
+  assert.equal(dropped[1].window.length, 40);
+});
+
+test("the same click four times is a loop, even when the screen changes every time", async () => {
+  const acts = [];
+  const link = { status: () => ({ connected: true, lastSeenAt: 0 }), async request(type, payload) { if (type === "act") acts.push(payload.kind); return type === "look" ? { ok: true, jpeg: `p${Math.random()}`, width: 10, height: 10, screen: { width: 10, height: 10 }, window: "Desktop", changed: 60 } : { ok: true }; } };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  const loop = createPcLoop({ link, decide: async () => ({ ok: true, action: { kind: "click", x: 500, y: 990, label: "Chrome icon" } }), judge: judgeAction, auto, approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  const result = await loop.run({ task: "do something on screen please" });
+  assert.equal(result.status, "stuck");
+  assert.match(result.summary, /kept clicking "Chrome icon"/);
+  assert.equal(acts.length, 3, "three clicks ran, the fourth was refused");
+  // Different targets are fine: clicking three things twice each is not a loop.
+  let n = 0;
+  const targets = ["File", "Edit", "View", "File", "Edit", "View"];
+  const varied = createPcLoop({ link, decide: async () => (n < 6 ? { ok: true, action: { kind: "click", x: 500, y: 500, label: targets[n++] } } : { ok: true, action: { kind: "done", summary: "ok" } }), judge: judgeAction, auto, approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  assert.equal((await varied.run({ task: "do something on screen please" })).status, "done");
 });
