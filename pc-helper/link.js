@@ -7,7 +7,7 @@ import { readForeground, windowBlocked } from "./helper.js";
  * own gate. Before each step it checks whether the owner used the PC since the last one and, if so, refuses
  * with USER_INPUT so she pauses instead of fighting over the mouse.
  */
-export function createPcLinkClient({ url, token, helper, exec = {}, host = os.hostname(), now = Date.now, WebSocketImpl = globalThis.WebSocket, minMs = 1000, maxMs = 30_000, touchMs = 1500, log = () => {} }) {
+export function createPcLinkClient({ url, token, helper, exec = {}, host = os.hostname(), now = Date.now, WebSocketImpl = globalThis.WebSocket, minMs = 1000, maxMs = 30_000, touchMs = 1500, inputSettleMs = 150, log = () => {} }) {
   let socket = null;
   let timer = null;
   let stopped = false;
@@ -103,8 +103,17 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
         return reply(ws, id, { ok: false, code: "USER_INPUT", gapMs });
       }
       const result = await helper.step({ kind: message.kind, app: message.app, field: message.field, text: message.text, x: message.x, y: message.y, approved: message.approved === true, risk: message.risk });
-      baseline = await inputAt();
-      return reply(ws, id, result);
+      reply(ws, id, result);
+      // Windows records this step's own synthetic input a moment late. With a fast native layer an immediate read
+      // would still see the old value, and the late bump would then look like the owner touching the PC. So the
+      // reference is retaken after a short settle (and the next look retakes it anyway).
+      const settle = setTimeout(() => {
+        inputAt().then((value) => {
+          if (value !== null) baseline = value;
+        }, () => {});
+      }, inputSettleMs);
+      settle.unref?.();
+      return;
     }
     return reply(ws, id, { ok: false, code: "UNKNOWN_STEP" });
   }

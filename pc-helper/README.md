@@ -65,3 +65,22 @@ Needs `SPECTRA_ROUTE_VISION` set to a model that takes images; without it she wi
 13. Record what actually happened. If the vision route is unset, the first task must say she has no model that can read the screen.
 
 Each approval takes a new chat message: she cannot be told yes in the same turn she asks.
+
+## Native Windows calls (fast and steady)
+
+By default the helper calls Windows directly instead of starting PowerShell for every step. Reading the front window, the idle time, the mouse and keyboard input and the screenshot take milliseconds instead of 1 to 14 seconds, and there is no child process that can hang. This is what makes her steps quick and keeps her from mistaking a slow call for you touching the PC.
+
+One-time setup on the PC (it installs only the helper's own dependency, `koffi`, into `pc-helper/node_modules`; the server never needs it):
+
+```powershell
+cd "<this repository>\pc-helper"
+npm install
+```
+
+The start-up line says which one is in use: `Input and screen: native Windows calls`. If `koffi` is missing it says so and falls back to PowerShell. `SPECTRA_PC_NATIVE=0` forces PowerShell.
+
+After she opens a program she brings its window to the front, because Windows otherwise opens it behind whatever you were using and she would look at the wrong window.
+
+### Credit
+
+The approach (calling `user32` through `koffi`, `SendInput` packets with absolute virtual-desktop mouse positions, Unicode key packets for typing, and `GetLastInputInfo` tick counts to notice you) is adapted from [Open Skydive](https://github.com/Valen-Team/open-skydive), `desktop/windows.mjs`, which is licensed under the Apache License 2.0. `native-windows.js` is a rewrite for this helper, not a copy. `koffi` is MIT licensed.

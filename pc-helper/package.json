@@ -1,0 +1,9 @@
+{
+  "name": "spectra-pc-helper",
+  "private": true,
+  "type": "module",
+  "description": "Dependencies for the Windows PC helper only; the server never installs these.",
+  "dependencies": {
+    "koffi": "^3.5.0"
+  }
+}
