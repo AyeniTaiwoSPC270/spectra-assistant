@@ -134,3 +134,17 @@ test("a payment or billing window is never acted in", () => {
   }
   assert.equal(judgeAction({ kind: "scroll", text: "down" }, { window: "Paymentsplan.xlsx - Excel", auto: true }).verdict, "free");
 });
+
+// The eleventh live run: with Chrome showing "Relaunch to update", she clicked it three times, restarting the owner's
+// browser. Anything that restarts or leaves what is open now asks every time, even in auto mode.
+test("restarting or leaving what is open asks every time, even in auto mode", () => {
+  for (const label of ["Relaunch to update", "Relaunch", "Restart now", "Restart", "Shut down", "Sign out", "Log off", "Reboot", "Power off"]) {
+    const verdict = judgeAction({ kind: "click", x: 1, y: 1, label }, { window: "Google Chrome", auto: true });
+    assert.equal(verdict.verdict, "ask", label);
+    assert.equal(verdict.risk, "change_settings", label);
+  }
+  // Ordinary labels are untouched.
+  for (const label of ["Search", "Close", "New tab", "Restaurants near me"]) {
+    assert.equal(judgeAction({ kind: "click", x: 1, y: 1, label }, { window: "Google Chrome", auto: true }).verdict, "free", label);
+  }
+});
