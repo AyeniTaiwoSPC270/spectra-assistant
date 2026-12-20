@@ -500,3 +500,34 @@ test("a queued step that needs a yes asks, and resumes with the rest of the plan
   assert.equal((await loop.resume(afterFirst.approvalId, "yes")).status, "done");
   assert.deepEqual(acts, [["open_app", "notepad"], ["type", "hello"]]);
 });
+
+// The eighth live run: open, ctrl+l and type ran in four seconds and the task then ended with "the screen stopped
+// changing" before enter, because two looks in a row caught the same frame before the browser had redrawn.
+test("a fast helper that looks twice before the screen redraws does not end the task for an identical picture", async () => {
+  const acts = [];
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type, payload) {
+      // The same picture every time, and the helper says nothing changed: a window that has not drawn yet.
+      if (type === "look") return { ok: true, jpeg: "SAME", width: 100, height: 100, screen: { width: 100, height: 100 }, window: "Chrome", changed: 0 };
+      if (type === "act") acts.push([payload.kind, payload.app ?? payload.text]);
+      return { ok: true };
+    },
+  };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  const loop = createPcLoop({
+    link,
+    plan: async () => '1. open_app chrome\n2. key ctrl+l\n3. type "spectra"\n4. key enter',
+    decide: async () => ({ ok: true, action: { kind: "done", summary: "Searched." } }),
+    judge: judgeAction,
+    auto,
+    approvals: createApprovals({ now: () => 0 }),
+    settleMs: 0,
+    sleep: async () => {},
+    now: () => 0,
+  });
+  const result = await loop.run({ task: "open Google Chrome and search for spectra" });
+  assert.equal(result.status, "done", result.summary);
+  assert.deepEqual(acts, [["open_app", "chrome"], ["key", "ctrl+l"], ["type", "spectra"], ["key", "enter"]]);
+});
