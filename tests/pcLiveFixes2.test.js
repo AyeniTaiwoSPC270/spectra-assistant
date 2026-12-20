@@ -475,7 +475,7 @@ test("a queued step that needs a yes asks, and resumes with the rest of the plan
   const link = {
     status: () => ({ connected: true, lastSeenAt: 0 }),
     async request(type, payload) {
-      if (type === "look") return { ok: true, jpeg: `p${Math.random()}`, width: 100, height: 100, screen: { width: 100, height: 100 }, window: "Desktop", changed: 50 };
+      if (type === "look") return { ok: true, jpeg: `p${Math.random()}`, width: 100, height: 100, screen: { width: 100, height: 100 }, window: "Untitled - Notepad", changed: 50 };
       if (type === "act") acts.push([payload.kind, payload.app ?? payload.text]);
       return { ok: true };
     },
@@ -509,7 +509,7 @@ test("a fast helper that looks twice before the screen redraws does not end the 
     status: () => ({ connected: true, lastSeenAt: 0 }),
     async request(type, payload) {
       // The same picture every time, and the helper says nothing changed: a window that has not drawn yet.
-      if (type === "look") return { ok: true, jpeg: "SAME", width: 100, height: 100, screen: { width: 100, height: 100 }, window: "Chrome", changed: 0 };
+      if (type === "look") return { ok: true, jpeg: "SAME", width: 100, height: 100, screen: { width: 100, height: 100 }, window: "New Tab - Google Chrome", changed: 0 };
       if (type === "act") acts.push([payload.kind, payload.app ?? payload.text]);
       return { ok: true };
     },
@@ -530,4 +530,60 @@ test("a fast helper that looks twice before the screen redraws does not end the 
   const result = await loop.run({ task: "open Google Chrome and search for spectra" });
   assert.equal(result.status, "done", result.summary);
   assert.deepEqual(acts, [["open_app", "chrome"], ["key", "ctrl+l"], ["type", "spectra"], ["key", "enter"]]);
+});
+
+// The ninth live run: Chrome opened on its profile chooser, and the plan's ctrl+l, text and enter went out blindly into
+// whatever was in front. Queued keys and text now wait for the program that was just opened to be the front window.
+function guardRig({ windows, plan = '1. open_app chrome\n2. key ctrl+l\n3. type "spectra"\n4. key enter', task = "open Chrome and search for spectra" }) {
+  const acts = [];
+  const asked = [];
+  let looks = 0;
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type, payload) {
+      if (type === "look") {
+        const window = windows[Math.min(looks, windows.length - 1)];
+        looks += 1;
+        return { ok: true, jpeg: `p${Math.random()}`, width: 100, height: 100, screen: { width: 100, height: 100 }, window, changed: 50 };
+      }
+      if (type === "act") acts.push([payload.kind, payload.app ?? payload.text]);
+      return { ok: true };
+    },
+  };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  const loop = createPcLoop({
+    link,
+    plan: async () => plan,
+    decide: async (input) => (asked.push(input.history.at(-1)), { ok: true, action: { kind: "done", summary: "ok" } }),
+    judge: judgeAction,
+    auto,
+    approvals: createApprovals({ now: () => 0 }),
+    settleMs: 0,
+    sleep: async () => {},
+    now: () => 0,
+  });
+  return { loop, acts, asked, task };
+}
+
+test("keys and text from the plan wait until the program that was opened is the front window", async () => {
+  // Chrome opens behind the editor for two looks, then comes to the front.
+  const rig = guardRig({ windows: ["approvals.js - Visual Studio Code", "approvals.js - Visual Studio Code", "approvals.js - Visual Studio Code", "New Tab - Google Chrome"] });
+  const result = await rig.loop.run({ task: rig.task });
+  assert.equal(result.status, "done");
+  assert.deepEqual(rig.acts, [["open_app", "chrome"], ["key", "ctrl+l"], ["type", "spectra"], ["key", "enter"]]);
+});
+
+test("if the program never comes to the front, nothing is typed into whatever is, and the screen decides", async () => {
+  const rig = guardRig({ windows: ["approvals.js - Visual Studio Code"] });
+  const result = await rig.loop.run({ task: rig.task });
+  assert.deepEqual(rig.acts, [["open_app", "chrome"]], "no key and no text went to the editor");
+  assert.equal(result.status, "done");
+  assert.deepEqual(rig.asked, ["the program I opened is not showing a page yet"], "the model was asked, with the reason in its history");
+});
+
+test("Chrome's profile chooser (a window just called Google Chrome) is not a page, so nothing is typed into it", async () => {
+  const rig = guardRig({ windows: ["Google Chrome"] });
+  await rig.loop.run({ task: rig.task });
+  assert.deepEqual(rig.acts, [["open_app", "chrome"]]);
 });
