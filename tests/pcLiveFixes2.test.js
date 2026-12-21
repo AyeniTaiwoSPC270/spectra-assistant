@@ -352,10 +352,10 @@ test("browser navigation keys are allowed in both layers, and keys that change t
   assert.deepEqual(keyCodes("ctrl+l"), [0x11, 0x4c]);
   assert.deepEqual(keyCodes("f5"), [0x74]);
   assert.deepEqual(keyCodes("alt+left"), [0x12, 0x25]);
-  for (const key of ["ctrl+w", "alt+f4", "win+r", "ctrl+shift+delete", "ctrl+alt+delete"]) {
-    assert.equal(keyFor(key), null, key);
-    assert.equal(keyCodes(key), null, key);
-  }
+  // The PowerShell fallback keeps its short list. The native layer takes any ordinary shortcut (see pcHotkeys.test.js),
+  // so only what reaches the system is still refused there.
+  for (const key of ["ctrl+w", "alt+f4", "win+r", "ctrl+shift+delete", "ctrl+alt+delete"]) assert.equal(keyFor(key), null, key);
+  for (const key of ["win+r", "ctrl+alt+delete"]) assert.equal(keyCodes(key), null, key);
 });
 
 test("the task is planned once with a text-only call that prefers shortcuts, and a failed plan is an empty one", async () => {

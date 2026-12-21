@@ -4,6 +4,7 @@
   "type": "module",
   "description": "Dependencies for the Windows PC helper only; the server never installs these.",
   "dependencies": {
-    "koffi": "^3.5.0"
+    "koffi": "^3.5.0",
+    "tesseract.js": "^5.1.1"
   }
 }

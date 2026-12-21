@@ -3,9 +3,11 @@
 // SPECTRA_PC_TOKEN (required) is the shared secret; SPECTRA_PC_HOST is where to listen (your Tailscale address
 // is best, 127.0.0.1 by default); SPECTRA_PC_PORT defaults to 3997; SPECTRA_PC_APPS is a comma list of the
 // programs she may open (a default list is used when it is not set).
+import { fileURLToPath } from "node:url";
 import { createPcHelper } from "./helper.js";
 import { createWindowsIndicator } from "./indicator.js";
 import { createPcLinkClient } from "./link.js";
+import { createOcr } from "./ocr.js";
 import { DEFAULT_APPS, createWindowsExec } from "./windows.js";
 
 /** Windows called directly (fast, nothing to hang) when koffi is installed; PowerShell steps otherwise. */
@@ -47,7 +49,7 @@ if (linkUrl && typeof WebSocket === "undefined") {
   await helper.close();
   process.exit(1);
 }
-const link = linkUrl ? createPcLinkClient({ url: linkUrl, token, helper, exec, log: (line) => console.log(`[spectra-pc] ${line}`) }) : null;
+const link = linkUrl ? createPcLinkClient({ url: linkUrl, token, helper, exec, ocr: createOcr({ cachePath: fileURLToPath(new URL("./.ocr-cache", import.meta.url)) }), log: (line) => console.log(`[spectra-pc] ${line}`) }) : null;
 link?.start();
 if (link) console.log(`Spectra PC helper is dialling ${linkUrl}.`);
 

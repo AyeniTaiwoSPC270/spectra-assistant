@@ -70,12 +70,12 @@ test("auto mode refuses under 5 or over 120 minutes and can be stopped", () => {
 });
 
 test("unknown kinds and null/undefined actions never run, even in auto", () => {
-  for (const kind of ["shell", "run", "drag"]) {
+  for (const kind of ["shell", "run", "format_disk"]) {
     const verdict = judgeAction({ kind, x: 5, y: 5 }, { window: "Notepad", auto: false });
     assert.equal(verdict.verdict, "never", `${kind} should be never when auto=false`);
     assert.equal(verdict.reason, "unknown_kind", `${kind} should have reason unknown_kind when auto=false`);
   }
-  for (const kind of ["shell", "run", "drag"]) {
+  for (const kind of ["shell", "run", "format_disk"]) {
     const verdict = judgeAction({ kind, x: 5, y: 5 }, { window: "Notepad", auto: true });
     assert.equal(verdict.verdict, "never", `${kind} should be never when auto=true`);
     assert.equal(verdict.reason, "unknown_kind", `${kind} should have reason unknown_kind when auto=true`);

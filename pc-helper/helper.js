@@ -14,7 +14,8 @@ import { foregroundBlocked } from "./windows.js";
 const RISKY = new Set(["send", "delete", "install", "uninstall", "change_settings", "grant_permission"]);
 const NEVER = new Set(["pay", "enter_password", "transfer_money"]);
 const MAX_BODY = 16 * 1024;
-const TOUCHES_FRONT = new Set(["type", "key", "click", "scroll"]);
+const TOUCHES_FRONT = new Set(["type", "key", "click", "double_click", "right_click", "drag", "scroll"]);
+const NEEDS_POINT = new Set(["click", "double_click", "right_click", "drag"]);
 // Executor functions the helper itself calls; a step can never name them.
 const NOT_STEPS = new Set(["foreground", "screenshot", "idleMs", "killAll"]);
 
@@ -109,7 +110,8 @@ export function createPcHelper({
     // A card number is never typed, yes or no. The text is only checked, never kept or logged.
     if (request.kind === "type" && containsCardNumber(input?.text)) return { ok: false, code: "NEVER_ALLOWED", reason: "card_number" };
     // Number(null) is 0: a missing position must not become a click in the corner.
-    if (request.kind === "click" && !(Number.isFinite(input?.x) && Number.isFinite(input?.y))) return { ok: false, code: "STEP_FAILED" };
+    if (NEEDS_POINT.has(request.kind) && !(Number.isFinite(input?.x) && Number.isFinite(input?.y))) return { ok: false, code: "STEP_FAILED" };
+    if (request.kind === "drag" && !(Number.isFinite(input?.x2) && Number.isFinite(input?.y2))) return { ok: false, code: "STEP_FAILED" };
     // Input goes to whatever window is in front, so a shell, a password manager or a bank in front stops it.
     if (TOUCHES_FRONT.has(request.kind) && typeof exec.foreground === "function") {
       const front = await readForeground(exec);
@@ -122,7 +124,7 @@ export function createPcHelper({
     const run = exec[request.kind];
     if (!run) return { ok: false, code: "UNKNOWN_STEP" };
     try {
-      await run({ ...request, text: input?.text === undefined ? undefined : String(input.text).slice(0, 2000), x: Number(input?.x), y: Number(input?.y) });
+      await run({ ...request, text: input?.text === undefined ? undefined : String(input.text).slice(0, 2000), x: Number(input?.x), y: Number(input?.y), x2: Number(input?.x2), y2: Number(input?.y2) });
       return { ok: true };
     } catch (error) {
       // An exception message can hold paths and contents; it never leaves the PC. Only a program that is not on

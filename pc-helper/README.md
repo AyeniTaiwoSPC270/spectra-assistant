@@ -4,7 +4,11 @@ A small program you run on your own Windows PC so Spectra can use it, only when 
 
 ## What it can do
 
-Inside a session you start: open a program from a short list, type, press a few named keys (Enter, Tab, Esc, arrows, copy, paste, undo and so on), click, and scroll.
+Inside a session you start: open a program from a short list, type, press keys, click, double-click, right-click, drag, scroll, and click words it finds on the screen.
+
+- **Keys.** Any ordinary shortcut (`ctrl+shift+t`, `alt+tab`, `f11`) and the window and screenshot ones (`win+up` maximise, `win+down` minimise, `win+left`/`win+right` snap, `win+d` desktop, `printscreen`, `win+printscreen` saves a screenshot to Pictures/Screenshots, `win+shift+s` snipping). Never `win+r`, `win+l`, `ctrl+alt+anything`, the task manager shortcuts or any other `win+` combination not listed. Shortcuts that close or quit (`alt+f4`, `ctrl+w`, `ctrl+q`) always ask, even in auto mode.
+- **Finding words (`click_text`).** The helper reads the screen with tesseract.js on this PC and tells the server only where the words are, never what else it read. The first use downloads the English language data into `pc-helper/.ocr-cache` (about 4 MB) and takes a few seconds; the reader is let go after two idle minutes. Run `npm install` inside `pc-helper` once for it.
+- **Looking before clicking.** The server marks the spot it is about to click on the screenshot and asks the model whether the mark is on the thing it meant. A wrong spot is corrected once; if the thing is not visible, nothing is clicked.
 
 ## What it will never do
 

@@ -7,7 +7,7 @@ import { readForeground, windowBlocked } from "./helper.js";
  * own gate. Before each step it checks whether the owner used the PC since the last one and, if so, refuses
  * with USER_INPUT so she pauses instead of fighting over the mouse.
  */
-export function createPcLinkClient({ url, token, helper, exec = {}, host = os.hostname(), now = Date.now, WebSocketImpl = globalThis.WebSocket, minMs = 1000, maxMs = 30_000, touchMs = 1500, inputSettleMs = 150, log = () => {} }) {
+export function createPcLinkClient({ url, token, helper, exec = {}, host = os.hostname(), now = Date.now, WebSocketImpl = globalThis.WebSocket, minMs = 1000, maxMs = 30_000, touchMs = 1500, inputSettleMs = 150, ocr = null, log = () => {} }) {
   let socket = null;
   let timer = null;
   let stopped = false;
@@ -95,6 +95,23 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
         return reply(ws, id, { ok: false, code: "STEP_FAILED", why: /timed out/i.test(String(error?.message)) ? "timed_out" : "capture_failed" });
       }
     }
+    if (type === "find_text") {
+      // The same rule as a look: a blocked or unreadable front window means the screen is not read at all.
+      const front = await readForeground(exec);
+      if (front.why) return reply(ws, id, { ok: false, code: "FOREGROUND_UNKNOWN", why: front.why });
+      if (windowBlocked(front.title.slice(0, 200))) return reply(ws, id, { ok: false, code: "FOREGROUND_BLOCKED" });
+      if (typeof ocr?.findText !== "function") return reply(ws, id, { ok: false, code: "OCR_UNAVAILABLE" });
+      const phrase = String(message.text ?? "").slice(0, 80);
+      if (!phrase.trim()) return reply(ws, id, { ok: false, code: "STEP_FAILED" });
+      try {
+        const shot = await exec.screenshot();
+        const matches = await ocr.findText(shot, phrase);
+        // Only where the phrase is, and the screen's size to place it on: never the text that was read.
+        return reply(ws, id, { ok: true, matches, screen: shot.screen });
+      } catch {
+        return reply(ws, id, { ok: false, code: "OCR_UNAVAILABLE" });
+      }
+    }
     if (type === "act") {
       const current = await inputAt();
       if (current !== null && baseline !== null && current - baseline > touchMs) {
@@ -102,7 +119,7 @@ export function createPcLinkClient({ url, token, helper, exec = {}, host = os.ho
         baseline = current;
         return reply(ws, id, { ok: false, code: "USER_INPUT", gapMs });
       }
-      const result = await helper.step({ kind: message.kind, app: message.app, field: message.field, text: message.text, x: message.x, y: message.y, approved: message.approved === true, risk: message.risk });
+      const result = await helper.step({ kind: message.kind, app: message.app, field: message.field, text: message.text, x: message.x, y: message.y, x2: message.x2, y2: message.y2, approved: message.approved === true, risk: message.risk });
       reply(ws, id, result);
       // Windows records this step's own synthetic input a moment late. With a fast native layer an immediate read
       // would still see the old value, and the late bump would then look like the owner touching the PC. So the

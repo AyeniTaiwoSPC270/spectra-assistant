@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { DEFAULT_APPS, allowedApp, keyFor } from "./windows.js";
+import { DEFAULT_APPS, allowedApp } from "./windows.js";
+import { parseHotkey } from "./hotkeys.js";
 
 /**
  * The Windows half of the helper, done by calling Windows directly (no PowerShell started per step): the front
@@ -20,6 +21,10 @@ const INPUT_SIZE = 40; // Win64 INPUT
 const MOUSE_MOVE = 1;
 const LEFT_DOWN = 2;
 const LEFT_UP = 4;
+const RIGHT_DOWN = 8;
+const RIGHT_UP = 16;
+const DOUBLE_CLICK_GAP_MS = 60;
+const DRAG_STEPS = 12;
 const WHEEL = 0x800;
 const VIRTUAL_DESK = 0x4000;
 const ABSOLUTE = 0x8000;
@@ -73,8 +78,7 @@ export function virtualMousePoint(x, y, bounds) {
 
 /** Virtual-key codes for a named key or chord from the allowed list ("enter", "ctrl+c"); null when it is not on it. */
 export function keyCodes(name) {
-  if (keyFor(name) === null) return null;
-  return String(name).trim().toLowerCase().split("+").map((part) => VK[part] ?? part.toUpperCase().charCodeAt(0));
+  return parseHotkey(name);
 }
 
 const SAMPLE_COLUMNS = 96;
@@ -317,6 +321,45 @@ export function createNativeExec({ api = loadWin32Api(), apps = DEFAULT_APPS, en
       await sleep(40);
       send([mousePacket(LEFT_DOWN)]);
       await sleep(30);
+      send([mousePacket(LEFT_UP)]);
+    },
+    async double_click(step) {
+      const point = virtualMousePoint(Number(step.x), Number(step.y), api.virtualScreen());
+      if (!point) throw new Error("no position");
+      send([mousePacket(MOVE_VIRTUAL, 0, point.dx, point.dy)]);
+      await sleep(40);
+      for (let tap = 0; tap < 2; tap += 1) {
+        send([mousePacket(LEFT_DOWN)]);
+        await sleep(25);
+        send([mousePacket(LEFT_UP)]);
+        if (tap === 0) await sleep(DOUBLE_CLICK_GAP_MS);
+      }
+    },
+    async right_click(step) {
+      const point = virtualMousePoint(Number(step.x), Number(step.y), api.virtualScreen());
+      if (!point) throw new Error("no position");
+      send([mousePacket(MOVE_VIRTUAL, 0, point.dx, point.dy)]);
+      await sleep(40);
+      send([mousePacket(RIGHT_DOWN)]);
+      await sleep(30);
+      send([mousePacket(RIGHT_UP)]);
+    },
+    // Press at one place, move to the other in small steps (programs ignore a jump), release.
+    async drag(step) {
+      const from = virtualMousePoint(Number(step.x), Number(step.y), api.virtualScreen());
+      const to = virtualMousePoint(Number(step.x2), Number(step.y2), api.virtualScreen());
+      if (!from || !to) throw new Error("no position");
+      send([mousePacket(MOVE_VIRTUAL, 0, from.dx, from.dy)]);
+      await sleep(60);
+      send([mousePacket(LEFT_DOWN)]);
+      await sleep(80);
+      for (let part = 1; part <= DRAG_STEPS; part += 1) {
+        const dx = Math.round(from.dx + ((to.dx - from.dx) * part) / DRAG_STEPS);
+        const dy = Math.round(from.dy + ((to.dy - from.dy) * part) / DRAG_STEPS);
+        send([mousePacket(MOVE_VIRTUAL, 0, dx, dy)]);
+        await sleep(20);
+      }
+      await sleep(80);
       send([mousePacket(LEFT_UP)]);
     },
     async scroll(step) {

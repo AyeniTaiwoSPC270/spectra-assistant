@@ -24,7 +24,7 @@ export function keyFor(name) {
   return KEYS[String(name || "").trim().toLowerCase()] ?? null;
 }
 
-export const DEFAULT_APPS = ["notepad", "calc", "msedge", "chrome", "firefox", "explorer", "winword", "excel", "powerpnt", "code", "spotify"];
+export const DEFAULT_APPS = ["notepad", "calc", "msedge", "chrome", "firefox", "explorer", "winword", "excel", "powerpnt", "code", "spotify", "mspaint", "snippingtool"];
 
 // What people (and the vision model) call a program, mapped to the program name on the list. Shells are never here.
 const APP_ALIASES = {
@@ -47,6 +47,11 @@ const APP_ALIASES = {
   calculator: "calc",
   "windows calculator": "calc",
   "mozilla firefox": "firefox",
+  paint: "mspaint",
+  "ms paint": "mspaint",
+  "microsoft paint": "mspaint",
+  "snipping tool": "snippingtool",
+  "snip and sketch": "snippingtool",
 };
 
 /** The name to start, if the owner listed it; shells and paths are never on the list. */

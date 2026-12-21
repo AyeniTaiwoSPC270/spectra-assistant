@@ -54,7 +54,7 @@ test("only keys from the allowed list become key codes, chords in order", () => 
   assert.deepEqual(keyCodes("enter"), [0x0d]);
   assert.deepEqual(keyCodes("Ctrl+C"), [0x11, 0x43]);
   assert.deepEqual(keyCodes("alt+tab"), [0x12, 0x09]);
-  for (const bad of ["win+r", "powershell", "ctrl+alt+delete", "", "f4"]) assert.equal(keyCodes(bad), null, bad);
+  for (const bad of ["win+r", "powershell", "ctrl+alt+delete", "", "ctrl", "ctrl+shift"]) assert.equal(keyCodes(bad), null, bad);
 });
 
 test("BGRA pixels become RGB", () => {
