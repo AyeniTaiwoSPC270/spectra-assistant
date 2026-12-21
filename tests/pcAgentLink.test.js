@@ -133,3 +133,36 @@ test("listening on a port already in use rejects, and close afterwards does not 
   await assert.doesNotReject(second.close());
   await first.close();
 });
+
+// The twelfth live run: the helper's line dropped for a few seconds on a PC short of memory, a task arrived in that gap,
+// and she answered "offline" at once even though the helper was back seconds later.
+test("waitForConnection resolves true when a helper connects in time, false when none does", async () => {
+  const link = createPcLink({ token: TOKEN, port: 0, helloMs: 500 });
+  const port = await link.listen();
+  assert.equal(await link.waitForConnection(40), false);
+  const waiting = link.waitForConnection(2000);
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`);
+  await once(socket, "open");
+  socket.send(JSON.stringify({ type: "hello", token: TOKEN }));
+  assert.equal(await waiting, true);
+  assert.equal(await link.waitForConnection(10), true, "already connected: immediate");
+  socket.terminate();
+  await link.close();
+});
+
+test("a helper that is slow to answer a ping is not dropped at the first miss, only after several", async () => {
+  const link = createPcLink({ token: TOKEN, port: 0, helloMs: 500, heartbeatMs: 40 });
+  const port = await link.listen();
+  // autoPong off: this client never answers a ping, like a helper that Windows has paged out.
+  const socket = new WebSocket(`ws://127.0.0.1:${port}`, { autoPong: false });
+  await once(socket, "open");
+  socket.send(JSON.stringify({ type: "hello", token: TOKEN }));
+  await once(socket, "message");
+  const startedAt = Date.now();
+  await once(socket, "close");
+  const droppedAfter = Date.now() - startedAt;
+  assert.ok(droppedAfter >= 3 * 40, `dropped after ${droppedAfter} ms, which is less than three missed intervals`);
+  await new Promise((resolve) => setTimeout(resolve, 50)); // the server's own close handler runs just after the client sees the close
+  assert.equal(link.status().connected, false);
+  await link.close();
+});

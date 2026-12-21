@@ -635,3 +635,25 @@ test("the same click four times is a loop, even when the screen changes every ti
   const varied = createPcLoop({ link, decide: async () => (n < 6 ? { ok: true, action: { kind: "click", x: 500, y: 500, label: targets[n++] } } : { ok: true, action: { kind: "done", summary: "ok" } }), judge: judgeAction, auto, approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
   assert.equal((await varied.run({ task: "do something on screen please" })).status, "done");
 });
+
+// The twelfth live run, loop side: a task that arrives while the line is down waits for it before saying offline.
+test("a task that arrives while the line is down waits for it to come back before saying offline", async () => {
+  let connected = false;
+  const waited = [];
+  const link = {
+    status: () => ({ connected, lastSeenAt: 0 }),
+    waitForConnection: async (ms) => (waited.push(ms), (connected = true)),
+    async request(type) {
+      if (!connected) return { ok: false, code: "PC_OFFLINE" };
+      return type === "look" ? { ok: true, jpeg: "p", width: 10, height: 10, screen: { width: 10, height: 10 }, window: "Desktop", changed: 50 } : { ok: true };
+    },
+  };
+  const loop = createPcLoop({ link, decide: async () => ({ ok: true, action: { kind: "done", summary: "ok" } }), judge: judgeAction, auto: createAutoMode({ now: () => 0 }), approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  const result = await loop.run({ task: "do something on screen please" });
+  assert.equal(result.status, "done");
+  assert.deepEqual(waited, [15000]);
+  // A link that never comes back still ends as offline, after the wait.
+  const dead = { status: () => ({ connected: false, lastSeenAt: 0 }), waitForConnection: async () => false, request: async () => ({ ok: false, code: "PC_OFFLINE" }) };
+  const none = createPcLoop({ link: dead, decide: async () => ({ ok: false, code: "X" }), judge: judgeAction, auto: createAutoMode({ now: () => 0 }), approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  assert.equal((await none.run({ task: "do something on screen please" })).status, "offline");
+});
