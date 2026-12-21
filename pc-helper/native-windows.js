@@ -1,4 +1,6 @@
 import { spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
 import { createRequire } from "node:module";
 import { DEFAULT_APPS, allowedApp, keyFor } from "./windows.js";
 
@@ -224,11 +226,28 @@ async function sharpJpeg(rgb, width, height, outWidth, outHeight) {
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * With several profiles, a freshly started Chrome shows its profile picker (a window titled just "Google Chrome") and
+ * nothing typed or pressed reaches a page. Chrome records the profile folder used last in its "Local State" file; opening
+ * Chrome straight into that profile skips the picker. Only that one value is read, and only a folder name of the exact
+ * shape Chrome uses ("Default" or "Profile 5") is ever passed on.
+ */
+export function readLastChromeProfile() {
+  try {
+    const file = path.join(process.env.LOCALAPPDATA ?? "", "Google", "Chrome", "User Data", "Local State");
+    return JSON.parse(fs.readFileSync(file, "utf8"))?.profile?.last_used;
+  } catch {
+    return undefined;
+  }
+}
+
+const SAFE_PROFILE = /^(Default|Profile \d{1,3})$/;
+
 // Where a program's window can be found by title when opening it did not make a new window (a browser that opens a tab).
 const APP_TITLE = { chrome: /Google Chrome/i, msedge: /Edge/i, firefox: /Firefox/i, notepad: /Notepad/i, calc: /Calculator/i, explorer: /File Explorer/i, winword: /Word/i, excel: /Excel/i, powerpnt: /PowerPoint/i, code: /Visual Studio Code/i, spotify: /Spotify/i };
 
 /** Same interface as createWindowsExec (foreground, screenshot, idleMs, open_app, type, key, click, scroll, killAll). */
-export function createNativeExec({ api = loadWin32Api(), apps = DEFAULT_APPS, encodeJpeg = sharpJpeg, spawnImpl = spawn, sleep = pause } = {}) {
+export function createNativeExec({ api = loadWin32Api(), apps = DEFAULT_APPS, encodeJpeg = sharpJpeg, spawnImpl = spawn, sleep = pause, lastChromeProfile = readLastChromeProfile } = {}) {
   let lastSample = null;
   const send = (packets) => {
     if (api.send(packets) !== packets.length) throw new Error("Windows did not accept the input");
@@ -280,7 +299,9 @@ export function createNativeExec({ api = loadWin32Api(), apps = DEFAULT_APPS, en
       // Only a plain program name from the owner's list ever reaches the command line.
       if (!/^[a-z0-9]+$/.test(name)) throw new Error("not a plain program name");
       const before = new Set((api.windows?.() ?? []).map((window) => window.hwnd));
-      const child = spawnImpl("cmd.exe", ["/d", "/c", "start", '""', name], { windowsHide: true, stdio: "ignore", windowsVerbatimArguments: true });
+      const profile = name === "chrome" ? lastChromeProfile() : undefined;
+      const profileArgument = SAFE_PROFILE.test(String(profile)) ? [`--profile-directory="${profile}"`] : [];
+      const child = spawnImpl("cmd.exe", ["/d", "/c", "start", '""', name, ...profileArgument], { windowsHide: true, stdio: "ignore", windowsVerbatimArguments: true });
       await new Promise((resolve, reject) => {
         const timer = setTimeout(() => resolve(), 5000);
         timer.unref?.();

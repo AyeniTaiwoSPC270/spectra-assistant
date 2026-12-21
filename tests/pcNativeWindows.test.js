@@ -146,7 +146,7 @@ test("opening a program: only a listed plain name reaches the command line, and 
     queueMicrotask(() => child.emit("exit", 0));
     return child;
   };
-  const exec = createNativeExec({ api: fakeApi(), spawnImpl });
+  const exec = createNativeExec({ api: fakeApi(), spawnImpl, lastChromeProfile: () => undefined });
   await exec.open_app({ app: "Google Chrome" });
   assert.deepEqual(calls, [["cmd.exe", ["/d", "/c", "start", '""', "chrome"], true]]);
   for (const bad of ["powershell", "cmd", "chrome & calc", "C:\\Windows\\notepad.exe", "VLC"]) {
@@ -221,4 +221,52 @@ test("a screenshot says how much of the screen changed since the last one, and n
   assert.equal((await exec.screenshot()).changed, 0);
   paint = 200;
   assert.equal((await exec.screenshot()).changed, 100);
+});
+
+// The fourteenth live run: with five Chrome profiles, every fresh launch showed the profile picker (a window titled just
+// "Google Chrome"), so the plan's keys and text never reached a page. Chrome now opens straight into the last-used profile.
+test("Chrome is started in the profile used last, so the profile picker never appears", async () => {
+  const calls = [];
+  const spawnImpl = (command, args) => {
+    calls.push(args);
+    const child = new EventEmitter();
+    queueMicrotask(() => child.emit("exit", 0));
+    return child;
+  };
+  const exec = createNativeExec({ api: fakeApi(), spawnImpl, lastChromeProfile: () => "Profile 5" });
+  await exec.open_app({ app: "Google Chrome" });
+  assert.deepEqual(calls[0], ["/d", "/c", "start", '""', "chrome", '--profile-directory="Profile 5"']);
+  const plain = createNativeExec({ api: fakeApi(), spawnImpl, lastChromeProfile: () => "Default" });
+  await plain.open_app({ app: "chrome" });
+  assert.equal(calls[1].at(-1), '--profile-directory="Default"');
+});
+
+test("only Chrome's own folder names are ever passed on, and other programs never get the option", async () => {
+  const calls = [];
+  const spawnImpl = (command, args) => {
+    calls.push(args);
+    const child = new EventEmitter();
+    queueMicrotask(() => child.emit("exit", 0));
+    return child;
+  };
+  for (const odd of ['Profile 5" & calc', "Profile 5000", "..\\..\\x", "", undefined, null, 5, "profile 5", "Default ", 'Default"']) {
+    const exec = createNativeExec({ api: fakeApi(), spawnImpl, lastChromeProfile: () => odd });
+    await exec.open_app({ app: "chrome" });
+    assert.deepEqual(calls.at(-1), ["/d", "/c", "start", '""', "chrome"], JSON.stringify(odd));
+  }
+  const notepad = createNativeExec({ api: fakeApi(), spawnImpl, lastChromeProfile: () => "Profile 5" });
+  await notepad.open_app({ app: "notepad" });
+  assert.deepEqual(calls.at(-1), ["/d", "/c", "start", '""', "notepad"]);
+});
+
+test("a Chrome with no readable Local State just starts normally", async () => {
+  const { readLastChromeProfile } = await import("../pc-helper/native-windows.js");
+  const saved = process.env.LOCALAPPDATA;
+  process.env.LOCALAPPDATA = "C:\\this\\folder\\does\\not\\exist";
+  try {
+    assert.equal(readLastChromeProfile(), undefined);
+  } finally {
+    if (saved === undefined) delete process.env.LOCALAPPDATA;
+    else process.env.LOCALAPPDATA = saved;
+  }
 });
