@@ -692,3 +692,44 @@ test("the step prompt says to press enter after typing a search", async () => {
   await decideNext({ provider, task: "t", history: [], shot: { jpeg: "AAAA", width: 10, height: 10, screen: { width: 10, height: 10 }, window: "x" } });
   assert.match(system, /next action is key enter/);
 });
+
+// The fifteenth live run: Chrome started from fully closed took about twenty-five seconds to put up a window; the guard had
+// given up after twelve looks and she improvised for ten useless clicks.
+test("a cold start that takes twenty looks, with an empty title first, still gets the plan's keys and text", async () => {
+  const loading = [...Array.from({ length: 8 }, () => ""), ...Array.from({ length: 12 }, () => "Google Chrome")];
+  const rig = guardRig({ windows: [...loading, "New Tab - Google Chrome"] });
+  const result = await rig.loop.run({ task: rig.task });
+  assert.equal(result.status, "done");
+  assert.deepEqual(rig.acts.map((a) => a[0]), ["open_app", "key", "type", "key"]);
+});
+
+test("the wait is also bounded by the clock: a window that never comes is given up on after a minute, whatever the look count", async () => {
+  let t = 0;
+  let looks = 0;
+  const acts = [];
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type, payload) {
+      if (type === "look") { looks += 1; return { ok: true, jpeg: `p${looks}`, width: 10, height: 10, screen: { width: 10, height: 10 }, window: "Google Chrome", changed: 50 }; }
+      if (type === "act") acts.push(payload.kind);
+      return { ok: true };
+    },
+  };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  // Each wait is a long ten seconds here, so the minute runs out after about six looks, long before the thirty-look cap.
+  const loop = createPcLoop({
+    link,
+    plan: async () => '1. open_app chrome\n2. key ctrl+l\n3. type "spectra"',
+    decide: async () => ({ ok: true, action: { kind: "done", summary: "ok" } }),
+    judge: judgeAction,
+    auto,
+    approvals: createApprovals({ now: () => 0 }),
+    settleMs: 0,
+    sleep: async (ms) => { t += ms === 1000 ? 10_000 : 0; },
+    now: () => t,
+  });
+  await loop.run({ task: "open Chrome and search for spectra" });
+  assert.deepEqual(acts, ["open_app"], "nothing was pressed or typed into the wrong window");
+  assert.ok(looks < 15, `gave up after ${looks} looks, well before the 30-look cap`);
+});
