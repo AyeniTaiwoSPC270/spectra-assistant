@@ -733,3 +733,39 @@ test("the wait is also bounded by the clock: a window that never comes is given 
   assert.deepEqual(acts, ["open_app"], "nothing was pressed or typed into the wrong window");
   assert.ok(looks < 15, `gave up after ${looks} looks, well before the 30-look cap`);
 });
+
+// The sixteenth live run: the plan (open, ctrl+l, type, enter) ran in ten seconds, but the model looked half a second after
+// enter, saw the page before it had loaded, and went on typing again and clicking the taskbar until the step cap.
+test("after enter the loop waits for the page to load, and an ordinary key does not get that wait", async () => {
+  const waits = [];
+  const link = {
+    status: () => ({ connected: true, lastSeenAt: 0 }),
+    async request(type) {
+      return type === "look" ? { ok: true, jpeg: `p${Math.random()}`, width: 10, height: 10, screen: { width: 10, height: 10 }, window: "New Tab - Google Chrome", changed: 50 } : { ok: true };
+    },
+  };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  const loop = createPcLoop({
+    link,
+    plan: async () => '1. open_app chrome\n2. key ctrl+l\n3. type "spectra"\n4. key enter',
+    decide: async () => ({ ok: true, action: { kind: "done", summary: "ok" } }),
+    judge: judgeAction,
+    auto,
+    approvals: createApprovals({ now: () => 0 }),
+    settleMs: 500,
+    sleep: async (ms) => { waits.push(ms); },
+    now: () => 0,
+  });
+  await loop.run({ task: "open Chrome and search for spectra" });
+  // open_app waits 2500; ctrl+l and typing the normal 500; enter, which loads a page, 3000.
+  assert.deepEqual(waits.filter((ms) => ms !== 1000), [2500, 500, 500, 3000]);
+});
+
+test("the step prompt tells the model to say done once every planned step is in its history", async () => {
+  let system = "";
+  const provider = { generate: async (request) => ((system = request.messages[0].content), { text: '{"kind":"done","summary":"x"}' }) };
+  await decideNext({ provider, task: "t", history: [], shot: { jpeg: "AAAA", width: 10, height: 10, screen: { width: 10, height: 10 }, window: "x" } });
+  assert.match(system, /every step of the plan already appears in steps_so_far/);
+  assert.match(system, /reply done/);
+});

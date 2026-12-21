@@ -340,7 +340,7 @@ test("look and act wait up to 75 s for the PC; session and abort keep the defaul
 });
 
 test("after open_app she waits 2.5 s before the next look; after other steps the normal settle", async () => {
-  const { loop, sleeps } = rig({ decisions: [{ kind: "open_app", app: "notepad" }, { kind: "key", text: "enter" }, done], auto: true });
+  const { loop, sleeps } = rig({ decisions: [{ kind: "open_app", app: "notepad" }, { kind: "key", text: "tab" }, done], auto: true });
   await loop.run({ task: "x" });
   assert.deepEqual(sleeps, [2500, 7]);
 });
