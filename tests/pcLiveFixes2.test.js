@@ -769,3 +769,35 @@ test("the step prompt tells the model to say done once every planned step is in 
   assert.match(system, /every step of the plan already appears in steps_so_far/);
   assert.match(system, /reply done/);
 });
+
+// The seventeenth live run: the search worked and the model reported it with the word "stuck" ("the search results are
+// already showing, nothing more needed clicking"), so the loop called a success a failure.
+function stuckRig(reason) {
+  const link = { status: () => ({ connected: true, lastSeenAt: 0 }), async request(type) { return type === "look" ? { ok: true, jpeg: `p${Math.random()}`, width: 10, height: 10, screen: { width: 10, height: 10 }, window: "spectra - Google Search - Google Chrome", changed: 50 } : { ok: true }; } };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  return createPcLoop({ link, decide: async () => ({ ok: true, action: { kind: "stuck", reason } }), judge: judgeAction, auto, approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
+}
+
+test("a 'stuck' reply that plainly says the task is already finished is a success", async () => {
+  for (const reason of ["The search results are already showing, nothing more needed.", "The search for spectra is already done.", "The task is complete: results are displayed.", "Results are showing in Chrome."]) {
+    const result = await stuckRig(reason).run({ task: "open Chrome and search for spectra" });
+    assert.equal(result.status, "done", reason);
+    assert.equal(result.summary, reason);
+  }
+});
+
+test("a stuck reply that is a real failure, however it is worded, stays a failure", async () => {
+  for (const reason of ["I cannot find the search box.", "Chrome shows a Relaunch to update prompt and I cannot continue.", "Nothing else I can do here.", "The page did not load.", "I am unable to complete the task.", ""]) {
+    const result = await stuckRig(reason).run({ task: "open Chrome and search for spectra" });
+    assert.equal(result.status, "stuck", reason);
+  }
+});
+
+test("the step prompt says done also covers a screen that already shows the result", async () => {
+  let system = "";
+  const provider = { generate: async (request) => ((system = request.messages[0].content), { text: '{"kind":"done","summary":"x"}' }) };
+  await decideNext({ provider, task: "t", history: [], shot: { jpeg: "AAAA", width: 10, height: 10, screen: { width: 10, height: 10 }, window: "x" } });
+  assert.match(system, /including when the screen already shows the result/);
+  assert.match(system, /never stuck/);
+});
