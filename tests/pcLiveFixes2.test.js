@@ -657,3 +657,38 @@ test("a task that arrives while the line is down waits for it to come back befor
   const none = createPcLoop({ link: dead, decide: async () => ({ ok: false, code: "X" }), judge: judgeAction, auto: createAutoMode({ now: () => 0 }), approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
   assert.equal((await none.run({ task: "do something on screen please" })).status, "offline");
 });
+
+// The thirteenth live run: on a PC short of memory a new Chrome window stays titled just "Google Chrome" for ten seconds or
+// more, the guard gave up after six, and the model then clicked a shortcut tile and typed "spectra" into the address bar
+// seven times without pressing enter.
+test("a Chrome window that takes ten looks to finish loading still gets the plan's keys and text", async () => {
+  const loading = Array.from({ length: 10 }, () => "Google Chrome");
+  const rig = guardRig({ windows: [...loading, "New Tab - Google Chrome"] });
+  const result = await rig.loop.run({ task: rig.task });
+  assert.equal(result.status, "done");
+  assert.deepEqual(rig.acts.map((a) => a[0]), ["open_app", "key", "type", "key"]);
+});
+
+test("typing the same text a third time ends the task instead of piling it into the box", async () => {
+  const acts = [];
+  const link = { status: () => ({ connected: true, lastSeenAt: 0 }), async request(type, payload) { if (type === "act") acts.push([payload.kind, payload.text]); return type === "look" ? { ok: true, jpeg: `p${Math.random()}`, width: 10, height: 10, screen: { width: 10, height: 10 }, window: "Desktop", changed: 40 } : { ok: true }; } };
+  const auto = createAutoMode({ now: () => 0 });
+  auto.start(30);
+  const loop = createPcLoop({ link, decide: async () => ({ ok: true, action: { kind: "type", text: "spectra", field: "address bar" } }), judge: judgeAction, auto, approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  const result = await loop.run({ task: "do something on screen please" });
+  assert.equal(result.status, "stuck");
+  assert.match(result.summary, /typed the same text again and again/);
+  assert.equal(acts.length, 2, "two went in, the third was refused");
+  // Different texts are fine.
+  const texts = ["one", "two", "three", "four"];
+  let n = 0;
+  const varied = createPcLoop({ link, decide: async () => (n < 4 ? { ok: true, action: { kind: "type", text: texts[n++], field: "box" } } : { ok: true, action: { kind: "done", summary: "ok" } }), judge: judgeAction, auto, approvals: createApprovals({ now: () => 0 }), settleMs: 0, sleep: async () => {}, now: () => 0 });
+  assert.equal((await varied.run({ task: "do something on screen please" })).status, "done");
+});
+
+test("the step prompt says to press enter after typing a search", async () => {
+  let system = "";
+  const provider = { generate: async (request) => ((system = request.messages[0].content), { text: '{"kind":"stuck","reason":"x"}' }) };
+  await decideNext({ provider, task: "t", history: [], shot: { jpeg: "AAAA", width: 10, height: 10, screen: { width: 10, height: 10 }, window: "x" } });
+  assert.match(system, /next action is key enter/);
+});
